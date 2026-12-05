@@ -141,7 +141,7 @@ class ScoutingRoomRedisBus:
                         parsed = json.loads(raw_data)
                         if isinstance(parsed, dict):
                             payload = parsed
-                    except Exception:
+                    except ValueError:
                         payload = None
                 if payload is None:
                     continue

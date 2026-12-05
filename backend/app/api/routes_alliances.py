@@ -18,22 +18,12 @@ from app.core.config import settings
 from app.db import models
 from app.db.session import get_db
 from app.services.cache import get_cache
+from app.services.intel.helpers import _normalize_team_key
 from app.services.utils import _as_float
 from app.tba.client import TBAClient
 
 router = APIRouter(prefix="/events", tags=["alliances"])
 logger = logging.getLogger(__name__)
-
-
-def _normalize_team_key(raw_team_key: str) -> str:
-    value = raw_team_key.strip().lower()
-    if value.startswith("frc"):
-        suffix = value[3:]
-    else:
-        suffix = value
-    if suffix.isdigit():
-        return f"frc{int(suffix)}"
-    return value
 
 
 def _as_int(value: object) -> int | None:

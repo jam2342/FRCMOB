@@ -25,6 +25,7 @@ from app.services.events.live_signal import EVENT_KEY_RE, live_results_hub, note
 from app.services.events.match_lineups import write_match_lineups
 from app.services.events.match_times import match_times_from_payload
 from app.services.phase_windows import compute_phase_windows_payload, get_or_compute_match_phase_windows
+from app.services.scoring.breakdown import _station_sort_key
 from app.services.utils import COMP_LEVEL_ORDER
 from app.tba.client import TBAClient, TBAClientError
 
@@ -209,18 +210,6 @@ def _get_tba_client_or_503() -> TBAClient:
     if not settings.tba_auth_key.strip():
         raise HTTPException(status_code=503, detail="TBA auth key is not configured.")
     return TBAClient()
-
-
-def _station_sort_key(station: str | None) -> tuple[str, int]:
-    if not station:
-        return ("z", 99)
-    prefix = station[0].lower()
-    suffix = station[1:]
-    try:
-        number = int(suffix)
-    except ValueError:
-        number = 99
-    return (prefix, number)
 
 
 def _team_number_from_key(team_key: str) -> int:
