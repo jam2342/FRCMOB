@@ -37,7 +37,7 @@ from app.services.scouting_rooms.team import (
 )
 from app.services.scouting_rooms.bus import scouting_room_bus
 from app.services.scouting_rooms.note_tags import SCOUT_NOTE_TAG_SET
-from app.services.scouting_rooms.realtime import scouting_room_hub
+from app.services.scouting_rooms.realtime import _parse_iso_dt, scouting_room_hub
 from app.services.utils import _clamp, pg_sqlstate_code as _pg_sqlstate_shared
 from app.services.workspace_limits import guard_room_entry_storage
 from app.services.workspaces import (
@@ -196,18 +196,6 @@ def _scout_profiles_match(left: str | None, right: str | None) -> bool:
     if not left_norm or not right_norm:
         return False
     return left_norm == right_norm
-
-def _parse_iso_datetime(value: Any) -> datetime | None:
-    raw = str(value or "").strip()
-    if not raw:
-        return None
-    try:
-        parsed = datetime.fromisoformat(raw.replace("Z", "+00:00"))
-    except Exception:
-        return None
-    if parsed.tzinfo is None:
-        return parsed.replace(tzinfo=timezone.utc)
-    return parsed.astimezone(timezone.utc)
 
 def _member_scout_profile(actor: WorkspaceActor) -> str:
     # A room identity is the member's workspace name, never one the client types:
@@ -398,9 +386,9 @@ def _serialize_room(
     return payload
 
 def _leader_presence_rank_key(member: dict[str, Any]) -> tuple[float, float, float, str]:
-    first_connected = _parse_iso_datetime(member.get("first_connected_at"))
-    last_connected = _parse_iso_datetime(member.get("last_connected_at"))
-    last_seen = _parse_iso_datetime(member.get("last_seen_at"))
+    first_connected = _parse_iso_dt(member.get("first_connected_at"))
+    last_connected = _parse_iso_dt(member.get("last_connected_at"))
+    last_seen = _parse_iso_dt(member.get("last_seen_at"))
     # Prefer longest-present members first so leadership handoff after disconnect
     # goes to the next oldest active member in the room.
     first_connected_ts = first_connected.timestamp() if isinstance(first_connected, datetime) else float("inf")
@@ -471,7 +459,7 @@ def _presence_connections_for_profile(
         if _scout_profiles_match(member.get("scout_profile"), target):
             try:
                 return max(0, int(member.get("connections") or 0))
-            except Exception:
+            except (TypeError, ValueError):
                 return 1
     return 0
 

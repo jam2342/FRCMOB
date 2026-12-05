@@ -26,6 +26,7 @@ from app.services.events.win_probability import (
     strength_percentile,
 )
 from app.services.ratings.win_correction import active as correction_active, corrected as corrected_win_prob
+from app.services.scoring.breakdown import _station_sort_key
 from app.services.season_config import CURRENT_SEASON_YEAR, PREVIOUS_SEASON_YEAR
 from app.services.utils import COMP_LEVEL_ORDER, _as_float
 from app.tba.client import TBAClient
@@ -152,7 +153,7 @@ def _event_search_cache_get(query: str, limit: int) -> dict | None:
         return None
     try:
         payload = json.loads(raw)
-    except Exception:
+    except ValueError:
         return None
     return payload if isinstance(payload, dict) else None
 
@@ -275,17 +276,6 @@ def _serialize_events(rows):
         }
         for event_row, event_profile in rows
     ]
-
-def _station_sort_key(station: str | None) -> tuple[str, int]:
-    if not station:
-        return ("z", 99)
-    prefix = station[:1].lower()
-    suffix = station[1:]
-    try:
-        number = int(suffix)
-    except ValueError:
-        number = 99
-    return (prefix, number)
 
 def _bonus_rp_payload(details, row, season_year, thresholds, calibration, red_win, bonus_chances) -> dict | None:
     # Quals only: chance each alliance earns each bonus RP, and its expected RP

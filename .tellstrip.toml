@@ -1,0 +1,5 @@
+# tellstrip: AI-residue linter. Agents run `tellstrip --changed`; see CLAUDE.md.
+
+# Applied migrations are frozen history, and each one is self-contained on purpose:
+# the copied `_has_index` helpers and their broad excepts are by design.
+exclude = ["backend/alembic/versions/"]
