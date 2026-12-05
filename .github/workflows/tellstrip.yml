@@ -1,0 +1,26 @@
+name: tellstrip
+
+# Only the Python lines a PR changes are checked; findings go in one PR comment
+# and the job summary. Report-only: it isn't a required check and never fails.
+permissions:
+  contents: read
+  pull-requests: write
+
+on:
+  pull_request:
+    paths:
+      - "**/*.py"
+      - ".tellstrip.toml"
+
+concurrency:
+  group: tellstrip-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  tellstrip:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: jam2342/tellstrip@v0.1.0
