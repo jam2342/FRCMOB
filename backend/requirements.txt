@@ -9,7 +9,7 @@ PyJWT==2.15.1
 pywebpush==2.5.0
 requests==2.34.2
 httpx==0.28.1
-redis==8.1.0
+redis==8.2.0
 apscheduler==3.11.3
 python-dotenv==1.2.3
 numpy==2.4.6
