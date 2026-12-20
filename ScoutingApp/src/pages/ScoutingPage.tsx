@@ -4806,7 +4806,7 @@ export function ScoutingPage() {
                       : timerSec <= 0 ? 'Restart match clock' : `Start match clock, ${timerClockLabel} left`}
                   >
                     {timerRunning ? <PauseIcon size={12} /> : timerSec <= 0 ? <ResetIcon size={12} /> : <PlayIcon size={12} />}
-                    {timerClockLabel} · {timerRunning || timerSec <= 0 || timerSec === MATCH_DURATION_SEC ? timerPhase : 'Paused'}
+                    Clock {timerClockLabel} · {timerRunning || timerSec <= 0 ? timerPhase : 'Paused'}
                   </button>
                   {!timerRunning && timerSec > 0 && timerSec < MATCH_DURATION_SEC ? (
                     <button type="button" className={styles.clockReset} onClick={() => setCountdown(MATCH_DURATION_SEC)} aria-label="Reset match clock">

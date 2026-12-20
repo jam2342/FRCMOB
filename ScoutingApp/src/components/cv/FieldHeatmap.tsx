@@ -150,12 +150,13 @@ export function FieldHeatmap({ data, className, showGrid = true }: Props) {
     ctx.font = `bold ${Math.max(10, w * 0.015)}px Inter, sans-serif`;
     ctx.textBaseline = 'top';
 
-    ctx.fillStyle = tokens['--field-canvas-red'];
-    ctx.fillText('RED', 6, 6);
-
+    // Column 0 is field x = 0, the blue driver station (homography origin), so blue is on the left.
     ctx.fillStyle = tokens['--field-canvas-blue'];
-    const blueMetrics = ctx.measureText('BLUE');
-    ctx.fillText('BLUE', w - blueMetrics.width - 6, 6);
+    ctx.fillText('BLUE', 6, 6);
+
+    ctx.fillStyle = tokens['--field-canvas-red'];
+    const redMetrics = ctx.measureText('RED');
+    ctx.fillText('RED', w - redMetrics.width - 6, 6);
   }, [data, showGrid, tokens]);
 
   /* ── draw on mount and resize ───────────────────────────────── */

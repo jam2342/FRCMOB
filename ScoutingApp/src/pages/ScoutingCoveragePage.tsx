@@ -219,7 +219,7 @@ function ScoutingCoverageWorkspacePage() {
       <div className="center-page-container">
 
           <SurfaceCard
-            title={scoutingViewTitle('/scouting/coverage')}
+            title={isMobile ? 'Scouted matches' : scoutingViewTitle('/scouting/coverage')}
             subtitle="Who has scouted what — find the holes before alliance selection does."
             mobileCollapsible={false}
           >

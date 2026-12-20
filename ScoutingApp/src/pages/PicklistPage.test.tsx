@@ -33,12 +33,12 @@ it('marks a team Picked without assigning an invented alliance', async () => {
   expect(screen.getByText('Picked')).toBeInTheDocument();
   expect(screen.queryByText('A1')).not.toBeInTheDocument();
 });
-it('puts phone list maintenance in More and keeps live actions, rank and notes accessible', async () => {
+it('puts phone list maintenance in List actions and keeps live actions, rank and notes accessible', async () => {
   vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
   render(<MemoryRouter initialEntries={['/?event=2026old']}><PicklistPage /></MemoryRouter>);
   await screen.findByRole('button', {name:'Picked'});
   expect(screen.getAllByText('Picks').length).toBeGreaterThan(0);
-  const more = screen.getByText('More').closest('details')!;
+  const more = screen.getByText('List actions').closest('details')!;
   expect(more.open).toBe(false);
   for (const name of ['New from ratings', 'New empty', 'Add missing teams', 'Print / PDF', 'Delete']) {
     expect(more.contains(screen.getByRole('button', {name}))).toBe(true);

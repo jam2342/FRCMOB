@@ -1,3 +1,5 @@
+import { useFocusTrap } from '../hooks/useFocusTrap';
+import { useSwipeDismiss } from '../hooks/useSwipeDismiss';
 import { EventCalendarGrid, EventCalendarModal } from './EventCalendarView';
 import { shareableAppUrl } from '../platform/runtime';
 import { useCalendarExpansion, useEventCalendar } from './useEventCalendar';
@@ -399,6 +401,20 @@ export function HomePage() {
   }, []);
 
 
+
+  const drawerRef = useRef<HTMLElement>(null);
+  const drawerVisible = isMobileLayout && (mobileCalendarOpen || mobileDrawerOpen);
+  const dismissDrawer = mobileCalendarOpen ? closeCalendarDrawer : closeDrawer;
+  const swipe = useSwipeDismiss(drawerRef, dismissDrawer);
+  useFocusTrap(drawerRef, drawerVisible);
+  useEffect(() => {
+    if (!drawerVisible) return;
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') dismissDrawer();
+    };
+    document.addEventListener('keydown', escape);
+    return () => document.removeEventListener('keydown', escape);
+  }, [drawerVisible, dismissDrawer]);
 
   /* ── Event search: a closed search starts empty next time ────────── */
   useEffect(() => {
@@ -2224,8 +2240,8 @@ export function HomePage() {
             onClick={closeCalendarDrawer}
             aria-label="Close calendar drawer"
           />
-          <aside className={`home-drawer home-calendar-drawer${mobileCalendarClosing ? ' home-drawer-closing' : ''}`} aria-label="Upcoming calendar drawer">
-            <header className="home-drawer-header">
+          <aside ref={drawerRef} role="dialog" aria-modal="true" className={`home-drawer home-calendar-drawer${mobileCalendarClosing ? ' home-drawer-closing' : ''}`} aria-label="Upcoming calendar drawer">
+            <header className="home-drawer-header" {...swipe}>
               <div className="home-drawer-title">
                 <strong>Calendar</strong>
                 <small>{calendarMonthLabel}</small>
@@ -2318,8 +2334,8 @@ export function HomePage() {
             onClick={closeDrawer}
             aria-label="Close drawer"
           />
-          <aside className={`home-drawer home-event-info-drawer${mobileDrawerClosing ? ' home-drawer-closing' : ''}`} aria-label="Event info drawer">
-            <header className="home-drawer-header">
+          <aside ref={drawerRef} role="dialog" aria-modal="true" className={`home-drawer home-event-info-drawer${mobileDrawerClosing ? ' home-drawer-closing' : ''}`} aria-label="Event info drawer">
+            <header className="home-drawer-header" {...swipe}>
               <strong>Event Info</strong>
               <button type="button" className="home-drawer-close" onClick={closeDrawer} aria-label="Close">
                 <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M4 4l8 8M12 4l-8 8" /></svg>

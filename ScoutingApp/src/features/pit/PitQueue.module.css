@@ -6,7 +6,9 @@
   gap: var(--space-3);
   min-width: 0;
   /* A row's actions sit at its far edge; on a wide screen a capped list keeps them near the team. */
+  width: 100%;
   max-width: 46rem;
+  margin-inline: auto;
 }
 
 .tools {
@@ -14,6 +16,18 @@
   flex-direction: column;
   gap: var(--space-2);
   min-width: 0;
+}
+
+@media (max-width: 1120px) {
+  .queue {
+    gap: var(--ui-card-gap);
+  }
+
+  .queue .main {
+    flex-basis: 8rem;
+    min-height: calc(var(--touch-target-min) + var(--space-1));
+    padding-block: var(--space-1);
+  }
 }
 
 /* Three tabs share the strip, so none is ever cut at the edge, even at 250px. */

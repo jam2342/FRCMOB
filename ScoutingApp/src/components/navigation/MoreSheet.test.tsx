@@ -72,4 +72,23 @@ describe('MoreSheet', () => {
     drag();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
+
+  it('tracks a vertical drag, resets on cancel and ignores sideways swipes', () => {
+    vi.useFakeTimers();
+    render(<MoreSheetHarness />);
+    fireEvent.click(screen.getByRole('button', { name: 'Open more' }));
+    const sheet = screen.getByRole('dialog');
+    const start = () => fireEvent.touchStart(sheet, { touches: [{ clientX: 20, clientY: 20 }] });
+    start();
+    fireEvent.touchMove(sheet, { touches: [{ clientX: 20, clientY: 125 }] });
+    expect(sheet.style.translate).toBe('0 105px');
+    fireEvent.touchCancel(sheet);
+    expect(sheet.style.translate).toBe('');
+    start();
+    const diagonal = [{ clientX: 200, clientY: 100 }];
+    fireEvent.touchMove(sheet, { touches: diagonal });
+    fireEvent.touchEnd(sheet, { changedTouches: diagonal });
+    act(() => vi.advanceTimersByTime(250));
+    expect(sheet).toBeInTheDocument();
+  });
 });

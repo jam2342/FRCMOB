@@ -221,11 +221,20 @@ export function ProductShell() {
   }, [location.key]);
   const [jumpInput, setJumpInput] = useState('');
   const [jumpBusy, setJumpBusy] = useState(false);
-  const [mobileMoreOpen, setMobileMoreOpen] = useState(false);
-  const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
+  // A sheet gets its own history entry so Back dismisses it without leaving the page.
   const [isDesktopSidebarViewport, setIsDesktopSidebarViewport] = useState<boolean>(
     () => window.innerWidth > DESKTOP_SIDEBAR_BREAKPOINT_PX,
   );
+  const mobileMoreOpen = !isDesktopSidebarViewport && location.state?.mobileMore === true;
+  const closeMore = useCallback(() => {
+    if (mobileMoreOpen) navigate(-1);
+  }, [mobileMoreOpen, navigate]);
+  const toggleMore = () => {
+    if (mobileMoreOpen) closeMore();
+    else navigate({ pathname: location.pathname, search: location.search, hash: location.hash },
+      { state: { ...location.state, mobileMore: true }, preventScrollReset: true });
+  };
+  const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
   const [desktopSidebarCollapsed, setDesktopSidebarCollapsed] = useState<boolean>(
     () => storageGet(SIDEBAR_COLLAPSED_STORAGE) === '1',
   );
@@ -242,7 +251,6 @@ export function ProductShell() {
   // the More sheet, or the phone's Back button, used to leave them open over the new
   // page (with scrolling still locked under them).
   useEffect(() => {
-    setMobileMoreOpen(false);
     setMobileSearchOpen(false);
     setPaletteOpen(false);
   }, [location.key]);
@@ -796,7 +804,7 @@ export function ProductShell() {
             <button
               type="button"
               className={cx('ps-mobile-burger-btn', mobileMoreOpen && 'active')}
-              onClick={() => setMobileMoreOpen((current) => !current)}
+              onClick={toggleMore}
               aria-expanded={mobileMoreOpen}
               aria-controls="mobile-more-sheet"
               aria-label={mobileMoreOpen ? 'Close navigation menu' : 'Open navigation menu'}
@@ -1006,7 +1014,8 @@ export function ProductShell() {
 
       <MoreSheet
         open={mobileMoreOpen}
-        onClose={() => setMobileMoreOpen(false)}
+        onClose={closeMore}
+        replaceOnNavigate
         onStartTour={activeScope ? () => openTutorial(activeScope) : undefined}
       />
 
@@ -1041,7 +1050,7 @@ export function ProductShell() {
 
       <BottomTabBar
         moreOpen={mobileMoreOpen}
-        onToggleMore={() => setMobileMoreOpen((c) => !c)}
+        onToggleMore={toggleMore}
       />
       <ToastHost />
       <PullToRefresh areaRef={contentRef} pathname={location.pathname} />

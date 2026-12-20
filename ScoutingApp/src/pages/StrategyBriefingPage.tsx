@@ -459,6 +459,7 @@ export function StrategyBriefingPage() {
     () => Boolean(schedule && myTeamKey && schedule.some((m) => [...m.red, ...m.blue].some((t) => t.team_key === myTeamKey))),
     [schedule, myTeamKey],
   );
+  const pickerShowsEmptySchedule = eventName && (schedule?.length === 0 || (upcomingCount === 0 && myTeamPlaysHere));
   const myTeamInputUnchanged =
     !myTeamInput.trim() || normalizeTeamKeyInput(myTeamInput.trim()) === myTeamKey;
 
@@ -856,7 +857,7 @@ export function StrategyBriefingPage() {
         ) : null}
 
         {/* Empty state */}
-        {myTeamKey && schedule && briefings.length === 0 ? (
+        {myTeamKey && schedule && briefings.length === 0 && !pickerShowsEmptySchedule ? (
           <SurfaceCard title={schedule.length === 0 ? 'Schedule Not Published' : myTeamPlaysHere ? 'No Upcoming Matches' : 'Not At This Event'}>
             <p className="center-callout muted">
               {schedule.length === 0

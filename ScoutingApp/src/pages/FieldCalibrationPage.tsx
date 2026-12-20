@@ -1,3 +1,4 @@
+import { useMobileLayout } from '../hooks/useMobileLayout';
 import { Link } from 'react-router-dom';
 import { ScoutingViewBar } from '../components/ScoutingViewBar';
 import { scoutingViewTitle } from '../components/pageViewBarConfig';
@@ -6,13 +7,14 @@ import { FieldCalibration } from '../features/onDevice/FieldCalibration';
 import '../features/onDevice/OnDeviceRun.css';
 
 export function FieldCalibrationPage() {
+  const isMobile = useMobileLayout();
   return (
     <>
       <ScoutingViewBar />
       <div className="center-page-container">
 
           <SurfaceCard
-            title={scoutingViewTitle('/scouting/calibrate')}
+            title={isMobile ? 'Map the field' : scoutingViewTitle('/scouting/calibrate')}
             subtitle="Tap the four field corners to map this camera view to field coordinates — the first step of the offline on-device match breakdown."
             mobileCollapsible={false}
           >

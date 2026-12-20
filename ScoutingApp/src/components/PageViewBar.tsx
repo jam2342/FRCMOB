@@ -129,7 +129,7 @@ export function PageViewBar({
   const placeMenu = useCallback(() => {
     if (!triggerRef.current) return;
     const rect = triggerRef.current.getBoundingClientRect();
-    setMenuPos({ top: rect.bottom + 6, left: rect.left, width: rect.width });
+    setMenuPos({ top: rect.bottom + 6, left: rect.left + rect.width / 2, width: rect.width });
   }, []);
 
   // Place on open and keep it pinned while scrolling/resizing (mirrors

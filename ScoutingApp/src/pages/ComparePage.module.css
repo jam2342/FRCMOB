@@ -9,10 +9,38 @@
   min-width: 0;
 }
 
+@media (pointer: coarse) {
+  .chipRow {
+    row-gap: 0;
+  }
+
+  /* Keep both 44px targets side by side. Only the visible pill is shorter. */
+  .chipRow > span:has(.chipButton) {
+    position: relative;
+    isolation: isolate;
+    gap: 0;
+    padding: 0 0 0 4px;
+    border: 0;
+    background: transparent;
+  }
+
+  .chipRow > span:has(.chipButton)::before {
+    content: '';
+    position: absolute;
+    inset: 7px 0;
+    z-index: -1;
+    border: 1px solid var(--color-border);
+    border-radius: inherit;
+    background: var(--color-surface-muted);
+    pointer-events: none;
+  }
+}
+
 /* The chip's label is a button because tapping it opens Team Center. Stripping
    the button chrome keeps it looking like chip text while staying reachable by
    keyboard, which a span with an onClick never was. */
 .chipButton {
+  min-width: 44px;
   padding: 0;
   border: 0;
   background: none;
