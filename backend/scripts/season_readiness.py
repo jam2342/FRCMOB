@@ -17,10 +17,11 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[2]
 
 
-def frontend_season_facts() -> tuple[int | None, set[int]]:
+def frontend_season_facts() -> tuple[int | None, set[int]] | None:
+    # None when there is no frontend next to the backend (the VM's backend image).
     path = REPO / "ScoutingApp" / "src" / "config" / "season.ts"
     if not path.exists():
-        return None, set()
+        return None
     text = path.read_text(encoding="utf-8")
     year = re.search(r"^\s*year:\s*(\d{4})", text, re.M)
     games_block = re.search(r"SEASON_GAMES[^=]*=\s*\{(.*?)\}", text, re.S)
@@ -35,6 +36,7 @@ def main() -> int:
     args = parser.parse_args()
     season = args.season
     rows: list[tuple[str, bool, str, str]] = []  # (status kind, ok, item, how)
+    unchecked: list[str] = []
 
     def need(ok: bool, item: str, how: str) -> None:
         rows.append(("needed", ok, item, how))
@@ -86,9 +88,13 @@ def main() -> int:
     missing_specs = sorted(name for name, table in by_season.items() if season not in table)
     need(not missing_specs, f"auto-scout tables ({len(by_season)})" + (f": missing {', '.join(missing_specs)}" if missing_specs else ""), "auto_scout/specs.py *_BY_SEASON + mapper_version_for_season")
 
-    fe_year, fe_games = frontend_season_facts()
-    need(fe_year == season, f"frontend season.ts year (now {fe_year})", "ScoutingApp/src/config/season.ts (season.test.ts checks it against the game config)")
-    need(season in fe_games, "frontend game name", "season.ts SEASON_GAMES")
+    frontend = frontend_season_facts()
+    if frontend is None:
+        unchecked.append("frontend season.ts (no ScoutingApp/ here: run from a full checkout)")
+    else:
+        fe_year, fe_games = frontend
+        need(fe_year == season, f"frontend season.ts year (now {fe_year})", "ScoutingApp/src/config/season.ts (season.test.ts checks it against the game config)")
+        need(season in fe_games, "frontend game name", "season.ts SEASON_GAMES")
     pinned = int(getattr(settings, "automation_regional_halfday_season", 0) or 0)
     need(pinned in (0, season), f"regional automation follows the season (AUTOMATION_REGIONAL_HALFDAY_SEASON={pinned or 'unset'})", "VM .env: bump only after the rules above land, then recreate the containers")
 
@@ -128,6 +134,8 @@ def main() -> int:
             print(f"  {'ok' if ok else 'MISSING' if kind == 'needed' else 'later':8} {item}")
             if not ok:
                 print(f"           → {how}")
+    for item in unchecked:
+        print(f"\nNOT CHECKED  {item}")
     print(f"\n{season}: {'ready' if not blocking else f'{blocking} needed item(s) missing'} (docs/SEASON_TRANSITION.md)")
     return 1 if blocking else 0
 

@@ -21,6 +21,7 @@ SEASON_GAMES: dict[int, str] = {
     2024: "CRESCENDO",
     2025: "REEFSCAPE",
     2026: "REBUILT",
+    2027: "BIOCORE",
 }
 
 
