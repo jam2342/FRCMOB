@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import asyncio
 import re
+from itertools import product
 import unittest
 from unittest import mock
 
@@ -76,19 +78,16 @@ class PolicyTests(unittest.TestCase):
     def tearDown(self) -> None:
         edge_cache._settled = set()
 
-    def test_refresh_requests_are_never_cached(self):
-        self.assertIsNone(edge_cache.policy_for("/matches/event/2026arc/schedule", "refresh=true"))
-        self.assertEqual(edge_cache.policy_for("/matches/event/2026arc/schedule", "refresh=false"), edge_cache.POLICIES["live"])
-
-    def test_a_teams_own_recordings_are_never_cached(self):
-        self.assertIsNone(edge_cache.policy_for("/tracks/heatmap/frc254", "event_key=2026arc&include_workspace=true"))
-        self.assertIsNone(edge_cache.policy_for("/api/tracks/shift-play/frc254", "event_key=2026arc&include_workspace=true"))
-        self.assertIsNotNone(edge_cache.policy_for("/tracks/heatmap/frc254", "event_key=2026arc"))
-
-    def test_private_query_spellings_and_duplicate_parameters_are_never_cached(self):
-        for value in ("1", "yes", "on", "TRUE", "false", "", "false&include_workspace=true"):
-            for path in ("/tracks/heatmap/frc254", "/tracks/shift-play/frc254"):
-                self.assertIsNone(edge_cache.policy_for(path, "event_key=2026arc&include_workspace=" + value))
+    def test_private_query_flags_are_closed_under_repetition(self):
+        values = ("1", "yes", "on", "true", "TRUE", "false", "")
+        for key in ("include_workspace", "workspace_access", "refresh"):
+            for length in (1, 2, 3):
+                for flags in product(values, repeat=length):
+                    query = "&".join(f"{key}={v}" for v in flags)
+                    public = key == "refresh" and set(flags) == {"false"}
+                    for path in ("/matches/event/2026arc/schedule", "/tracks/heatmap/frc254", "/api/tracks/shift-play/frc254"):
+                        self.assertEqual(edge_cache.policy_for(path, "event_key=2026arc&" + query) is not None,
+                                         public, (path, query))
 
     def test_finished_events_are_kept_longer(self):
         edge_cache._settled = {"2026arc"}
@@ -137,17 +136,17 @@ class MiddlewareTests(unittest.TestCase):
         changed = self.client.get("/events/2026casac/rankings", headers={"If-None-Match": etag})
         self.assertEqual(changed.status_code, 200)
 
-    def test_private_routes_and_admin_requests_are_never_stored(self):
-        private = self.client.get("/workspaces/me")
-        self.assertEqual(private.headers["cache-control"], "private, no-store")
-        self.assertNotIn("cdn-cache-control", private.headers)
-        admin = self.client.get("/events/2026arc/rankings", headers={"X-Admin-Session": "token"})
-        self.assertEqual(admin.headers["cache-control"], "private, no-store")
-        self.assertNotIn("cdn-cache-control", admin.headers)
-        # security.py also takes an admin session as a Bearer token.
-        bearer = self.client.get("/events/2026arc/rankings", headers={"Authorization": "Bearer token"})
-        self.assertEqual(bearer.headers["cache-control"], "private, no-store")
-        self.assertNotIn("cdn-cache-control", bearer.headers)
+    def test_every_credential_forces_private_caching_for_both_route_classes(self):
+        headers = ("X-Admin-Session", "Authorization", "X-Workspace-Access", "X-Room-Access-Token", "X-Admin-Key")
+        for path in ("/workspaces/me", "/events/2026arc/rankings"):
+            for mask in range(1 << len(headers)):
+                supplied = {key: "Bearer example" for i, key in enumerate(headers) if mask & (1 << i)}
+                response = self.client.get(path, headers=supplied)
+                self.assertEqual(response.status_code, 200)
+                public = not supplied and path.startswith("/events/")
+                self.assertEqual(response.headers["cache-control"], "no-cache" if public else "private, no-store")
+                self.assertEqual("cdn-cache-control" in response.headers, public)
+                self.assertEqual("etag" in response.headers, public)
 
     def test_errors_and_non_json_are_left_alone_or_private(self):
         missing = self.client.get("/matches/event/2026arc/schedule")
@@ -163,12 +162,57 @@ class MiddlewareTests(unittest.TestCase):
         self.assertIn("surrogate-control", resp.headers)
         self.assertNotIn("cdn-cache-control", resp.headers)
 
-    def test_workspace_and_room_credentials_always_disable_shared_caching(self):
-        for header in ("X-Workspace-Access", "X-Room-Access-Token"):
-            response = self.client.get("/events/2026arc/rankings", headers={header: "private-credential"})
-            self.assertEqual(response.headers["cache-control"], "private, no-store")
-            self.assertNotIn("cdn-cache-control", response.headers)
+
+async def cache_decisions():
+    # Exercise all six inputs to EdgeCache.eligible through the ASGI boundary.
+    # Split the same body before, at and beyond the ETag limit.
+    for flags in product((False, True), repeat=6):
+        enabled, credential, listed, ok, cookie, forbidden = flags
+        scope = {
+            "type": "http", "method": "GET", "query_string": b"",
+            "path": "/events/2026arc/rankings" if listed else "/workspaces/me",
+            "headers": [(b"x-workspace-access", b"example")] if credential else [],
+        }
+        headers = [(b"content-type", b"application/json"), (b"cdn-cache-control", b"max-age=30")]
+        if cookie:
+            headers.append((b"set-cookie", b"example=1"))
+        if forbidden:
+            headers.append((b"cache-control", b"no-store"))
+        observed = set()
+        for chunks in ((b"[]",), (b"[", b" ]"), (b"[", b"  ]"), (b"[   ", b"]")):
+            messages = []
+
+            async def app(scope, receive, send):
+                await send({"type": "http.response.start", "status": 200 if ok else 404, "headers": headers})
+                for i, part in enumerate(chunks):
+                    await send({"type": "http.response.body", "body": part, "more_body": i + 1 < len(chunks)})
+
+            async def collect(message):
+                messages.append(message)
+
+            with (
+                mock.patch.object(settings, "edge_cache_enabled", enabled),
+                mock.patch.object(edge_cache, "_maybe_refresh_settled"),
+                mock.patch.object(edge_cache, "_MAX_BUFFER_BYTES", 3),
+            ):
+                await edge_cache.EdgeCacheMiddleware(app)(scope, None, collect)
+            start, *body = messages
+            assert start["type"] == "http.response.start"
+            assert b"".join(m["body"] for m in body) == b"".join(chunks)
+            assert [m.get("more_body", False) for m in body] == [True] * (len(body) - 1) + [False]
+            result = dict(start["headers"])
+            shared = b"cdn-cache-control" in result
+            assert result[b"cache-control"] == (b"no-cache" if shared else b"private, no-store")
+            assert (b"etag" in result) == (shared and sum(map(len, chunks)) <= 3)
+            observed.add(shared)
+        assert len(observed) == 1, flags
+        yield flags, observed.pop()
 
 
-if __name__ == "__main__":
-    unittest.main()
+def test_exactly_one_of_the_64_cache_states_permits_sharing():
+    async def decisions():
+        return {flags: shared async for flags, shared in cache_decisions()}
+
+    states = asyncio.run(decisions())
+    assert len(states) == 64
+    assert {flags for flags, shared in states.items() if shared} == {(True, False, True, True, False, False)}

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-import unittest
+from itertools import product
 from unittest.mock import patch
 
 from app.core.config import settings
@@ -23,23 +23,23 @@ def _prod_patches(**overrides):
     return base
 
 
-class StartupEnvValidationTests(unittest.TestCase):
-    def test_complete_production_config_passes(self):
-        with patch.multiple(settings, **_prod_patches()):
-            report = _startup_env_validation_report()
-        self.assertTrue(report["ok"], report["errors"])
-
-    def test_unsigned_on_device_sync_fails_production_validation(self):
-        with patch.multiple(
-            settings,
-            **_prod_patches(on_device_sync_require_signed_token=False),
-        ):
-            report = _startup_env_validation_report()
-        self.assertFalse(report["ok"])
-        self.assertTrue(
-            any("ON_DEVICE_SYNC_REQUIRE_SIGNED_TOKEN" in e for e in report["errors"])
-        )
-
-
-if __name__ == "__main__":
-    unittest.main()
+def test_production_accepts_only_the_intersection_of_safety_conditions():
+    origins = ("https://example.test", "", " , ", "*", "https://example.test,*")
+    lengths = (0, 31, 32, 33)
+    for strict, auth, signed in product((False, True), repeat=3):
+        for origin, admin, signing in product(origins, lengths, lengths):
+            config = _prod_patches(
+                strict_startup_env_validation=strict,
+                enforce_admin_auth_for_writes=auth,
+                on_device_sync_require_signed_token=signed,
+                cors_allow_origins=origin,
+                admin_api_key="x" * admin,
+                admin_session_token_secret="y" * signing,
+            )
+            with patch.multiple(settings, **config):
+                report = _startup_env_validation_report()
+            valid_origin = origin == origins[0] or (not strict and origin in ("", " , "))
+            allowed = auth and signed and admin >= 32 and signing >= 32 and valid_origin
+            assert report["ok"] == allowed, (strict, auth, signed, origin, admin, signing)
+            assert report["fail_startup"] == (not allowed)
+            assert any("ON_DEVICE_SYNC_REQUIRE_SIGNED_TOKEN" in e for e in report["errors"]) == (not signed)

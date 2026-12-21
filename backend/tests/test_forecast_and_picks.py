@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import random
+from itertools import accumulate
 
 import pytest
 from fastapi import HTTPException
@@ -153,17 +154,35 @@ class ForecastAndPickValueTests(DBTestCase):
             self.assertEqual(len(row["opponents"]), 3)
             self.assertIsNone(row["forced"])
         # Nothing forced: the what-if is the model.
-        self.assertEqual(model["what_if"]["expected_rank"], model["model"]["expected_rank"])
+        self.assertEqual(model["what_if"], model["model"])
         keys = ",".join(row["match_key"] for row in matches)
         win_out = routes_events.get_event_what_if(EVENT, team="5", wins=keys, losses="", db=self.db)
         lose_out = routes_events.get_event_what_if(EVENT, team="frc5", wins="", losses=keys, db=self.db)
         self.assertTrue(all(row["forced"] == "win" for row in win_out["matches"]))
         self.assertLess(win_out["what_if"]["expected_rank"], model["model"]["expected_rank"])
         self.assertGreater(lose_out["what_if"]["expected_rank"], model["model"]["expected_rank"])
-        self.assertGreaterEqual(win_out["what_if"]["top8"], model["model"]["top8"])
-        counts = win_out["what_if"]["rank_counts"]
-        self.assertEqual((len(counts), sum(counts)), (30, win_out["runs"]))
-        self.assertLessEqual(win_out["what_if"]["rank_likely_best"], win_out["what_if"]["rank_likely_worst"])
+        # For this schedule, winning out dominates the baseline at every cutoff.
+        cumulative = []
+        for response in (lose_out, model, win_out):
+            self.assertEqual(response["model"], model["model"])
+            row = response["what_if"]
+            counts = row["rank_counts"]
+            runs = response["runs"]
+            self.assertEqual(len(counts), response["field_size"])
+            self.assertTrue(all(isinstance(n, int) and n >= 0 for n in counts))
+            self.assertEqual(sum(counts), runs)
+            cdf = list(accumulate(counts))
+            cumulative.append(cdf)
+            # Tail-sum identity for the mean of a positive integer rank.
+            self.assertEqual(row["expected_rank"], round((runs + sum(runs - n for n in cdf)) / runs, 2))
+            for cutoff in (4, 8):
+                self.assertEqual(row[f"top{cutoff}"], round(cdf[cutoff - 1] / runs, 4))
+            for tenths, name in ((1, "rank_likely_best"), (9, "rank_likely_worst")):
+                index = tenths * (runs - 1) // 10
+                rank = row[name]
+                self.assertTrue(1 <= rank <= len(counts))
+                self.assertTrue(cdf[rank - 1] - counts[rank - 1] <= index < cdf[rank - 1])
+        self.assertTrue(all(loss <= base <= win for loss, base, win in zip(*cumulative)))
 
     def test_what_if_refuses_a_team_not_at_the_event(self):
         with pytest.raises(HTTPException) as caught:

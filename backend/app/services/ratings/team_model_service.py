@@ -9,8 +9,9 @@ import logging
 import threading
 import time
 from dataclasses import dataclass, field
+from functools import lru_cache
 
-from sqlalchemy import func
+from sqlalchemy import func, select, true
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
@@ -47,30 +48,40 @@ _cache: dict[int, tuple[tuple, SeasonRun]] = {}
 _lock = threading.Lock()
 
 
-def _fingerprint(db: Session, season: int) -> tuple:
-    count, latest = (
-        db.query(func.count(models.MatchAllianceResult.match_key), func.max(models.MatchAllianceResult.updated_at))
-        .filter(models.MatchAllianceResult.season_year == season)
-        .one()
+@lru_cache(maxsize=8)
+def _revision_query(season: int):
+    # One statement gives all four aggregates the same database snapshot.
+    result, prior = models.MatchAllianceResult, models.TeamPriorStrength
+    results = (
+        select(func.count().label("n"), func.max(result.updated_at).label("latest"))
+        .where(result.season_year == season).subquery()
     )
-    findings = (
-        db.query(func.count(models.TeamMatchFinding.id))
-        .filter(models.TeamMatchFinding.event_key.like(f"{season}%"))
-        .scalar()
-    )
-    # Last season's strengths and rookie years set the starting beliefs.
     priors = (
-        db.query(func.count(models.TeamPriorStrength.team_key), func.max(models.TeamPriorStrength.updated_at))
-        .filter(models.TeamPriorStrength.season == season - 1)
-        .one()
+        select(func.count().label("n"), func.max(prior.updated_at).label("latest"))
+        .where(prior.season == season - 1).subquery()
     )
-    rookies = db.query(func.count(models.Team.team_key)).filter(models.Team.rookie_year == season).scalar()
+    findings = select(func.count()).where(models.TeamMatchFinding.event_key.like(f"{season}%")).scalar_subquery()
+    rookies = select(func.count()).where(models.Team.rookie_year == season).scalar_subquery()
+    return (
+        select(results.c.n, results.c.latest, findings, priors.c.n, priors.c.latest, rookies)
+        .select_from(results.join(priors, true()))
+    )
+
+
+def _fingerprint(db: Session, season: int) -> tuple:
+    counts = db.execute(_revision_query(season)).one()
     bundle_version = 0
     if settings.rating_prediction_log_enabled or settings.rating_state_serving_enabled:
         bundle = db.get(models.RatingActiveBundle, season)
         bundle_version = (bundle.bundle_version, bundle.calibration_id) if bundle else 0
     # The engine too: a process talking to two databases (tests) must not share a run.
-    return id(db.get_bind()), int(count or 0), str(latest), int(findings or 0), int(priors[0] or 0), str(priors[1]), int(rookies or 0), bundle_version
+    return tuple(counts), db.get_bind(), bundle_version
+
+
+def _compatible_run(cached, fingerprint: tuple) -> bool:
+    # Result revisions can lag while a rebuild runs. The database and the
+    # active calibration must still match.
+    return cached is not None and cached[0][1:] == fingerprint[1:]
 
 
 # Serve the last run while a fresh one is built (STALE_READS): a cold run takes ~13 s on
@@ -87,7 +98,7 @@ def season_run(db: Session, season: int, *, allow_stale: bool = False) -> Season
         cached = _cache.get(season)
         if cached is not None and cached[0] == fingerprint:
             return cached[1]
-        if cached is not None and allow_stale and STALE_READS:
+        if _compatible_run(cached, fingerprint) and allow_stale and STALE_READS:
             if season not in _refreshing:
                 _refreshing.add(season)
                 bind = db.get_bind()
@@ -189,7 +200,7 @@ def _compute(db: Session, season: int, fingerprint: tuple) -> SeasonRun:
         logger.warning("team_model.rebuild_lock_unavailable season=%s", season)
     with _lock:
         cached = _cache.get(season)
-    if cached is not None:
+    if _compatible_run(cached, fingerprint):
         return cached[1]
     raise HTTPException(status_code=503, detail="Season ratings are rebuilding; retry shortly.", headers={"Retry-After": "3"})
 
@@ -216,7 +227,7 @@ def _compute_unlocked(db: Session, season: int, fingerprint: tuple) -> SeasonRun
     results = load_season(db, season, evaluation_split=False).results
     with _lock:
         cached = _cache.get(season)
-    previous = cached[1] if cached is not None else None
+    previous = cached[1] if _compatible_run(cached, fingerprint) else None
     if (
         previous is not None
         and previous.setup == setup

@@ -49,8 +49,7 @@ SETTLED = Policy(3600, 604800)
 SETTLED_AFTER_SEC = 3 * 86400
 _SETTLED_REFRESH_SEC = 1800
 PRIVATE = "private, no-store"
-# Bodies above this are passed through untouched (no ETag); none of the JSON
-# routes come close, media files never get buffered.
+# Only public JSON up to this size is buffered for an ETag.
 _MAX_BUFFER_BYTES = 8 * 1024 * 1024
 
 # (path pattern, policy, where the event key is: a path group, a query parameter,
@@ -119,12 +118,12 @@ def _maybe_refresh_settled() -> None:
 def policy_for(path: str, query_string: str) -> Policy | None:
     normalized = path[4:] if path.startswith("/api/") else path
     query = parse_qs(query_string, keep_blank_values=True)
-    if query.get("refresh", ["false"])[0].lower() == "true":
+    if any(value.lower() != "false" for value in query.get("refresh", ())):
         return None
     # A team's own unreviewed recordings (tracks routes) are for that team only.
     # Parsing booleans again is unsafe: FastAPI accepts 1/yes/on and uses the last
     # duplicate parameter. Its mere presence makes this a potentially private read.
-    if "include_workspace" in query:
+    if "include_workspace" in query or "workspace_access" in query:
         return None
     for pattern, name, event_source in _RULES:
         match = pattern.match(normalized)
@@ -135,18 +134,18 @@ def policy_for(path: str, query_string: str) -> Policy | None:
         if event_source == "path":
             event_key = match.group("ev")
         elif event_source == "query":
-            event_key = (query.get("event_key") or [""])[0]
+            event_key = (query.get("event_key") or [""])[-1]
         if event_key and name in ("live", "event") and event_key.strip().lower() in _settled:
             return SETTLED
         return policy
     return None
 
 
-def _has_admin_credentials(headers: list[tuple[bytes, bytes]]) -> bool:
-    admin_header = str(getattr(settings.security, "admin_api_header", "") or "X-Admin-Key").lower().encode()
+def _has_credentials(headers: list[tuple[bytes, bytes]]) -> bool:
+    admin_header = str(getattr(settings.security, "admin_api_header", "") or "X-Admin-Key").strip().lower().encode()
     for name, value in headers:
         # Authorization too: security.py accepts an admin session as a Bearer token.
-        if name in (admin_header, b"x-admin-key", b"x-admin-session", b"authorization", b"x-workspace-access", b"x-room-access-token") and value.strip():
+        if name.lower() in (admin_header, b"x-admin-key", b"x-admin-session", b"authorization", b"x-workspace-access", b"x-room-access-token") and value.strip():
             return True
     return False
 
@@ -163,11 +162,15 @@ class EdgeCacheMiddleware:
         self.app = app
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        if scope["type"] != "http" or scope.get("method") != "GET" or not settings.edge_cache_enabled:
+        if scope["type"] != "http" or scope.get("method") not in ("GET", "HEAD"):
             await self.app(scope, receive, send)
             return
-        _maybe_refresh_settled()
         request_headers = list(scope.get("headers") or [])
+        policy = None
+        if settings.edge_cache_enabled and not _has_credentials(request_headers):
+            policy = policy_for(scope.get("path", ""), (scope.get("query_string") or b"").decode("latin-1"))
+            if policy is not None:
+                _maybe_refresh_settled()
         start: Message | None = None
         chunks: list[bytes] = []
         size = 0
@@ -189,33 +192,45 @@ class EdgeCacheMiddleware:
                 return
             if message["type"] == "http.response.start":
                 headers = MutableHeaders(raw=list(message.get("headers") or []))
-                content_type = headers.get("content-type", "")
-                if message.get("status") != 200 or "application/json" not in content_type:
-                    if message.get("status") == 200 and "cache-control" not in headers:
-                        headers["Cache-Control"] = PRIVATE
+                # Decide before forwarding any headers, even for streaming bodies.
+                edge_header = str(settings.edge_cache_header or "CDN-Cache-Control")
+                controls = ",".join(headers.getlist("cache-control")).lower()
+                public = (
+                    policy is not None and message.get("status") == 200 and "set-cookie" not in headers
+                    and "private" not in controls and "no-store" not in controls
+                )
+                is_json = headers.get("content-type", "").partition(";")[0].strip().lower() == "application/json"
+                if not public or (not is_json and "cache-control" not in headers):
+                    headers["Cache-Control"] = PRIVATE
+                    for name in (edge_header, "cdn-cache-control", "cloudflare-cdn-cache-control", "surrogate-control"):
+                        if name in headers:
+                            del headers[name]
+                elif is_json:
+                    headers["Cache-Control"] = "no-cache"
+                    headers[edge_header] = f"max-age={policy.max_age}, stale-while-revalidate={policy.stale_while_revalidate}"
+                start = {**message, "headers": headers.raw}
+                if not public or not is_json or scope["method"] == "HEAD":
                     passthrough = True
-                    await send({**message, "headers": headers.raw})
-                    return
-                start = message
+                    await send(start)
                 return
             if message["type"] != "http.response.body":
                 await send(message)
                 return
             body = message.get("body", b"")
-            chunks.append(body)
             size += len(body)
             if size > _MAX_BUFFER_BYTES:
                 await flush_buffer()
+                await send(message)
                 return
+            chunks.append(body)
             if message.get("more_body"):
                 return
-            await self._finish(scope, request_headers, start, b"".join(chunks), send)
+            await self._finish(request_headers, start, b"".join(chunks), send)
 
         await self.app(scope, receive, wrapped_send)
 
     async def _finish(
         self,
-        scope: Scope,
         request_headers: list[tuple[bytes, bytes]],
         start: Message | None,
         body: bytes,
@@ -223,20 +238,10 @@ class EdgeCacheMiddleware:
     ) -> None:
         assert start is not None
         headers = MutableHeaders(raw=list(start.get("headers") or []))
-        policy = None if _has_admin_credentials(request_headers) else policy_for(
-            scope.get("path", ""), (scope.get("query_string") or b"").decode("latin-1")
-        )
-        edge_header = str(settings.edge_cache_header or "CDN-Cache-Control")
-        if policy is None:
-            headers["Cache-Control"] = PRIVATE
-            if edge_header.lower() in headers:
-                del headers[edge_header]
-        else:
-            headers["Cache-Control"] = "no-cache"
-            headers[edge_header] = f"max-age={policy.max_age}, stale-while-revalidate={policy.stale_while_revalidate}"
         etag = f'W/"{hashlib.blake2b(body, digest_size=12).hexdigest()}"'
         headers["ETag"] = etag
-        if etag in _if_none_match(request_headers) or "*" in _if_none_match(request_headers):
+        tags = _if_none_match(request_headers)
+        if etag in tags or "*" in tags:
             for name in ("content-length", "content-type", "content-encoding"):
                 if name in headers:
                     del headers[name]

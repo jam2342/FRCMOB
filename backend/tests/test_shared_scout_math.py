@@ -1,4 +1,6 @@
 import math
+from fractions import Fraction
+from itertools import product
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -18,9 +20,14 @@ def test_shared_conversion_keeps_nonfinite_input_behavior():
     assert _safe_float("inf") == math.inf
 
 
-def test_coverage_uses_season_duration_and_preserves_sparse_endpoint_semantics():
-    with patch("app.services.auto_scout.common.load_game_config", return_value=SimpleNamespace(phases=SimpleNamespace(total_sec=100))):
-        assert _approx_track_coverage([]) == (0.0, 0.0)
-        assert _approx_track_coverage([SimpleNamespace(time_sec=30)]) == (0.0, 0.0)
-        assert _approx_track_coverage([SimpleNamespace(time_sec=90), SimpleNamespace(time_sec=10)]) == (0.8, 80.0)
-        assert _approx_track_coverage([SimpleNamespace(time_sec=0), SimpleNamespace(time_sec=150)]) == (1.0, 150.0)
+def test_track_coverage_is_normalized_diameter_independent_of_order_and_offset():
+    for duration in (1, 100, 160):
+        config = SimpleNamespace(phases=SimpleNamespace(total_sec=duration))
+        with patch("app.services.auto_scout.common.load_game_config", return_value=config):
+            for count in range(4):
+                for times in product((0, 10, 30, 90, 100, 150, 160, 161), repeat=count):
+                    span = max((abs(x - y) for x in times for y in times), default=0)
+                    coverage = min(Fraction(span, duration), 1)
+                    for offset in (0, 1000):
+                        tracks = [SimpleNamespace(time_sec=t + offset) for t in times]
+                        assert _approx_track_coverage(tracks) == (float(coverage), span)

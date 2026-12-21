@@ -5,30 +5,32 @@ from __future__ import annotations
 
 import threading
 import time
+import weakref
 from collections import defaultdict
-from dataclasses import dataclass, replace
-from typing import Any, Callable
+from dataclasses import dataclass, field
+from functools import lru_cache
+from typing import Any
 
-from sqlalchemy import func
+from sqlalchemy import bindparam, func, select
 from sqlalchemy.orm import Session
 
 from app.db import models
-from app.services.events.win_probability import match_predictions, red_win_prob
-from app.services.ratings.win_correction import corrected
+from app.services.events.win_probability import predictions_for_run, red_win_prob
+from app.services.ratings import win_correction
 from app.services.ratings.ranking_points import BONUS_RP_CALIBRATION, bonus_chances, event_thresholds
 from app.services.ratings.team_model_service import season_run
-from app.services.simulation.event_sim import QualMatch, Standing, simulate, simulate_rank
+from app.services.simulation.event_sim import QualMatch, Standing, simulate
+from app.services.simulation.rank_trials import RankTrials
 
 RUNS = 2000
-_cache: dict[str, tuple[tuple, dict]] = {}
-_lock = threading.Lock()
 
 
 def finals_outcome(db: Session, event_key: str) -> tuple[list[str], list[str]] | None:
     # The event's winners and finalists, once an alliance has won two finals matches.
     # Each alliance keeps its colour through the finals; backups who played count.
+    r = models.MatchAllianceResult
     rows = (
-        db.query(models.MatchAllianceResult)
+        db.query(r.alliance, r.result, r.team_keys)
         .join(models.Match, models.Match.match_key == models.MatchAllianceResult.match_key)
         .filter(models.MatchAllianceResult.event_key == event_key, func.lower(models.Match.comp_level) == "f")
         .all()
@@ -118,22 +120,78 @@ def _final_payload(db: Session, event_key: str, teams: list[str], quals: list, r
 @dataclass
 class _SimInputs:
     teams: list[str]
-    quals: list
+    qual_count: int
     standings: dict[str, Standing]
-    # (match_key, QualMatch) for every qual not yet played.
     remaining: list[tuple[str, QualMatch]]
     strength: dict[str, float]
-    playoff_win: Callable[[tuple[str, ...], tuple[str, ...]], float]
+    event_start: int | None
     playoffs_started: bool
+    trials: RankTrials | None = None
+    forecast: dict | None = None
+    rank_lock: threading.Lock = field(default_factory=threading.Lock)
+    forecast_lock: threading.Lock = field(default_factory=threading.Lock)
 
 
-def _sim_inputs(db: Session, event_key: str, season: int, results: dict, run) -> _SimInputs:
-    teams = sorted({str(t).lower() for (t,) in db.query(models.EventTeam.team_key).filter(models.EventTeam.event_key == event_key)})
-    matches = db.query(models.Match).filter(models.Match.event_key == event_key).all()
+@dataclass
+class _EventCache:
+    lock: threading.Lock = field(default_factory=threading.Lock)
+    run: weakref.ReferenceType | None = None
+    fingerprint: tuple = ()
+    inputs: _SimInputs | None = None
+
+
+@lru_cache(maxsize=16)
+def _event_cache(event_key: str) -> _EventCache:
+    return _EventCache()
+
+
+def _results(db: Session, event_key: str) -> dict:
+    r = models.MatchAllianceResult
+    rows = db.query(
+        r.match_key, r.alliance, r.team_keys, r.surrogate_team_keys, r.ranking_points,
+        r.score_without_fouls, r.total_score, r.components, r.updated_at,
+    ).filter(r.event_key == event_key)
+    return {(row.match_key.lower(), row.alliance): row for row in rows}
+
+
+_teams = select(models.EventTeam.team_key).where(models.EventTeam.event_key == bindparam("event"))
+_matches = select(
+    models.Match.match_key, models.Match.comp_level, models.Match.actual_time, models.Match.time,
+    func.coalesce(models.Match.actual_time, models.Match.time, models.Match.predicted_time).label("start"),
+).where(models.Match.event_key == bindparam("event"))
+_lineups = select(
+    models.MatchTeam.match_key, models.MatchTeam.team_key, models.MatchTeam.alliance,
+).where(models.MatchTeam.event_key == bindparam("event"))
+_revisions = select(
+    models.MatchAllianceResult.match_key, models.MatchAllianceResult.alliance, models.MatchAllianceResult.updated_at,
+).where(models.MatchAllianceResult.event_key == bindparam("event"))
+
+
+def _sim_inputs(db: Session, event_key: str, season: int, run) -> _SimInputs:
+    params = {"event": event_key}
+    teams = sorted({t.lower() for t in db.scalars(_teams, params)})
+    matches = db.execute(_matches, params).all()
+    lineups = db.execute(_lineups, params).all()
+    revisions = {(key.lower(), side): updated for key, side, updated in db.execute(_revisions, params)}
+    # A schedule or alliance lineup can change before the next result arrives.
+    # Keep only plain data and a weak reference to the season, never a DB session.
+    schedule = (teams, matches, lineups, win_correction.CORRECTION_BLEND)
+    cache = _event_cache(event_key)
+    with cache.lock:
+        if cache.inputs is not None and cache.run is not None and cache.run() is run and cache.fingerprint == (schedule, revisions):
+            return cache.inputs
+        results = _results(db, event_key)
+        inputs = _prepare(event_key, season, results, run, teams, matches, lineups)
+        # Ingest may have committed between the revision check and the full read.
+        cache.run = weakref.ref(run)
+        cache.fingerprint = (schedule, {k: row.updated_at for k, row in results.items()})
+        cache.inputs = inputs
+        return inputs
+
+
+def _prepare(event_key, season, results, run, teams, matches, lineups) -> _SimInputs:
     sides: dict[str, dict[str, list[str]]] = defaultdict(lambda: {"red": [], "blue": []})
-    for match_key, team_key, alliance in db.query(models.MatchTeam.match_key, models.MatchTeam.team_key, models.MatchTeam.alliance).filter(
-        models.MatchTeam.event_key == event_key
-    ):
+    for match_key, team_key, alliance in lineups:
         if alliance in ("red", "blue"):
             sides[match_key.lower()][alliance].append(team_key.lower())
     quals = [m for m in matches if str(m.comp_level or "").lower() == "qm"]
@@ -152,11 +210,12 @@ def _sim_inputs(db: Session, event_key: str, season: int, results: dict, run) ->
 
     thresholds = event_thresholds(season, [row.components or {} for row in results.values()])
     calibration = BONUS_RP_CALIBRATION.get(season, {})
-    predictions = match_predictions(db, event_key, remaining_cards)
+    prediction_start = min((m.start for m in matches if m.start is not None), default=None)
+    predictions = predictions_for_run(run, event_key, prediction_start, remaining_cards)
     remaining = []
     for key, red, blue in remaining_cards:
         margin, sd, seen, prediction, feature_row = predictions[key]
-        p = corrected(season, red_win_prob(margin, sd, seen), feature_row)
+        p = win_correction.corrected(season, red_win_prob(margin, sd, seen), feature_row)
         remaining.append((key, QualMatch(
             tuple(red), tuple(blue), p,
             bonus_chances(season, thresholds, prediction.red_hub, prediction.red_tower, calibration),
@@ -168,12 +227,7 @@ def _sim_inputs(db: Session, event_key: str, season: int, results: dict, run) ->
     model = run.model
     strength = {t: sum(b.mean for b in model.belief(t, event_key, event_start).values()) for t in teams}
 
-    def playoff_win(a: tuple[str, ...], b: tuple[str, ...]) -> float:
-        sa = model.alliance_strength(event_key, a, event_start)["total"]
-        sb = model.alliance_strength(event_key, b, event_start)["total"]
-        return red_win_prob(sa[0] - sb[0], (sa[1] + sb[1]) ** 0.5, 3, playoff=True)
-
-    return _SimInputs(teams, quals, standings, remaining, strength, playoff_win, playoffs_started)
+    return _SimInputs(teams, len(quals), standings, remaining, strength, event_start, playoffs_started)
 
 
 def event_forecast(db: Session, event_key: str, runs: int = RUNS) -> dict[str, Any]:
@@ -184,30 +238,34 @@ def event_forecast(db: Session, event_key: str, runs: int = RUNS) -> dict[str, A
     season = int(event_key[:4])
     if not is_rated(season):
         return {"ok": True, "event_key": event_key, "finished": False, "simulated": False, "unavailable": "season_not_rated", "teams": []}
-    results = {
-        (row.match_key.lower(), row.alliance): row
-        for row in db.query(models.MatchAllianceResult).filter(models.MatchAllianceResult.event_key == event_key)
-    }
     outcome = finals_outcome(db, event_key)
     if outcome is not None or is_frozen(db, season):
         teams = sorted({str(t).lower() for (t,) in db.query(models.EventTeam.team_key).filter(models.EventTeam.event_key == event_key)})
         quals = [m for m in db.query(models.Match).filter(models.Match.event_key == event_key) if str(m.comp_level or "").lower() == "qm"]
-        return _final_payload(db, event_key, teams, quals, results, outcome)
+        return _final_payload(db, event_key, teams, quals, _results(db, event_key), outcome)
     run = season_run(db, season, allow_stale=True)
-    fingerprint = (id(run), len(results), max((str(r.updated_at) for r in results.values()), default=""))
-    with _lock:
-        cached = _cache.get(event_key)
-        if cached is not None and cached[0] == fingerprint:
-            return cached[1]
+    inputs = _sim_inputs(db, event_key, season, run)
+    with inputs.forecast_lock:
+        if inputs.forecast is None or inputs.forecast["runs"] != runs:
+            inputs.forecast = _forecast(event_key, run.model, inputs, runs, started)
+        return inputs.forecast
 
-    inputs = _sim_inputs(db, event_key, season, results, run)
-    teams, quals, standings, strength = inputs.teams, inputs.quals, inputs.standings, inputs.strength
+
+def _forecast(event_key, model, inputs: _SimInputs, runs, started) -> dict:
+    teams, standings, strength = inputs.teams, inputs.standings, inputs.strength
     remaining = [match for _key, match in inputs.remaining]
-    playoff_win, playoffs_started = inputs.playoff_win, inputs.playoffs_started
+
+    @lru_cache(maxsize=None)
+    def total(alliance):
+        return model.alliance_strength(event_key, alliance, inputs.event_start)["total"]
+
+    def playoff_win(a, b):
+        sa, sb = total(a), total(b)
+        return red_win_prob(sa[0] - sb[0], (sa[1] + sb[1]) ** 0.5, 3, playoff=True)
 
     # A playoff-only event (Einstein lists every Championship team and plays no quals)
     # has no rankings to simulate.
-    has_quals = bool(quals)
+    has_quals = bool(inputs.qual_count)
     simulated = simulate(teams, standings, remaining, strength, playoff_win, runs=runs) if teams and has_quals else {}
     current = _ordered(teams, standings)
     rows = []
@@ -222,23 +280,20 @@ def event_forecast(db: Session, event_key: str, runs: int = RUNS) -> dict[str, A
             **simulated.get(team, {}),
         })
     rows.sort(key=lambda r: (r.get("expected_rank") or 999, r["team_key"]))
-    payload = {
+    return {
         "ok": True,
         "event_key": event_key,
         "finished": False,
         "runs": runs,
-        "quals_played": len(quals) - len(remaining),
+        "quals_played": inputs.qual_count - len(remaining),
         "quals_remaining": len(remaining),
         # Once playoffs have results, their seeding is real: until the finals are won the
         # playoff chances here still re-run selection from the rankings.
-        "playoffs_started": playoffs_started,
+        "playoffs_started": inputs.playoffs_started,
         "simulated": bool(simulated),
         "teams": rows,
         "seconds": round(time.perf_counter() - started, 2),
     }
-    with _lock:
-        _cache[event_key] = (fingerprint, payload)
-    return payload
 
 
 WHAT_IF_RUNS = 1000
@@ -255,20 +310,16 @@ def what_if(db: Session, event_key: str, team: str, forced: dict[str, str], runs
     base = {"ok": True, "event_key": event_key, "team_key": team, "matches": []}
     if not is_rated(season) or is_frozen(db, season):
         return {**base, "unavailable": "season_not_rated" if not is_rated(season) else "season_frozen"}
-    results = {
-        (row.match_key.lower(), row.alliance): row
-        for row in db.query(models.MatchAllianceResult).filter(models.MatchAllianceResult.event_key == event_key)
-    }
     if finals_outcome(db, event_key) is not None:
         return {**base, "unavailable": "event_finished"}
-    inputs = _sim_inputs(db, event_key, season, results, season_run(db, season, allow_stale=True))
+    inputs = _sim_inputs(db, event_key, season, season_run(db, season, allow_stale=True))
     if team not in inputs.teams:
         raise ValueError("That team is not at this event.")
-    if not inputs.quals or inputs.playoffs_started:
+    if not inputs.qual_count or inputs.playoffs_started:
         return {**base, "unavailable": "quals_over"}
 
-    rows, adjusted = [], []
-    for key, match in inputs.remaining:
+    rows, forced_red = [], {}
+    for i, (key, match) in enumerate(inputs.remaining):
         side = "red" if team in match.red else "blue" if team in match.blue else None
         choice = forced.get(key) if side else None
         if side:
@@ -283,16 +334,21 @@ def what_if(db: Session, event_key: str, team: str, forced: dict[str, str], runs
             })
         if choice in ("win", "loss"):
             team_wins = choice == "win"
-            match = replace(match, red_win=1.0 if team_wins == (side == "red") else 0.0)
-        adjusted.append(match)
+            forced_red[i] = team_wins == (side == "red")
     if not rows:
         return {**base, "unavailable": "no_matches_left"}
-    model = [m for _key, m in inputs.remaining]
+    with inputs.rank_lock:
+        trials = inputs.trials
+        if trials is None or trials.runs != runs:
+            trials = RankTrials(inputs.teams, inputs.standings, [m for _, m in inputs.remaining], runs=runs)
+            if trials.nbytes <= 2 * 1024 * 1024:
+                inputs.trials = trials
+    model = trials.rank(team, {})
     return {
         **base,
         "matches": rows,
         "field_size": len(inputs.teams),
         "runs": runs,
-        "model": simulate_rank(team, inputs.teams, inputs.standings, model, runs=runs),
-        "what_if": simulate_rank(team, inputs.teams, inputs.standings, adjusted, runs=runs),
+        "model": model,
+        "what_if": trials.rank(team, forced_red) if forced_red else model,
     }

@@ -2,6 +2,10 @@ from __future__ import annotations
 
 import random
 import unittest
+from fractions import Fraction
+from itertools import product
+
+import pytest
 
 from app.db import models
 from app.services.ratings.model import recompute_event_ratings
@@ -26,59 +30,55 @@ def _mp(n: int, teleop: float, auto: float | None = 0.0, climb: float | None = 0
     return MatchPoints(match_key=f"m{n}", time=n, teleop=teleop, auto=auto, climb=climb)
 
 
-class RatingScaleTests(unittest.TestCase):
-    def test_the_median_robot_is_50_and_the_scale_never_reaches_100(self):
-        scale = scale_for_median(47.0)
-        self.assertAlmostEqual(points_to_rating(47.0, scale), 50.0)
-        self.assertEqual(points_to_rating(0.0, scale), 0.0)
-        self.assertLess(points_to_rating(400.0, scale), 100.0)
-        # The best robots stay apart: 200 and 340 points don't both read 99.
-        self.assertGreater(points_to_rating(340.0, scale) - points_to_rating(200.0, scale), 3.0)
-
-    def test_two_anchor_curve_puts_the_median_at_50_and_the_99th_percentile_at_95(self):
-        scale, shape = curve_for_anchors(39.74, 253.9)
-        self.assertAlmostEqual(points_to_rating(39.74, scale, shape), 50.0, places=6)
-        self.assertAlmostEqual(points_to_rating(253.9, scale, shape), 95.0, places=6)
-        self.assertAlmostEqual(rating_to_points(points_to_rating(120.0, scale, shape), scale, shape), 120.0, places=6)
-
-    def test_rating_and_points_round_trip(self):
-        scale = scale_for_median(47.0)
-        for points in (5.0, 47.0, 130.0):
-            self.assertAlmostEqual(rating_to_points(points_to_rating(points, scale), scale), points)
+def test_each_median_interval_halves_the_distance_to_100():
+    for median in (1, 12, 47, 100):
+        scale = scale_for_median(median)
+        for n in range(11):
+            exact = 100 * (1 - Fraction(1, 2 ** n))
+            assert points_to_rating(n * median, scale) == pytest.approx(float(exact), abs=1e-12)
+        for points in (5, 47, 130, 200, 340, 400):
+            if points <= 16 * median:  # Below the inverse's 99.999 cap.
+                rating = points_to_rating(points, scale)
+                assert rating_to_points(rating, scale) == pytest.approx(points, rel=1e-11)
+    scale = scale_for_median(47)
+    assert points_to_rating(340, scale) - points_to_rating(200, scale) > 3
+    assert points_to_rating(400, scale) < 100
 
 
-class StrengthTests(unittest.TestCase):
-    def test_no_history_is_the_typical_robot(self):
-        strength = estimate_strength([], [], TYPICAL, PARAMS)
-        self.assertEqual(strength.basis, "season_typical")
-        self.assertAlmostEqual(strength.points, 48.0)
+def test_two_anchor_curve_is_invertible_between_anchors_and_scale_invariant():
+    for median, p99 in ((39.74, 253.9), (10, 20), (20, 200)):
+        scale, shape = curve_for_anchors(median, p99)
+        for factor in (0.5, 1, 10):
+            scaled, exponent = curve_for_anchors(factor * median, factor * p99)
+            assert scaled == pytest.approx(scale * factor, rel=1e-13)
+            assert exponent == pytest.approx(shape, rel=1e-13)
+        ratings = [50 + i / 4 for i in range(181)]
+        points = [rating_to_points(r, scale, shape) for r in ratings]
+        assert points[0] == pytest.approx(median, rel=1e-13)
+        assert points[-1] == pytest.approx(p99, rel=1e-13)
+        assert all(x < y for x, y in zip(points, points[1:]))
+        for x, r in zip(points, ratings):
+            assert points_to_rating(x, scale, shape) == pytest.approx(r, abs=1e-12)
 
-    def test_earlier_events_shrink_toward_typical(self):
-        strength = estimate_strength([], [_mp(1, 100.0, 8.0)], TYPICAL, PARAMS)
-        self.assertEqual(strength.basis, "earlier_events")
-        self.assertAlmostEqual(strength.teleop, (100.0 + 4 * 40.0) / 5)
 
-    def test_matches_here_shrink_toward_the_earlier_estimate(self):
-        before = [_mp(i, 60.0, 8.0) for i in range(1, 25)]  # 24 matches: prior = (24*60 + 4*40) / 28
-        prior = (24 * 60.0 + 4 * 40.0) / 28
-        strength = estimate_strength([_mp(100, 120.0, 8.0)], before, TYPICAL, PARAMS)
-        self.assertEqual(strength.basis, "this_event")
-        self.assertAlmostEqual(strength.teleop, (120.0 + 3 * prior) / 4)
-
-    def test_recent_matches_count_double_and_only_the_last_20_count(self):
-        here = [_mp(i, 0.0) for i in range(1, 6)] + [_mp(i, 100.0) for i in range(6, 31)]
-        strength = estimate_strength(here, [], TYPICAL, StrengthParams(event_shrink=0.0001, prior_shrink=4.0))
-        # The five zeros are outside the 20-match window.
-        self.assertAlmostEqual(strength.teleop, 100.0, places=2)
-        here = [_mp(1, 0.0)] + [_mp(i, 100.0) for i in range(2, 12)]
-        strength = estimate_strength(here, [], TYPICAL, StrengthParams(event_shrink=0.0001, prior_shrink=4.0))
-        # Ten recent at weight 2, one older at weight 1.
-        self.assertAlmostEqual(strength.teleop, 2000.0 / 21.0, places=2)
-
-    def test_unknown_components_fall_back_without_counting_as_zero(self):
-        strength = estimate_strength([_mp(1, 80.0, auto=None, climb=None)], [], TYPICAL, PARAMS)
-        self.assertAlmostEqual(strength.auto, 8.0)
-        self.assertAlmostEqual(strength.climb, 0.0)
+def test_shrinkage_obeys_exact_weight_balance_across_both_windows():
+    # A constant prior history has mean 60. The latest k matches here
+    # score 100 and the rest zero. Compute the weight of the nonzero suffix.
+    for past, played, k in product((0, 1, 23, 24, 25), (0, 1, 9, 10, 11, 19, 20, 21, 30), (0, 1, 9, 10, 11, 20, 25)):
+        before = [_mp(i, 60, None, None) for i in range(past)]
+        here = [_mp(i, 100 if i >= played - k else 0, None, None) for i in reversed(range(played))]
+        result = estimate_strength(here, before, TYPICAL, PARAMS)
+        m, n = min(past, 24), min(played, 20)
+        prior = Fraction(60 * m + 40 * 4, m + 4)
+        weight = n + min(n, 10)
+        nonzero = min(n, k) + min(n, k, 10)
+        mean = Fraction(100 * nonzero, weight) if weight else 0
+        expected = (n * mean + 3 * prior) / (n + 3)
+        assert result.teleop == pytest.approx(float(expected), abs=1e-12)
+        assert (result.auto, result.climb) == (8, 0)
+        assert result.points == pytest.approx(float(expected + 8), abs=1e-12)
+        assert (result.matches_before, result.matches_here) == (m, n)
+        assert result.basis == ("this_event" if n else "earlier_events" if m else "season_typical")
 
 
 class OfficialPointsTests(unittest.TestCase):
