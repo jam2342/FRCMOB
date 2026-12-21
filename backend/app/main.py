@@ -235,7 +235,8 @@ def _startup_env_validation_report() -> dict[str, object]:
     if not str(settings.redis_url or "").strip():
         errors.append("REDIS_URL is empty.")
 
-    if not str(settings.admin_session_token_secret or "").strip():
+    signing_secret = str(settings.admin_session_token_secret or "").strip()
+    if not signing_secret:
         message = (
             "ADMIN_SESSION_TOKEN_SECRET is empty; room/admin tokens cannot be trusted without a configured signing secret."
         )
@@ -245,13 +246,17 @@ def _startup_env_validation_report() -> dict[str, object]:
             warnings.append(
                 f"{message} Dev/testing will use a process-local ephemeral secret."
             )
+    elif (production_like or strict_mode) and len(signing_secret.encode("utf-8")) < 32:
+        errors.append("ADMIN_SESSION_TOKEN_SECRET must be at least 32 bytes for HS256.")
 
     admin_key = str(settings.admin_api_key or "").strip()
-    if production_like and admin_key and len(admin_key) < ADMIN_KEY_MIN_LENGTH:
+    if (production_like or strict_mode) and admin_key and len(admin_key) < ADMIN_KEY_MIN_LENGTH:
         # A wrong key no longer locks anything out, so the key's length is what stops guessing.
         errors.append(f"ADMIN_API_KEY must be at least {ADMIN_KEY_MIN_LENGTH} characters in production.")
 
-    if bool(settings.enforce_admin_auth_for_writes) and not str(settings.admin_api_key or "").strip():
+    if (strict_mode or settings.app_env == "production") and not settings.enforce_admin_auth_for_writes:
+        errors.append("ENFORCE_ADMIN_AUTH_FOR_WRITES must be true in strict mode and production.")
+    if settings.enforce_admin_auth_for_writes and not admin_key:
         message = (
             "ENFORCE_ADMIN_AUTH_FOR_WRITES=true but ADMIN_API_KEY is empty; "
             "admin-gated write operations cannot be authenticated."
@@ -262,10 +267,10 @@ def _startup_env_validation_report() -> dict[str, object]:
             warnings.append(message)
 
     cors_raw = str(settings.cors_allow_origins or "").strip()
-    if strict_mode and (not cors_raw or cors_raw == "*"):
-        errors.append(
-            "CORS_ALLOW_ORIGINS must be set to explicit domain(s) when STRICT_STARTUP_ENV_VALIDATION=true."
-        )
+    if (production_like or strict_mode) and "*" in cors_raw:
+        errors.append("CORS_ALLOW_ORIGINS cannot include wildcards in production or strict mode.")
+    if strict_mode and not any(origin.strip() for origin in cors_raw.split(",")):
+        errors.append("CORS_ALLOW_ORIGINS must list explicit origins in strict mode.")
 
     first_user = bool(str(settings.first_frc_api_username or "").strip())
     first_key = bool(str(settings.first_frc_api_auth_key or "").strip())

@@ -1,83 +1,61 @@
-from __future__ import annotations
+from fractions import Fraction
+from itertools import permutations, product
 
-import unittest
+import pytest
 
 from app.services.scoring.truth import _parse_2026_alliance_truth, _truth_context
 
+TEAMS = ["frc1", "frc2", "frc3"]
 
-class ScoreBreakdownWeightedAllocationTests(unittest.TestCase):
-    def test_auto_hub_fuel_uses_event_copr_and_preserves_known_tower_points(self):
+
+def test_auto_conserves_hub_fuel_and_credits_only_the_climbing_robot():
+    context = _truth_context()
+    for weights in product((-5, 0, 7, 30, 60), repeat=3):
+        total = sum(w for w in weights if w > 0)
+        for climber in range(1, 4):
+            rows = _parse_2026_alliance_truth(
+                team_keys=TEAMS, alliance="red", context=context,
+                breakdown={"hubScore": {"autoPoints": 90}, f"autoTowerRobot{climber}": "Level1"},
+                auto_fuel_copr_by_team=dict(zip(TEAMS, weights)),
+            )
+            assert [r["team_key"] for r in rows] == TEAMS
+            if not total:
+                assert all(r["auto_points"] is None and r["status"]["auto_allocation"] == "unknown" for r in rows)
+                continue
+            shares = [r["auto_points"] - 15 * (i == climber) for i, r in enumerate(rows, 1)]
+            assert sum(shares) == pytest.approx(90, abs=1e-12)
+            for share, w, row in zip(shares, weights, rows):
+                assert share == pytest.approx(float(Fraction(90 * max(0, w), total)), abs=1e-12)
+                assert row["status"]["auto_allocation"] == "event_auto_fuel_copr"
+
+
+def test_incomplete_auto_evidence_never_identifies_individual_scores():
+    for mask in range(7):
         rows = _parse_2026_alliance_truth(
-            team_keys=["frc1", "frc2", "frc3"],
-            alliance="red",
-            breakdown={
-                "hubScore": {"autoPoints": 90, "teleopPoints": 30},
-                "autoTowerRobot1": "Level1",
-            },
-            context=_truth_context(),
-            auto_fuel_copr_by_team={"frc1": 60, "frc2": 30, "frc3": -5},
+            team_keys=TEAMS, alliance="blue", context=_truth_context(),
+            breakdown={"hubScore": {"autoPoints": 90}},
+            auto_fuel_copr_by_team={t: 60 // (i + 1) for i, t in enumerate(TEAMS) if mask & (1 << i)},
         )
-        self.assertEqual([row["auto_points"] for row in rows], [75.0, 30.0, 0.0])
-        self.assertTrue(all(row["status"]["auto_allocation"] == "event_auto_fuel_copr" for row in rows))
-
-    def test_auto_hub_fuel_without_complete_copr_is_unknown(self):
-        rows = _parse_2026_alliance_truth(
-            team_keys=["frc1", "frc2", "frc3"],
-            alliance="red",
-            breakdown={"hubScore": {"autoPoints": 90, "teleopPoints": 30}},
-            context=_truth_context(),
-            auto_fuel_copr_by_team={"frc1": 60, "frc2": 30},
-        )
-        self.assertTrue(all(row["auto_points"] is None for row in rows))
-        self.assertTrue(all(row["status"]["auto_allocation"] == "unknown" for row in rows))
-
-    def test_2026_parser_uses_team_weights_for_teleop_shares(self):
-        rows = _parse_2026_alliance_truth(
-            team_keys=["frc1", "frc2", "frc3"],
-            alliance="red",
-            breakdown={
-                "hubScore": {
-                    "teleopCount": 60,
-                    "teleopPoints": 120,
-                },
-                "totalTeleopPoints": 120,
-            },
-            context=_truth_context(),
-            team_weight_by_key={"frc1": 4.0, "frc2": 1.0, "frc3": 1.0},
-        )
-        by_team = {str(row["team_key"]): row for row in rows}
-
-        self.assertGreater(
-            float(by_team["frc1"]["teleop_score_count"] or 0.0),
-            float(by_team["frc2"]["teleop_score_count"] or 0.0),
-        )
-        self.assertGreater(
-            float(by_team["frc1"]["teleop_score_count"] or 0.0),
-            float(by_team["frc3"]["teleop_score_count"] or 0.0),
-        )
-        total_count = sum(float(row.get("teleop_score_count") or 0.0) for row in rows)
-        self.assertAlmostEqual(total_count, 60.0, places=3)
-
-    def test_2026_parser_caps_count_to_points_when_count_exceeds_active_points(self):
-        rows = _parse_2026_alliance_truth(
-            team_keys=["frc1", "frc2", "frc3"],
-            alliance="red",
-            breakdown={
-                "hubScore": {
-                    "teleopCount": 90,
-                    "teleopPoints": 60,
-                },
-                "totalTeleopPoints": 60,
-            },
-            context=_truth_context(),
-            team_weight_by_key=None,
-        )
-        total_count = sum(float(row.get("teleop_score_count") or 0.0) for row in rows)
-        self.assertAlmostEqual(total_count, 60.0, places=3)
-        self.assertTrue(
-            all(bool(((row.get("status") or {}).get("teleop_count_capped_to_points"))) for row in rows)
-        )
+        assert len(rows) == len(TEAMS)
+        assert all(r["auto_points"] is None and r["status"]["auto_allocation"] == "unknown" for r in rows)
 
 
-if __name__ == "__main__":
-    unittest.main()
+def test_teleop_proportions_conserve_both_totals_on_each_side_of_the_cap():
+    context = _truth_context()
+    for weights in (None, (4, 1, 1), (1, 2, 4)):
+        by_team = dict(zip(TEAMS, weights)) if weights else None
+        ratios = dict(zip(TEAMS, weights or (1, 1, 1)))
+        for order in permutations(TEAMS):
+            for points, count in ((120, 60), (60, 62), (60, 63), (60, 64), (60, 90)):
+                rows = _parse_2026_alliance_truth(
+                    team_keys=list(order), alliance="red", context=context,
+                    breakdown={"hubScore": {"teleopCount": count, "teleopPoints": points}, "totalTeleopPoints": points},
+                    team_weight_by_key=by_team,
+                )
+                capped = 20 * count > 21 * points
+                for field, total in (("teleop_points", points), ("teleop_score_count", points if capped else count)):
+                    assert sum(r[field] for r in rows) == pytest.approx(total, abs=1e-12)
+                    for row in rows:
+                        share = Fraction(total * ratios[row["team_key"]], sum(ratios.values()))
+                        assert row[field] == pytest.approx(float(share), abs=1e-12)
+                        assert row["status"]["teleop_count_capped_to_points"] == capped

@@ -1,6 +1,11 @@
 from __future__ import annotations
 
 import unittest
+from decimal import Decimal, localcontext
+from fractions import Fraction
+from itertools import combinations_with_replacement
+
+import pytest
 
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
@@ -89,14 +94,6 @@ class TeamModelWinProbabilityTests(unittest.TestCase):
         after = self._predictions()["2026here_qm3"]
         self.assertEqual(before, after)
 
-    def test_probability_from_margin_and_spread(self):
-        self.assertAlmostEqual(wp.red_win_prob(0.0, 50.0), 0.5)
-        self.assertAlmostEqual(wp.red_win_prob(40.0, 50.0) + wp.red_win_prob(-40.0, 50.0), 1.0)
-        # The same margin is surer when the spread is smaller.
-        self.assertGreater(wp.red_win_prob(40.0, 30.0), wp.red_win_prob(40.0, 90.0))
-        early, settled = wp.red_win_prob(40.0, 50.0, matches_seen=0), wp.red_win_prob(40.0, 50.0, matches_seen=5)
-        self.assertLessEqual(early, settled)
-
     def test_schedule_uses_the_team_model_and_keeps_the_rating_number(self):
         add_result(self.db, "2026here_qm1", "2026here", 300, 100)
         for team in RED + BLUE:
@@ -129,14 +126,38 @@ class TeamModelWinProbabilityTests(unittest.TestCase):
         for key in ("red_strength_pct", "blue_strength_pct"):
             self.assertTrue(0.0 <= second[key] <= 100.0)
 
-    def test_strength_percentile_is_a_mid_rank(self):
-        scale = [10.0, 20.0, 30.0, 40.0]
-        self.assertEqual(wp.strength_percentile(scale, 5.0), 0.0)
-        self.assertEqual(wp.strength_percentile(scale, 25.0), 50.0)
-        self.assertEqual(wp.strength_percentile(scale, 40.0), 87.5)
-        self.assertEqual(wp.strength_percentile(scale, 99.0), 100.0)
-        self.assertIsNone(wp.strength_percentile([], 25.0))
-        self.assertIsNone(wp.strength_percentile(scale, float("nan")))
+
+def test_win_probability_matches_high_precision_odds():
+    # The fitted coefficients are fixed inputs. Use odds at 60 digits and
+    # independently check symmetry, monotonicity and the two saturation limits.
+    with localcontext() as ctx:
+        ctx.prec = 60
+        for seen, playoff, scale in ((0, False, "1.827"), (1, False, "2.238"), (2, False, "2.238"),
+                                     (3, False, "2.633"), (5, False, "2.633"), (0, True, "2.244"), (5, True, "2.244")):
+            for sd in (0, 1, 30, 50, 90, 500):
+                previous = 0.0
+                for margin in range(-400, 401, 5):
+                    exponent = Decimal(scale) * margin / max(Decimal(sd), Decimal("0.000001"))
+                    odds = max(-Decimal(30), min(Decimal(30), exponent)).exp()
+                    expected = float(odds / (1 + odds))
+                    p = wp.red_win_prob(margin, sd, seen, playoff=playoff)
+                    q = wp.red_win_prob(-margin, sd, seen, playoff=playoff)
+                    assert p == pytest.approx(expected, rel=1e-14, abs=0)
+                    assert 0 < p < 1 and p >= previous
+                    assert abs(p + q - 1) <= 3e-16
+                    previous = p
+
+
+def test_percentile_equals_probability_of_beating_a_uniform_draw_with_half_credit_for_ties():
+    for length in range(1, 8):
+        for scale in combinations_with_replacement((10, 20, 30, 40), length):
+            for value in (*range(5, 46, 5), 99):
+                credits = sum(2 * (value > x) + (value == x) for x in scale)
+                exact = Fraction(100 * credits, 2 * length)
+                assert wp.strength_percentile(list(scale), value) == float(round(exact, 1))
+    assert wp.strength_percentile([], 25) is None
+    for value in (float("nan"), float("inf"), -float("inf")):
+        assert wp.strength_percentile([10, 20, 30, 40], value) is None
 
 
 if __name__ == "__main__":

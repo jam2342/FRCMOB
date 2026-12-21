@@ -4,6 +4,8 @@ import random
 import unittest
 import unittest.mock
 
+import numpy as np
+
 from app.services.ratings.replay import MatchCard, MatchResult, Season, StrengthV15, run_replay, split_holdout, typical_robot
 from app.services.ratings.strength import MatchPoints, StrengthParams
 from tests.conftest import DBTestCase
@@ -54,21 +56,35 @@ def _season(events=6, per_event=40, noise=30.0, seed=3) -> Season:
 
 
 class TeamModelTests(unittest.TestCase):
-    def test_one_match_moves_the_unsure_team_most(self):
-        params = TeamModelParams(teleop=ComponentParams(prior_var=100.0, match_var=0.0, event_var=0.0, noise_var=100.0))
-        model = SeasonTeamModel({"teleop": 50.0, "auto": 0.0, "tower": 0.0}, params)
-        # frc1 has 10 earlier matches of evidence; frc2 and frc3 have none.
-        for i in range(10):
-            card = MatchCard(f"m{i}", "e0", i, "qm", 0, ("frc1", "x1", "x2"), ("y1", "y2", "y3"))
-            model.predict(card)
-            model.observe(MatchResult(card, 150, 150, 150.0, 150.0, {}, {"teleop_hub_points": 150.0}, {"teleop_hub_points": 150.0}))
-        before = model.belief("frc1", "e0")["teleop"]
-        card = MatchCard("m10", "e0", 10, "qm", 0, ("frc1", "frc2", "frc3"), ("y1", "y2", "y3"))
-        model.predict(card)
-        model.observe(MatchResult(card, 240, 150, 240.0, 150.0, {}, {"teleop_hub_points": 240.0}, {"teleop_hub_points": 150.0}))
-        frc1, frc2 = model.belief("frc1", "e0")["teleop"], model.belief("frc2", "e0")["teleop"]
-        self.assertLess(abs(frc1.mean - before.mean), abs(frc2.mean - 50.0))
-        self.assertLess(frc2.var, 100.0)
+    def test_online_beliefs_satisfy_batch_regression_normal_equations(self):
+        # With zero process noise, the posterior is the unique ridge solution.
+        # Check its defining equations after each prefix, including correlated teammates.
+        for prior_var, noise_var in ((100, 100), (900, 25), (25, 900)):
+            params = TeamModelParams(teleop=ComponentParams(prior_var, 0, 0, noise_var))
+            model = SeasonTeamModel({"teleop": 50, "auto": 0, "tower": 0}, params)
+            teams = tuple("abcdefgh")
+            lineups = [("abc", "def", 150, 150)] * 10 + [
+                ("agh", "def", 240, 150), ("bhf", "cga", 75, 200), ("cde", "ahg", 170, 0),
+            ]
+            rows, scores = [], []
+            for i, (red, blue, r, b) in enumerate(lineups):
+                card = MatchCard(f"m{i}", "e", i, "qm", 0, tuple(red), tuple(blue))
+                model.predict(card)
+                model.observe(MatchResult(card, r, b, r, b, {}, {"teleop_hub_points": r}, {"teleop_hub_points": b}))
+                rows.extend([[int(t in side) for t in teams] for side in (red, blue)])
+                scores.extend((r, b))
+                block = model.blocks[("e", "teleop")]
+                names = sorted(block.index, key=block.index.get)
+                x = np.array(rows)[:, [teams.index(t) for t in names]]
+                identity = np.eye(len(names))
+                precision = identity / prior_var + x.T @ x / noise_var
+                rhs = 50 / prior_var + x.T @ scores / noise_var
+                np.testing.assert_allclose(precision @ block.mean, rhs, rtol=1e-11, atol=1e-11)
+                np.testing.assert_allclose(precision @ block.cov, identity, rtol=1e-11, atol=1e-11)
+                for j, name in enumerate(names):
+                    belief = model.belief(name, "e")["teleop"]
+                    self.assertAlmostEqual(belief.mean, block.mean[j])
+                    self.assertAlmostEqual(belief.var, block.cov[j, j])
 
     def test_a_new_event_widens_the_belief(self):
         params = TeamModelParams()

@@ -54,8 +54,6 @@ def match_predictions(
     # match_key -> (red-minus-blue expected points, its standard deviation, fewest
     # earlier matches here among the six teams, the full Prediction, the learned
     # correction's features).
-    from app.services.ratings.replay import MatchCard
-    from app.services.ratings.team_model_service import correction_features
     # A page request: serve the last run while a newer one builds (team_model_service).
     run = season_run(db, int(str(event_key)[:4]), allow_stale=True)
     if capture_context is not None:
@@ -65,7 +63,15 @@ def match_predictions(
     ).filter(models.Match.event_key == event_key).scalar()
     if capture_context is not None:
         capture_context["event_start"] = event_start
-    out: dict[str, tuple[float, float, int]] = {}
+    return predictions_for_run(run, event_key, event_start, matches, comp_levels)
+
+
+def predictions_for_run(run, event_key: str, event_start: int | None, matches: Iterable[MatchSides],
+                        comp_levels: dict[str, str] | None = None) -> dict[str, tuple[float, float, int, object, list[float]]]:
+    from app.services.ratings.replay import MatchCard
+    from app.services.ratings.team_model_service import correction_features
+
+    out = {}
     state = getattr(run, "engine", None) == "state"
     for match_key, red, blue in matches:
         key = match_key.lower()

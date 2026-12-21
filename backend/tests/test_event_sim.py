@@ -1,69 +1,142 @@
 from __future__ import annotations
 
-import unittest
+from fractions import Fraction
+from itertools import product
+from random import Random
 
-from app.services.simulation.event_sim import QualMatch, Standing, select_alliances, simulate
+import pytest
 
-TEAMS = [f"frc{n}" for n in range(1, 31)]
-# Strength rises with the number: frc30 is the best robot.
-STRENGTH = {t: float(i) for i, t in enumerate(TEAMS, start=1)}
-
-
-class SelectionTests(unittest.TestCase):
-    def test_serpentine_picks_and_a_picked_captain_is_replaced(self):
-        # Ranking: frc1..frc30 in order; captain 1 (frc1) picks the strongest robot, frc30.
-        order = list(TEAMS)
-        # Make frc5 (a captain) the strongest so captain 1 picks it.
-        strength = dict(STRENGTH, frc5=100.0)
-        alliances = select_alliances(order, strength)
-        self.assertEqual(alliances[0][:2], ["frc1", "frc5"])
-        captains = [a[0] for a in alliances]
-        # frc5 left the captains; frc9 (next ranked) moved up as the 8th captain.
-        self.assertNotIn("frc5", captains)
-        self.assertEqual(captains, ["frc1", "frc2", "frc3", "frc4", "frc6", "frc7", "frc8", "frc9"])
-        # Round 2 runs 8 -> 1: the 8th alliance gets the best robot left after round 1.
-        round1 = {a[1] for a in alliances}
-        best_left = max((t for t in TEAMS if t not in round1 and t not in captains), key=lambda t: strength[t])
-        self.assertEqual(alliances[7][2], best_left)
-        self.assertTrue(all(len(a) == 3 for a in alliances))
+from app.services.simulation.event_sim import QualMatch, Standing, select_alliances, simulate, simulate_rank
+from app.services.simulation.rank_trials import RankTrials
 
 
-class SimulateTests(unittest.TestCase):
-    def _standings(self):
-        # 10 matches each; RP rises with the number, so frc30 leads.
-        return {t: Standing(ranking_points=float(i), matches=10, points=100.0) for i, t in enumerate(TEAMS, start=1)}
+def test_draft_picks_are_extrema_of_the_remaining_field():
+    teams = [f"frc{n}" for n in range(1, 31)]
+    for best in teams:
+        strength = dict(zip(teams, range(len(teams))))
+        strength[best] = len(teams)
+        alliances = select_alliances(teams, strength)
+        available = set(teams)
+        assert len(alliances) == 8
+        for captain, first, _ in alliances:
+            assert captain == min(available, key=teams.index)
+            available.remove(captain)
+            assert first == max(available, key=strength.get)
+            available.remove(first)
+        for _, _, second in reversed(alliances):
+            assert second == max(available, key=strength.get)
+            available.remove(second)
 
-    def test_finished_quals_make_the_top_eight_certain(self):
-        result = simulate(TEAMS, self._standings(), [], STRENGTH, lambda a, b: 0.5, runs=200)
-        top8 = {t for t in TEAMS if result[t]["top8"] == 1.0}
-        self.assertEqual(top8, {f"frc{n}" for n in range(23, 31)})
-        self.assertAlmostEqual(sum(r["top8"] for r in result.values()), 8.0)
-        self.assertAlmostEqual(sum(r["win_event"] for r in result.values()), 3.0)
 
-    def test_the_stronger_alliance_wins_when_playoffs_are_lopsided(self):
-        def stronger(a, b):
-            return 1.0 if sum(STRENGTH[t] for t in a) > sum(STRENGTH[t] for t in b) else 0.0
+@pytest.mark.parametrize("size", [7, 8, 23, 24, 30, 75])
+def test_rank_and_playoff_mass(size):
+    teams = [str(n) for n in range(size)]
+    standings = {t: Standing(int(t), 10, 100) for t in teams}
+    # Powers of two give every alliance a unique total. The strongest team
+    # outweighs the entire rest of the field.
+    strength = {t: 2 ** int(t) for t in teams}
 
-        result = simulate(TEAMS, self._standings(), [], STRENGTH, stronger, runs=50)
-        champion = {t for t, r in result.items() if r["win_event"] == 1.0}
-        # Captain 1 (frc30) picks the strongest left (frc29) and round 2 is weaker: it wins.
-        self.assertIn("frc30", champion)
-        self.assertEqual(len(champion), 3)
+    def total(alliance):
+        return sum(strength[t] for t in alliance)
 
-    def test_remaining_quals_move_the_standings(self):
-        standings = {t: Standing(ranking_points=10.0, matches=5, points=100.0) for t in TEAMS}
-        # frc1-3 win every remaining match with every bonus: they rise to the top.
-        remaining = [
-            QualMatch(("frc1", "frc2", "frc3"), (f"frc{4 + i}", f"frc{5 + i}", f"frc{6 + i}"), 1.0,
-                      {"energized": 1.0}, {"energized": 0.0}, 200.0, 50.0)
-            for i in range(0, 18, 3)
+    for win in (lambda a, b: 0.5, lambda a, b: float(total(a) > total(b))):
+        result = simulate(teams, standings, [], strength, win, runs=100)
+        for rank, team in enumerate(reversed(teams), 1):
+            assert result[team]["expected_rank"] == rank
+            assert result[team]["top8"] == (rank <= 8)
+        for field, slots in (("top8", min(8, size)), ("captain", 8), ("on_alliance", 24), ("win_event", 3)):
+            expected = slots if size >= 24 or field == "top8" else 0
+            assert sum(Fraction(str(row[field])) for row in result.values()) == expected
+    if size >= 24:
+        champions = {t for t in teams if result[t]["win_event"] == 1}
+        assert len(champions) == 3 and teams[-1] in champions
+
+
+def test_qualification_points_and_rank_follow_the_win_and_bonus_totals():
+    teams = [str(i) for i in range(30)]
+    standings = {t: Standing(10, 5, 100) for t in teams}
+    for wins, bonus in product(range(7), range(4)):
+        matches = [
+            QualMatch(tuple(teams[:3]), tuple(teams[3+3*i:6+3*i]), float(i < wins),
+                      {str(j): float(j < bonus) for j in range(3)}, {"bonus": 0.0}, 200, 50)
+            for i in range(6)
         ]
-        result = simulate(TEAMS, standings, remaining, STRENGTH, lambda a, b: 0.5, runs=100)
-        for team in ("frc1", "frc2", "frc3"):
-            self.assertEqual(result[team]["top8"], 1.0)
-            self.assertLessEqual(result[team]["expected_rank"], 3.0)
-            self.assertEqual(result[team]["expected_rp"], 10.0 + 6 * 4.0)
+        result = simulate(teams, standings, matches, {}, lambda a, b: 0.5, runs=10)
+        earned = 3 * wins + 6 * bonus
+        for t in teams[:3]:
+            assert result[t]["expected_rp"] == 10 + earned
+        assert sum(r["expected_rp"] for r in result.values()) == 10 * len(teams) + 6 * 3 * (3 + bonus)
+        if Fraction(10 + earned, 11) > Fraction(13, 6):
+            assert all(result[t]["top8"] == 1 and result[t]["expected_rank"] <= 3 for t in teams[:3])
 
 
-if __name__ == "__main__":
-    unittest.main()
+def deterministic_ranks():
+    # Two matches with changing partners. Every team plays twice and
+    # distinct alliance point sums resolve ties within each pair of sides.
+    teams = list("abcdef")
+    standings = {t: Standing(0, 1, i) for i, t in enumerate(teams)}
+    matches = [QualMatch(tuple("abc"), tuple("def"), 0.5), QualMatch(tuple("ade"), tuple("bcf"), 0.5)]
+    trials = RankTrials(teams, standings, matches, runs=17)
+    for first, second in product((False, True), repeat=2):
+        ranks = []
+        for team in teams:
+            row = trials.rank(team, {0: first, 1: second})
+            counts = row["rank_counts"]
+            assert sum(counts) == trials.runs and counts.count(trials.runs) == 1
+            ranks.append(counts.index(trials.runs) + 1)
+        yield first, second, ranks
+
+
+def test_forced_matches_rank_by_wins_then_points():
+    for first, second, ranks in deterministic_ranks():
+        winners = ("abc" if first else "def") + ("ade" if second else "bcf")
+        order = sorted("abcdef", key=lambda t: (winners.count(t), t), reverse=True)
+        assert ranks == [order.index(t) + 1 for t in "abcdef"]
+
+
+def test_rank_distribution_matches_exact_scores_for_every_choice():
+    # Reconstruct each ballot from the seed with rational averages and a
+    # stable sort. No NumPy, incremental win adjustments or cached results.
+    teams = list("abcdefghij")
+    standings = {t: Standing(i % 3, i % 3, i * (i % 3)) for i, t in enumerate(teams)}
+    matches = [
+        QualMatch(tuple("abc"), tuple("def"), 0.4, {"x": 0.8}, {"x": 0.3}, 33, 27),
+        QualMatch(tuple("adg"), tuple("bch"), 0.7, {}, {"x": 0.1, "y": 0.6}, 42, 39),
+        QualMatch(tuple("eia"), tuple("fgX"), 0.5, {"x": 1.0}, {}, 35, 31),
+    ]
+    runs, seed = 101, 17
+    trials = RankTrials(teams, standings, matches, runs=runs, seed=seed)
+    for choices in product((None, False, True), repeat=len(matches)):
+        forced = {i: win for i, win in enumerate(choices) if win is not None}
+        rng = Random(seed)
+        ranks = {t: [] for t in teams}
+        for _ in range(runs):
+            scores = {t: [s.ranking_points, s.matches, s.points] for t, s in standings.items()}
+            for i, m in enumerate(matches):
+                red = forced.get(i, rng.random() < m.red_win)
+                for side, won, bonuses, points in ((m.red, red, m.red_bonus, m.red_points),
+                                                    (m.blue, not red, m.blue_bonus, m.blue_points)):
+                    rp = 3 * won + sum(rng.random() < p for p in bonuses.values())
+                    for t in side:
+                        if t in scores:
+                            scores[t][0] += rp
+                            scores[t][1] += 1
+                            scores[t][2] += points
+            keys = {t: (-Fraction(rp, n or 1), -Fraction(pts, n or 1), rng.random())
+                    for t, (rp, n, pts) in scores.items()}
+            for rank, t in enumerate(sorted(teams, key=keys.get), 1):
+                ranks[t].append(rank)
+
+        for t, sample in ranks.items():
+            sample.sort()
+            expected = {
+                "expected_rank": round(sum(sample) / runs, 2),
+                "top8": round(sum(r <= 8 for r in sample) / runs, 4),
+                "top4": round(sum(r <= 4 for r in sample) / runs, 4),
+                "rank_likely_best": sample[(runs - 1) // 10],
+                "rank_likely_worst": sample[9 * (runs - 1) // 10],
+                "rank_counts": [sample.count(r) for r in range(1, len(teams) + 1)],
+            }
+            assert trials.rank(t, forced) == expected, (t, choices)
+            if not forced:
+                assert simulate_rank(t, teams, standings, matches, runs=runs, seed=seed) == expected

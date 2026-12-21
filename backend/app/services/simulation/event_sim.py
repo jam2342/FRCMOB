@@ -15,6 +15,8 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 from typing import Callable
 
+from app.services.simulation.rank_trials import RankTrials
+
 
 @dataclass(frozen=True)
 class QualMatch:
@@ -86,7 +88,8 @@ def _play_quals(
     # One run of the rest of the quals: the final standings table and ranking order.
     table = {t: Standing(s.ranking_points, s.matches, s.points) for t, s in standings.items()}
     for t in teams:
-        table.setdefault(t, Standing())
+        if t not in table:
+            table[t] = Standing()
     for m in remaining:
         red_won = rng.random() < m.red_win
         for side, won, bonus, pts in ((m.red, red_won, m.red_bonus, m.red_points), (m.blue, not red_won, m.blue_bonus, m.blue_points)):
@@ -95,7 +98,9 @@ def _play_quals(
                 # A robot in a lineup but not on the event's team list (an off-season B
                 # team before ingest registers it) still plays: 2026catt's forecast
                 # failed with KeyError 'frc4414b' on 2026-10-18.
-                row = table.setdefault(t, Standing())
+                row = table.get(t)
+                if row is None:
+                    row = table[t] = Standing()
                 row.ranking_points += rp
                 row.matches += 1
                 row.points += pts
@@ -119,25 +124,10 @@ def simulate_rank(
     runs: int = 1000,
     seed: int = 7,
 ) -> dict[str, float | list[int]]:
-    # Where one team finishes the quals, over many runs: no selection, no playoffs, so a
-    # what-if answers quickly. `rank_counts[r - 1]` is how many runs ended at rank r.
-    rng = random.Random(seed)
-    counts = [0] * len(teams)
-    rank_sum = 0
-    for _ in range(runs):
-        order, _table = _play_quals(rng, teams, standings, remaining)
-        rank = order.index(team) + 1
-        counts[rank - 1] += 1
-        rank_sum += rank
-    ranks = sorted(r for r, n in enumerate(counts, start=1) for _ in range(n))
-    return {
-        "expected_rank": round(rank_sum / runs, 2),
-        "top8": round(sum(counts[:8]) / runs, 4),
-        "top4": round(sum(counts[:4]) / runs, 4),
-        "rank_likely_best": ranks[int(0.1 * (runs - 1))],
-        "rank_likely_worst": ranks[int(0.9 * (runs - 1))],
-        "rank_counts": counts,
-    }
+    if team not in teams:
+        raise ValueError("That team is not at this event.")
+    table = {t: standings.get(t) or Standing() for t in teams}
+    return RankTrials(teams, table, remaining, runs=runs, seed=seed).rank(team, {})
 
 
 def simulate(
