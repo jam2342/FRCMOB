@@ -31,6 +31,7 @@ export const SEASON_GAMES: Readonly<Record<number, string>> = {
   2024: 'CRESCENDO',
   2025: 'REEFSCAPE',
   2026: 'REBUILT',
+  2027: 'BIOCORE',
 };
 export const FIRST_RATED_SEASON = 2026;
 

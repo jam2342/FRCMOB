@@ -42,3 +42,23 @@ def test_a_state_season_needs_the_recipe_not_a_baseline_and_parsers_come_later(c
     assert "MISSING  Tier A component declaration" in needed and "MISSING  rating switches on" in needed
     assert "TBA breakdown → alliance components parser" in after and "parser" not in needed
     assert "learned win correction weights" not in needed + after
+
+
+def test_the_game_name_is_in_before_kickoff(capsys):
+    # BIOCORE was announced before kickoff, so its labels are ready on both sides.
+    _run(2027)
+    needed = capsys.readouterr().out.split("AFTER EVENTS")[0]
+    assert "ok       game name for labels" in needed and "ok       frontend game name" in needed
+
+
+def test_without_a_frontend_checkout_the_frontend_rows_are_not_checked(capsys):
+    # The VM's backend image has no ScoutingApp/: say so instead of reporting season.ts as None.
+    real = Path.exists
+
+    def exists(self, *args, **kwargs):
+        return False if self.name == "season.ts" else real(self, *args, **kwargs)
+
+    with mock.patch.object(Path, "exists", exists):
+        _run(2027)
+    out = capsys.readouterr().out
+    assert "NOT CHECKED  frontend season.ts" in out and "frontend season.ts year" not in out
