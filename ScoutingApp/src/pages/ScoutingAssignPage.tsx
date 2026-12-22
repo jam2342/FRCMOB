@@ -246,7 +246,7 @@ function ScoutingAssignWorkspacePage() {
 
   const eventCard = (
     <SurfaceCard tourId="assign-head"
-      title={scoutingViewTitle('/scouting/assignments')}
+      title={isMobile ? 'Match staffing' : scoutingViewTitle('/scouting/assignments')}
       subtitle="Who scouts which robot in each match. Your team sees changes as you make them."
       mobileCollapsible={false}
     >
@@ -327,7 +327,7 @@ function ScoutingAssignWorkspacePage() {
                   {member.member_id === snapshot.me.member_id ? ' (you)' : ''}{' '}
                   <span className={styles.workload}>{workload.get(member.member_id) ?? 0}</span>
                 </Chip>
-                {out ? <span className={styles.outLabel}>skipped</span> : null}
+                <span className={styles.outLabel}>{out ? 'Skipped' : 'Included'}</span>
               </button>
             );
           })}

@@ -95,6 +95,7 @@ export function TeamScoutingCard({ members }: { members?: WorkspaceMemberRecord[
   const loading = !snapshot && room.status === 'loading';
 
   const slotsReady = Boolean(snapshot && room.schedule !== null && !room.scheduleError);
+  const noUpcoming = slotsReady && room.isLeader && coverage.upcomingSlots === 0;
   const showDashboard = room.isLeader || session?.me.role === 'leader';
 
   return (
@@ -110,7 +111,7 @@ export function TeamScoutingCard({ members }: { members?: WorkspaceMemberRecord[
     <SurfaceCard tourId="myteam-scouting"
       title={title}
       subtitle={room.isLeader ? 'You can assign matches to everyone on your team.' : undefined}
-      right={<Button size="sm" variant="quiet" onClick={() => setChangingEvent(true)}>Change event</Button>}
+      right={noUpcoming ? undefined : <Button size="sm" variant="quiet" onClick={() => setChangingEvent(true)}>Change event</Button>}
       mobileCollapsible={false}
     >
       <div className={styles.body}>
@@ -123,10 +124,13 @@ export function TeamScoutingCard({ members }: { members?: WorkspaceMemberRecord[
 
         {snapshot && room.schedule !== null && !room.scheduleError && room.isLeader ? (
           <>
-            {coverage.upcomingSlots === 0 && room.schedule ? (
-              <p className={styles.note}>No upcoming matches at this event right now.</p>
+            {noUpcoming ? (
+              <>
+                <p className={styles.note}>No upcoming matches at this event right now.</p>
+                <Button onClick={() => setChangingEvent(true)}>Change event</Button>
+              </>
             ) : null}
-            <Link className={`center-btn ${styles.primary}`} to={assignHref}>Assign matches</Link>
+            <Link className={noUpcoming ? 'center-btn ghost' : `center-btn ${styles.primary}`} to={assignHref}>Assign matches</Link>
           </>
         ) : null}
 

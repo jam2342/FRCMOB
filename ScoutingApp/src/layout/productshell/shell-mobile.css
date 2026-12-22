@@ -2104,7 +2104,7 @@
   }
 
   /* The narrowest phones: Event info keeps its icon, its name stays for screen readers. */
-  @media (max-width: 359px) {
+  @media (max-width: 299px) {
     .home-day-meta-row .home-mini-tab-label {
       position: absolute;
       width: 1px;

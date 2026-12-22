@@ -99,7 +99,8 @@ const BASE_TEAM_TABS = ['overview', 'performance', 'events', 'media'] as const;
    top-level nav section. Two visible controls reading "Events" on one screen,
    meaning different things — all events, and this team's events. */
 const TEAM_TAB_LABELS: Record<string, string> = { events: 'Event history' };
-function teamTabLabel(tab: string): string {
+function teamTabLabel(tab: string, mobile: boolean): string {
+  if (mobile && tab === 'events') return 'History';
   return TEAM_TAB_LABELS[tab] ?? titleizeKey(tab);
 }
 const ALL_TEAM_TABS = ['overview', 'performance', 'events', 'media', 'advanced'] as const;
@@ -1476,7 +1477,7 @@ export function TeamCenterPage() {
               detail={tbaRank !== null ? `#${tbaRank}` : undefined}
               tab={activeTab}
               onTab={setActiveTab}
-              tabs={teamTabs.map((tab) => ({ value: tab, label: teamTabLabel(tab) }))}
+              tabs={teamTabs.map((tab) => ({ value: tab, label: teamTabLabel(tab, isMobileLayout) }))}
             />
             {isMobileLayout ? (
               <>
@@ -1558,7 +1559,7 @@ export function TeamCenterPage() {
                     onChange={setActiveTab}
                     items={teamTabs.map((tab) => ({
                       value: tab,
-                      label: teamTabLabel(tab),
+                      label: teamTabLabel(tab, isMobileLayout),
                     }))}
                   />
                   </div>
@@ -1639,7 +1640,7 @@ export function TeamCenterPage() {
                   onChange={setActiveTab}
                   items={teamTabs.map((tab) => ({
                     value: tab,
-                    label: teamTabLabel(tab),
+                    label: teamTabLabel(tab, isMobileLayout),
                     icon: TEAM_TAB_ICONS[tab],
                   }))}
                 />

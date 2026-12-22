@@ -1,3 +1,4 @@
+import { useMobileLayout } from '../hooks/useMobileLayout';
 import { useEffect, useMemo, useState } from 'react';
 import { getEventSchedule, getMatchPractice, type EventScheduleItem, type MatchPracticeResponse } from '../api';
 import { EventPicker } from '../components/EventPicker';
@@ -23,6 +24,7 @@ function teamNumber(teamKey: string): string {
 // Scout training: watch a robot in a match that's already been played, scout it, then see how
 // the report compares with the official result. Nothing here is saved or shared: it's practice.
 export function PracticeScoutingPage() {
+  const isMobile = useMobileLayout();
   const { eventKey, eventInput, setEventInput, commitInput, selectEvent } = useEventKeyParam(STORAGE_KEY);
   const [schedule, setSchedule] = useState<{ eventKey: string; matches: EventScheduleItem[] } | null>(null);
   const [scheduleFailed, setScheduleFailed] = useState(false);
@@ -76,7 +78,7 @@ export function PracticeScoutingPage() {
       <ScoutingViewBar />
       <div className="center-page-container">
         <SurfaceCard
-          title={scoutingViewTitle('/scouting/practice')}
+          title={isMobile ? 'Choose a past match' : scoutingViewTitle('/scouting/practice')}
           subtitle="Scout a match that's already been played, then check your report against the official result. Nothing is saved."
           mobileCollapsible={false}
         >

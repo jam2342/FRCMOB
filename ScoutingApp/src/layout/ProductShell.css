@@ -1536,14 +1536,83 @@ button.ps-context-chip:disabled {
 }
 
 @media (max-width: 1120px) {
+  /* Phone density changes the space around controls, never the touch targets. */
+  .product-shell {
+    --card-stack-gap: 10px;
+    --ui-card-padding-y: 10px;
+    --ui-card-gap: var(--space-2);
+  }
+
+  .product-shell.density-compact {
+    --card-stack-gap: var(--space-2);
+    --ui-card-padding-y: var(--space-2);
+    --ui-card-gap: 6px;
+  }
+
+  .product-shell .ps-topbar {
+    padding-block: calc(env(safe-area-inset-top, 0px) + var(--space-1)) var(--space-1);
+  }
+
+  .product-shell .ps-content {
+    padding-top: var(--ui-card-gap);
+  }
+
+  .product-shell :is(.page-view-bar, .page-view-menu) {
+    margin-bottom: var(--card-stack-gap);
+  }
+
+  .product-shell :is(.page-view-bar, .page-view-menu) + .center-page-container {
+    padding-top: 0;
+  }
+
+  .product-shell :is(.center-page-container, .fm-content-stack) {
+    row-gap: var(--card-stack-gap);
+  }
+
+  .product-shell .surface-card:not(.surface-card--collapsed, .surface-card--mobile-collapsed) {
+    padding-block: var(--ui-card-padding-y);
+  }
+
+  /* Card padding already separates the title from the edge. */
+  .product-shell .surface-card-head:not(.surface-card-head--hidden) {
+    padding-block: 0;
+    margin-bottom: var(--ui-card-gap);
+  }
+
+  .product-shell .surface-card-body {
+    row-gap: var(--ui-card-gap);
+  }
+
+  .product-shell .center-kpi-card {
+    padding-block: var(--ui-card-gap);
+  }
+
+  .product-shell .fm-team-hero {
+    padding-top: var(--ui-card-padding-y);
+    row-gap: var(--ui-card-gap);
+  }
+
+  .product-shell .fm-score-hero {
+    padding-block: var(--ui-card-padding-y);
+    row-gap: var(--ui-card-gap);
+  }
+
+  .product-shell .fm-score-hero-bar {
+    margin-top: 0;
+  }
+
+  .product-shell :is(.fm-top-card-header, .fm-video-card-header, .fm-alliance-card) {
+    padding-block: var(--ui-card-gap);
+  }
+
   .product-shell .home-board-center {
-    gap: 10px;
+    gap: var(--card-stack-gap);
     padding: 0;
   }
 
   .product-shell .home-board-toolbar {
-    padding: 15px 12px 12px;
-    gap: 10px;
+    padding: var(--ui-card-gap) var(--space-3);
+    gap: var(--ui-card-gap);
     border-radius: 18px;
   }
 
@@ -1577,12 +1646,21 @@ button.ps-context-chip:disabled {
   }
 
   .product-shell :is(.home-board-card, .home-event-section, .home-mini-panel) {
-    padding: 12px 11px;
+    padding: var(--ui-card-padding-y) 11px;
     border-radius: 18px;
   }
 
   .product-shell .home-board-feed {
-    gap: 10px;
+    gap: var(--card-stack-gap);
+  }
+
+  .product-shell .home-event-section-head {
+    padding-block: 0;
+    margin-bottom: 0;
+  }
+
+  .product-shell .home-match-list {
+    gap: var(--space-1);
   }
 
   .product-shell .home-event-item.home-event-item-rail {
@@ -1591,7 +1669,7 @@ button.ps-context-chip:disabled {
   }
 
   .product-shell .home-match-row.mobile-compact .home-match-main {
-    padding: 7px 10px;
+    padding: var(--space-1) 10px;
   }
 
   .product-shell .home-match-compact-score {
@@ -2124,4 +2202,57 @@ button.ps-context-chip:disabled {
 /* Team Center on a desktop with no finder open: the team takes the full width (TeamCenterPage). */
 .product-shell .center-layout.center-layout-team.is-finderless {
   grid-template-columns: minmax(0, 1fr);
+}
+
+body:has(.home-drawer, .ms, .mso) .tour-prompt {
+  display: none;
+}
+
+.product-shell .home-drawer {
+  overscroll-behavior: contain;
+  transition: translate var(--motion-base) var(--motion-snappy);
+}
+
+.product-shell .home-drawer-header {
+  touch-action: none;
+}
+
+.product-shell .home-drawer .home-drawer-close,
+.product-shell .home-day-meta-row .home-mini-tab-btn {
+  min-width: 44px;
+  min-height: 44px;
+}
+
+@media (pointer: coarse) {
+  .product-shell .page-view-bar .page-view-tab {
+    min-height: 44px;
+  }
+}
+
+@media (pointer: coarse) {
+  .product-shell .fm-top-list .fm-top-team-btn,
+  .product-shell .home-event-section-head .entity-link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+}
+
+.product-shell .home-drawer[data-pulling].home-drawer-closing {
+  animation-name: drawer-dismiss-down;
+}
+
+@keyframes drawer-dismiss-down {
+  from { transform: translateY(0); }
+  to { transform: translateY(100%); opacity: 0; }
+}
+
+@media (max-width: 300px) {
+  .product-shell .page-view-bar .page-view-tab {
+    padding-inline: var(--space-1);
+    white-space: normal;
+    text-align: center;
+    flex: 1 1 auto;
+    min-width: 0;
+  }
 }

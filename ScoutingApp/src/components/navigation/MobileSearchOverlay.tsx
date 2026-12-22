@@ -1,3 +1,4 @@
+import { useFocusTrap } from '../../hooks/useFocusTrap';
 import { type FormEvent, useCallback, useEffect, useRef, useState } from 'react';
 import { NavLink } from 'react-router-dom';
 import { type QuickJumpRegion } from '../../layout/userSettings';
@@ -44,6 +45,8 @@ function writeHintsDismissed(): void {
 }
 
 export function MobileSearchOverlay({ open, onClose, onSubmit, busy, jumpRegion = 'all' }: MobileSearchOverlayProps) {
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useFocusTrap(dialogRef, open);
   const inputRef = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState('');
   const [hintsDismissed, setHintsDismissed] = useState(readHintsDismissed);
@@ -88,12 +91,13 @@ export function MobileSearchOverlay({ open, onClose, onSubmit, busy, jumpRegion 
     const trimmed = query.trim();
     if (!trimmed || busy) return;
     addRecentSearch(trimmed);
+    setQuery('');
     onSubmit(trimmed);
     handleClose();
   }
 
   function handleRecentClick(value: string) {
-    setQuery(value);
+    setQuery('');
     addRecentSearch(value);
     onSubmit(value);
     handleClose();
@@ -116,7 +120,7 @@ export function MobileSearchOverlay({ open, onClose, onSubmit, busy, jumpRegion 
   if (!open) return null;
 
   return (
-    <div className="mso" role="dialog" aria-label="Search" aria-modal="true">
+    <div ref={dialogRef} className="mso" role="dialog" aria-label="Search" aria-modal="true">
       <div className="mso__backdrop" onClick={handleClose} />
       <div className="mso__content">
         <form className="mso__form" onSubmit={handleSubmit}>

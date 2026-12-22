@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { markNextPageArrived } from '../../utils/viewTransition';
 import { InfoIcon } from '../ui/Icons';
 import { NavLink } from 'react-router-dom';
+import { useSwipeDismiss } from '../../hooks/useSwipeDismiss';
 import './MoreSheet.css';
 
 function linkClass({ isActive }: { isActive: boolean }) {
@@ -105,21 +106,19 @@ const SHEET_ITEMS: MoreSheetItem[] = [
   },
 ];
 
-const SWIPE_CLOSE_THRESHOLD = 60;
 const CLOSE_ANIMATION_MS = 200;
 
 interface MoreSheetProps {
   open: boolean;
   onClose: () => void;
+  replaceOnNavigate?: boolean;
   // Starts this page's tour. The first-visit prompt shows once in the whole app and never on
   // Live Scouting, so on a phone this is the way to any other page's tour.
   onStartTour?: () => void;
 }
 
-export function MoreSheet({ open, onClose, onStartTour }: MoreSheetProps) {
+export function MoreSheet({ open, onClose, onStartTour, replaceOnNavigate }: MoreSheetProps) {
   const [closing, setClosing] = useState(false);
-  const touchStartY = useRef(0);
-  const startedAtTop = useRef(true);
   const sheetRef = useRef<HTMLElement>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
 
@@ -133,20 +132,21 @@ export function MoreSheet({ open, onClose, onStartTour }: MoreSheetProps) {
   function leaveFor() {
     markNextPageArrived();
     setClosing(false);
-    onClose();
+    if (!replaceOnNavigate) onClose();
   }
 
   useEffect(() => {
-    if (!closing) return;
+    if (!closing || !open) return;
     const timer = setTimeout(() => {
       setClosing(false);
       onClose();
     }, CLOSE_ANIMATION_MS);
     return () => clearTimeout(timer);
-  }, [closing, onClose]);
+  }, [closing, onClose, open]);
 
   useEffect(() => {
     if (!open) return;
+    setClosing(false);
     previousFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
@@ -187,19 +187,9 @@ export function MoreSheet({ open, onClose, onStartTour }: MoreSheetProps) {
     };
   }, [open]);
 
-  function handleTouchStart(e: React.TouchEvent) {
-    touchStartY.current = e.touches[0].clientY;
-    // The sheet scrolls on short and landscape screens: a drag down then means
-    // "scroll back up", and only a drag from the very top means "close".
-    startedAtTop.current = (sheetRef.current?.scrollTop ?? 0) <= 0;
-  }
+  const swipe = useSwipeDismiss(sheetRef, startClose);
 
-  function handleTouchEnd(e: React.TouchEvent) {
-    const delta = e.changedTouches[0].clientY - touchStartY.current;
-    if (delta > SWIPE_CLOSE_THRESHOLD && startedAtTop.current) startClose();
-  }
-
-  if (!open && !closing) return null;
+  if (!open) return null;
 
   const mainItems = SHEET_ITEMS.filter((i) => i.category === 'main');
   const toolItems = SHEET_ITEMS.filter((i) => i.category === 'tools');
@@ -221,18 +211,18 @@ export function MoreSheet({ open, onClose, onStartTour }: MoreSheetProps) {
         aria-modal="true"
         aria-labelledby="mobile-more-sheet-title"
         tabIndex={-1}
-        onTouchStart={handleTouchStart}
-        onTouchEnd={handleTouchEnd}
+        {...swipe}
       >
         <div className="ms__handle" aria-hidden="true" />
 
         <div className="ms__section">
           <h3 id="mobile-more-sheet-title" className="ms__section-title">Pages</h3>
-          <div className="ms__grid">
+          <div className="ms__grid ms__pages">
             {mainItems.map((item) => (
               <NavLink
                 key={item.to}
                 to={item.to}
+                replace={replaceOnNavigate}
                 className={linkClass}
                 onClick={leaveFor}
               >
@@ -247,11 +237,12 @@ export function MoreSheet({ open, onClose, onStartTour }: MoreSheetProps) {
 
         <div className="ms__section">
           <h3 className="ms__section-title">Tools</h3>
-          <div className="ms__grid">
+          <div className="ms__grid ms__tools">
             {toolItems.map((item) => (
               <NavLink
                 key={item.to}
                 to={item.to}
+                replace={replaceOnNavigate}
                 className={linkClass}
                 onClick={leaveFor}
               >
@@ -265,11 +256,12 @@ export function MoreSheet({ open, onClose, onStartTour }: MoreSheetProps) {
         <div className="ms__divider" />
 
         <div className="ms__section">
-          <div className="ms__grid">
+          <div className="ms__grid ms__settings">
             {settingsItems.map((item) => (
               <NavLink
                 key={item.to}
                 to={item.to}
+                replace={replaceOnNavigate}
                 className={linkClass}
                 onClick={leaveFor}
               >

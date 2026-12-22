@@ -84,7 +84,7 @@ export function LiveRatingsPanel({
           {(showLive ?? live) ? <span className="live-ratings-panel__dot" aria-hidden="true" /> : null}
           {title ? <h3>{title}</h3> : null}
           <span className="live-ratings-panel__ago">
-            {online ? `Updated ${formatAgo(lastFetchedAtMs, nowMs)}` : 'Saved copy'}
+            {!online ? 'Saved copy' : lastFetchedAtMs ? `Updated ${formatAgo(lastFetchedAtMs, nowMs)}` : null}
           </span>
         </div>
         {/* It polls by itself, so a Refresh button only earns its place after a failed poll. */}

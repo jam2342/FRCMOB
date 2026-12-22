@@ -31,6 +31,8 @@
   padding: 6px 12px 12px;
   max-height: calc(100vh - 122px);
   overflow-y: auto;
+  overscroll-behavior: contain;
+  transition: translate var(--motion-base) var(--motion-snappy);
   box-shadow: var(--shadow-xl);
   animation: ms-slide-up var(--motion-base) var(--motion-snappy) both;
 }
@@ -74,6 +76,7 @@
 
 /* ── Drag handle ─────────────────────────────────────────────────── */
 .ms__handle {
+  position: relative;
   width: 36px;
   height: 4px;
   border-radius: var(--radius-full);
@@ -103,6 +106,18 @@
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: 7px;
+}
+
+.ms__grid.ms__pages,
+.ms__grid.ms__settings {
+  grid-template-columns: repeat(2, 1fr);
+}
+
+.ms__handle::before {
+  content: '';
+  position: absolute;
+  inset: -10px -32px;
+  touch-action: none;
 }
 
 .ms__link {
@@ -199,8 +214,23 @@
 
 /* ── Compact phone — 2-col grid ──────────────────────────────────── */
 @media (max-width: 320px) {
-  .ms__grid {
+  .ms__tools > :last-child {
+    grid-column: 1 / -1;
+  }
+  .ms__grid.ms__tools {
     grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (max-height: 450px) and (min-width: 600px) {
+  .ms__grid.ms__pages {
+    grid-template-columns: repeat(4, 1fr);
+  }
+
+  .ms__link {
+    min-height: 44px;
+    flex-direction: row;
+    padding-block: var(--space-1);
   }
 }
 

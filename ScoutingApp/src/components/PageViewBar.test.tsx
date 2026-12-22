@@ -123,7 +123,7 @@ describe('PageViewBar', () => {
     expect(screen.queryByRole('menuitem', { name: 'Auto Paths' })).toBeNull();
   });
 
-  it('positions the portaled dropdown under the trigger and tracks viewport movement', () => {
+  it('anchors the portaled dropdown to the center of the trigger and tracks viewport movement', () => {
     stubMatchMedia(true);
     render(
       <MemoryRouter initialEntries={['/scouting/pit?event=2026week0&team=frc118']}>
@@ -152,7 +152,7 @@ describe('PageViewBar', () => {
 
     fireEvent.click(trigger);
     const menu = screen.getByRole('menu');
-    expect(menu).toHaveStyle({ top: '58px', left: '32px', minWidth: '180px' });
+    expect(menu).toHaveStyle({ top: '58px', left: '122px', minWidth: '180px' });
 
     triggerRect = {
       ...triggerRect,
@@ -165,7 +165,7 @@ describe('PageViewBar', () => {
       y: 38,
     } as DOMRect;
     fireEvent.scroll(window);
-    expect(menu).toHaveStyle({ top: '80px', left: '44px', minWidth: '200px' });
+    expect(menu).toHaveStyle({ top: '80px', left: '144px', minWidth: '200px' });
   });
 
   it('keeps the full bar on desktop even when collapseToMenuOnMobile is set', () => {

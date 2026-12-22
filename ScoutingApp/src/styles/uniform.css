@@ -284,6 +284,12 @@ input[type='search']::-webkit-search-decoration {
   margin-inline: auto;
 }
 
+/* Center standalone mobile trays in their row. Keep overflow scrollable from the first tab. */
+.product-shell :is(.center-tabs-header, .surface-card-right) > .segmented-tabs.fm-tab-bar {
+  margin-inline: auto;
+  max-width: 100%;
+}
+
 .product-shell .segmented-tabs .segmented-tabs__item {
   border: 1px solid transparent;
   border-radius: calc(var(--radius-md) - 3px);

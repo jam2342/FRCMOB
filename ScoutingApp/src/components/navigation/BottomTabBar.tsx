@@ -164,10 +164,21 @@ export function BottomTabBar({ moreOpen, onToggleMore }: BottomTabBarProps) {
         <NavLink
           key={`btab-${tab.to}`}
           to={tab.to}
+          replace={moreOpen}
           className={({ isActive }) => cx('btb__tab', isActive && 'btb__tab--active')}
           onClick={(event) => {
             hapticTap();
-            if (!isPlainClick(event) || location.pathname === tab.to) return;
+            if (!isPlainClick(event)) return;
+            if (location.pathname === tab.to) {
+              event.preventDefault();
+              if (moreOpen) onToggleMore();
+              else if (tab.to === '/home') {
+                const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+                window.scrollTo({ top: 0, behavior: reduced ? 'instant' : 'smooth' });
+              }
+              return;
+            }
+            if (moreOpen) return;
             event.preventDefault();
             navigateInstantly(navigate, tab.to);
           }}

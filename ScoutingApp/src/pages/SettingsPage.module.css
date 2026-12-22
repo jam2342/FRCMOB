@@ -5,7 +5,7 @@
 .layout {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-4);
+  gap: var(--card-stack-gap);
   align-content: start;
   /* Cards size to their own content. Without this a short card stretches to
      match the tallest one in its row and reads as a broken empty panel. */

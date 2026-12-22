@@ -138,7 +138,7 @@ export function PitQueue({ rows, selectedTeam, disabled, assignments, isLeader, 
             onChange={(event) => setQuery(event.target.value)}
           />
           {compact && isLeader ? (
-            <Button variant="quiet" iconOnly icon={<UsersIcon />} aria-label="Auto-split" title="Auto-split" onClick={() => setSplitOpen(true)} disabled={disabled} />
+            <Button size="sm" variant="quiet" onClick={() => setSplitOpen(true)} disabled={disabled}>Auto-split</Button>
           ) : null}
         </div>
         <SegmentedTabs<PitTab>

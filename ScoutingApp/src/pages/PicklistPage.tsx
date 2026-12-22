@@ -555,7 +555,7 @@ function PicklistWorkspacePage() {
                 ) : null}
                 {isMobile && doc ? (
                   <details className="picklist-more">
-                    <summary>More</summary>
+                    <summary>List actions</summary>
                     <div className="picklist-more-actions">{eventPicker}{maintenanceActions}</div>
                   </details>
                 ) : maintenanceActions}
@@ -673,7 +673,7 @@ function PicklistWorkspacePage() {
                           <strong>#{teamNumber(slot.team_key)}</strong>
                           {info?.nickname ? <span className="picklist-nickname">{info.nickname}</span> : null}
                           {info?.rating_0_100 != null ? (
-                            <span className="picklist-rating">{metric(info.rating_0_100, 0)}</span>
+                            <span className="picklist-rating" title="Rating">{metric(info.rating_0_100, 0)}</span>
                           ) : null}
                         </button>
 
@@ -778,10 +778,12 @@ function PicklistWorkspacePage() {
                               onChange={(event) => setMoveTarget(event.target.value)}
                               autoFocus
                             />
-                            <button type="submit" className="center-btn picklist-mini-btn" disabled={!moveTarget}>Move</button>
-                            <button type="button" className="center-btn ghost picklist-mini-btn" onClick={() => setMovingTeam(null)}>
-                              Cancel
-                            </button>
+                            <div className="picklist-move-actions">
+                              <button type="submit" className="center-btn picklist-mini-btn" disabled={!moveTarget}>Move</button>
+                              <button type="button" className="center-btn ghost picklist-mini-btn" onClick={() => setMovingTeam(null)}>
+                                Cancel
+                              </button>
+                            </div>
                           </form>
                         ) : null}
                         {isExpanded ? (

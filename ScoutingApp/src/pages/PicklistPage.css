@@ -100,6 +100,11 @@ button.picklist-rank--button {
   padding-top: var(--space-2);
 }
 
+.picklist-move-actions {
+  display: flex;
+  gap: var(--space-2);
+}
+
 .picklist-move-label {
   font-size: var(--font-size-sm);
   color: var(--color-text-muted);
@@ -261,9 +266,21 @@ button.picklist-rank--button {
     padding: var(--space-1) var(--space-2);
   }
 
-  .picklist-team {
-    flex: 1 1 0;
-    align-items: center;
+  .picklist-row .picklist-team {
+    flex: 1 1 6ch;
+    flex-direction: column;
+    gap: 0;
+    align-items: flex-start;
+    justify-content: center;
+  }
+
+  .picklist-rating {
+    font-weight: 400;
+    color: var(--color-text-muted);
+  }
+
+  .picklist-photo--empty {
+    display: none;
   }
 
   .picklist-nickname {
@@ -301,16 +318,29 @@ button.picklist-rank--button {
 }
 
 @media (max-width: 1120px) {
+  .picklist-toolbar {
+    margin-top: 0;
+    row-gap: var(--space-1);
+  }
+
+  .picklist-rows {
+    gap: var(--space-1);
+  }
+
   .picklist-more {
     flex: 1 1 100%;
     min-width: 0;
   }
 
   .picklist-more > summary {
-    display: flex;
-    align-items: center;
+    display: list-item;
     cursor: pointer;
-    min-height: 44px;
+    line-height: 44px;
+    list-style: disclosure-closed inside;
+  }
+
+  .picklist-more[open] > summary {
+    list-style-type: disclosure-open;
   }
 
   .picklist-more-actions {
@@ -348,4 +378,25 @@ button.picklist-rank--button {
 
 .picklist-detail-pit:empty {
   display: none;
+}
+
+@media (max-width: 360px) {
+  .picklist-row {
+    column-gap: var(--space-1);
+    padding-inline: var(--space-1);
+  }
+
+  .picklist-row .picklist-tier {
+    max-width: 3.25rem;
+    white-space: normal;
+    padding-inline: var(--space-1);
+  }
+
+  .picklist-row .picklist-move {
+    scroll-margin-block: calc(var(--bottom-bar-height) + var(--space-3));
+  }
+
+  .picklist-row .picklist-move-label {
+    flex: 1 1 9ch;
+  }
 }
