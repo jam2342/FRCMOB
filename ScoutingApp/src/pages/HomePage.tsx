@@ -1,5 +1,4 @@
 import { EventCalendarGrid, EventCalendarModal } from './EventCalendarView';
-import { shareableAppUrl } from '../platform/runtime';
 import { useCalendarExpansion, useEventCalendar } from './useEventCalendar';
 import { mergeEventLists } from '../utils/mergeEventLists';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -19,44 +18,37 @@ import type {
 import {
   asRecord,
   buildMatchCenterPath,
-  copyTextToClipboard,
   CURRENT_SEASON_YEAR,
   FALLBACK_SEASON_YEAR,
-  fmtDateShort,
   isTransientAbortLikeError,
   liveTimerLabel, matchStartTime,
-  normalizeMatchKey,
   parseNumber,
   relativeFromTimestamp,
-  teamDisplayNumber,
 } from './centerUtils';
 import {
   buildHomeFilterCounts,
   filterHomeWindowMatches,
-  hasResolvedMatchScores,
+  hasSomethingToShow,
   homeStartEvent,
   closerDay,
   nearestEventDayToken,
   nearestLoadedMatchDayMs,
+  nearestUnloadedEventKeys,
+  previewHomeMatches,
   pickMobileHomeAutoEventKey,
   resolveHomeMatchState,
   selectHomeDayMatches,
   sortHomeFeedMatches,
+  upcomingEvents,
   type HomeFilter,
 } from './homeFeed';
 import {
   writeCenterContext,
   readStoredCenterContext,
 } from '../layout/centerContext';
-import { TeamAvatar } from '../components/TeamAvatar';
-import {
-  LiveDotIcon, ClockIcon, CheckCircleIcon, InfoIcon,
-  TrophyIcon, VideoIcon, PuzzleIcon, CalendarIcon, UsersIcon, LinkIcon,
-  ChevronLeftIcon, ChevronRightIcon, ChevronDownIcon, SearchIcon,
-} from '../components/ui/Icons';
+import { CheckCircleIcon, ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, ClockIcon, LiveDotIcon } from '../components/ui/Icons';
 import { SkeletonBlock } from '../components/ui/SkeletonBlock';
 import { EmptyState } from '../components/ui/EmptyState';
-import { embeddableUrl } from '../config/embedHosts';
 import { loadSeasonEventCatalog, loadSeasonSearchFallback } from '../features/events/eventCatalog';
 import { useLiveRefreshSetting } from '../hooks/useLiveRefreshSetting';
 import { useMobileLayout } from '../hooks/useMobileLayout';
@@ -64,19 +56,18 @@ import { Button, Stat } from '../components/ui/primitives';
 import { usePageClock } from '../hooks/usePageClock';
 import { usePageVisibility } from '../hooks/usePageVisibility';
 import { useSingleFlightPolling, type SingleFlightPollReason } from '../hooks/useSingleFlightPolling';
-import { LiteStreamEmbed } from '../components/LiteStreamEmbed';
+import { HomeEventInfo, type HomeRankingRow } from './HomeEventInfo';
+import { HomeMatchRow } from './HomeMatchRow';
 import { navigateWithTransition } from '../utils/viewTransition';
 import { AwayBanner } from '../features/awaySummary/AwayBanner';
 import { markSeen, readLastSeen, summarizeAway, type AwaySummary } from '../features/awaySummary/awaySummary';
 import awayStyles from '../features/awaySummary/Away.module.css';
-import homeStyles from './HomePage.module.css';
+import styles from './HomePage.module.css';
 import { readMyTeamKey } from '../features/workspace/myTeam';
-import { type EventDateRange, normalizeDateRange, matchesCalendarDisplayYear, monthTokenFromMs, shiftMonthToken } from './eventCalendar';
-import { CompactAllianceTeams } from '../components/CompactAllianceTeams';
+import { type EventDateRange, normalizeDateRange, matchesCalendarDisplayYear, shiftMonthToken } from './eventCalendar';
 import { storageGet, storageSet } from '../platform/safeStorage';
 import { MISSING } from '../utils/formatValue';
 import { SegmentedTabs } from '../components/ui/SegmentedTabs';
-import { EventPicker } from '../components/EventPicker';
 
 const HOME_EVENT_VIEW_PREFS_STORAGE = 'scouting_home_event_view_prefs_v1';
 const HOME_MOBILE_AUTO_EVENT_GUARD_STORAGE = 'scouting_home_mobile_auto_event_guard_v1';
@@ -93,25 +84,6 @@ type HomeFeedSection = {
   matches: EventScheduleItem[];
   total_filtered_matches: number;
   total_matches: number;
-};
-
-type HomeRankedEvent = {
-  event_key: string;
-  name: string;
-  location: string;
-  status_label: string;
-  live_count: number;
-  match_count: number;
-  is_live: boolean;
-};
-
-type RankingRow = {
-  team_key: string;
-  team_number: number;
-  nickname: string;
-  rank: number | null;
-  matches_played: number | null;
-  record: string;
 };
 
 type HomeEventViewPrefs = {
@@ -134,12 +106,15 @@ const HOME_TRENDING_TEAM_COUNT_FETCH_LIMIT = 12;
 const HOME_CALENDAR_EVENT_LIMIT = 700;
 const HOME_CALENDAR_DISPLAY_YEAR = new Date().getUTCFullYear();
 const HOME_ONE_DAY_MS = 24 * 60 * 60 * 1000;
-const HOME_MOBILE_DEFAULT_COLLAPSED_CARD_KEYS = [
-  'all-events',
-  'compare-builder',
-  'live-stream',
-  'leaderboard',
-] as const;
+// Matches an event shows before "Show all", when it shares the page.
+const HOME_EVENT_PREVIEW_MATCHES = 6;
+// Schedules loaded per step while looking for the closest day with matches.
+const HOME_NEAREST_DAY_BATCH = 6;
+const HOME_COMING_UP_LIMIT = 4;
+
+function stillPlaying(matches: EventScheduleItem[], nowMs: number): boolean {
+  return matches.some((match) => ['live', 'upcoming'].includes(resolveHomeMatchState(match, nowMs)));
+}
 
 function normalizeEventKey(eventKey: string): string {
   return eventKey.trim().toLowerCase();
@@ -187,33 +162,12 @@ function writeHomeMobileAutoEventGuard(dayToken: string) {
   }
 }
 
-/* The rankings payload sets `nickname` to the team key when a team has none,
-   so printing both gives "#5940 frc5940". */
-function teamSuffix(row: { nickname?: string | null; team_key: string }): string {
-  const nickname = (row.nickname || '').trim();
-  return nickname && nickname !== row.team_key ? ` ${nickname}` : '';
-}
-
 function eventLocationLabel(event: EventSearchItem): string {
   const location = [event.city, event.state_prov, event.country]
     .map((value) => (value || '').trim())
     .filter((value) => Boolean(value));
   if (location.length > 0) return location.join(', ');
-  return 'Location unavailable';
-}
-
-function stateLabel(state: ReturnType<typeof liveTimerLabel>['state']): React.ReactNode {
-  if (state === 'live') return <><LiveDotIcon className="icon-inline icon-status-live" /> Live</>;
-  if (state === 'upcoming') return <><ClockIcon className="icon-inline icon-status-upcoming" /> Upcoming</>;
-  if (state === 'ended') return <><CheckCircleIcon className="icon-inline icon-status-final" /> Final</>;
-  return 'Pending';
-}
-
-function stateTextLabel(state: ReturnType<typeof liveTimerLabel>['state']): string {
-  if (state === 'live') return 'Live';
-  if (state === 'upcoming') return 'Upcoming';
-  if (state === 'ended') return 'Final';
-  return 'Pending';
+  return '';
 }
 
 function homeFilterLabel(filter: HomeFilter): string {
@@ -254,7 +208,7 @@ function eventRunsOnDateToken(event: EventSearchItem | undefined, targetToken: s
 
 
 
-// How long Home waits for a nearby day's matches before showing today as empty.
+// The longest Home looks for a nearby day's matches before showing today as empty.
 const AUTO_DAY_WAIT_MS = 4000;
 
 function startOfLocalDay(ms: number): number {
@@ -298,13 +252,27 @@ function homeDayHeading(dayMs: number, nowMs: number): string {
   if (offset === 0) return 'Today';
   if (offset === 1) return 'Tomorrow';
   if (offset === -1) return 'Yesterday';
-  return new Date(dayMs).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
+  return shortDate(dayMs, nowMs);
+}
+
+function shortDate(dayMs: number, nowMs: number): string {
+  const day = new Date(dayMs);
+  const sameYear = day.getFullYear() === new Date(nowMs).getFullYear();
+  return day.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', ...(sameYear ? {} : { year: 'numeric' }) });
+}
+
+function eventDates(event: EventSearchItem): string {
+  const start = fromDateTokenToLocalDayMs(parseEventDateToken(event.start_date) ?? '');
+  const end = fromDateTokenToLocalDayMs(parseEventDateToken(event.end_date) ?? '');
+  if (start === null) return 'Date TBD';
+  const format = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' });
+  return end !== null && end > start ? format.formatRange(start, end) : format.format(start);
 }
 
 // What Home last showed, for this session: coming back to the tab paints it at once and
 // refreshes quietly, instead of "Loading matches" for half a second over data it just had.
 const HOME_SNAPSHOT_MAX_AGE_MS = 10 * 60_000;
-let homeSnapshot: { at: number; events: EventSearchItem[]; schedules: Record<string, HomeEventSchedule> } | null = null;
+let homeSnapshot: { at: number; events: EventSearchItem[]; calendar: EventSearchItem[]; schedules: Record<string, HomeEventSchedule> } | null = null;
 
 function freshHomeSnapshot() {
   return homeSnapshot && Date.now() - homeSnapshot.at < HOME_SNAPSHOT_MAX_AGE_MS ? homeSnapshot : null;
@@ -318,7 +286,8 @@ export function HomePage() {
   const liveRefreshSec = useLiveRefreshSetting();
 
   const [suggestedEvents, setSuggestedEvents] = useState<EventSearchItem[]>(() => freshHomeSnapshot()?.events ?? []);
-  const [calendarSeasonEvents, setCalendarSeasonEvents] = useState<EventSearchItem[]>([]);
+  const [calendarSeasonEvents, setCalendarSeasonEvents] = useState<EventSearchItem[]>(() => freshHomeSnapshot()?.calendar ?? []);
+  const [calendarLoaded, setCalendarLoaded] = useState(() => (freshHomeSnapshot()?.calendar.length ?? 0) > 0);
   const [selectedEventKey, setSelectedEventKey] = useState(() =>
     readStoredCenterContext().eventKey,
   );
@@ -331,8 +300,8 @@ export function HomePage() {
   // false here showed "No matches scheduled" for a frame on every open.
   const [loadingHome, setLoadingHome] = useState(() => !freshHomeSnapshot());
   const [homeReloadToken, setHomeReloadToken] = useState(0);
-  const [loadingSelectedContext, setLoadingSelectedContext] = useState(false);
-  const [, setStatusText] = useState('Loading Home feed…');
+  // Which event the rankings and stream in state belong to.
+  const [loadedInfoEventKey, setLoadedInfoEventKey] = useState('');
   const [errorText, setErrorText] = useState('');
   // Rankings and the stream link are extras on top of the schedule. When TBA
   // hiccups on them, say so quietly; the matches themselves still loaded.
@@ -360,20 +329,20 @@ export function HomePage() {
     else next.delete('day');
     setSearchParams(next, { replace: true });
   }, [autoDay.to, searchParams, selectedDayMs, setSearchParams]);
-  const [mobileCollapsedCards, setMobileCollapsedCards] = useState<Record<string, boolean>>({});
-  const [desktopCollapsedFeedCards, setDesktopCollapsedFeedCards] = useState<Record<string, boolean>>({});
+  // Events showing every match rather than their first few.
+  const [expandedEvents, setExpandedEvents] = useState<ReadonlySet<string>>(() => new Set());
+  // The event whose rankings and stream were asked for; otherwise the page picks one below.
+  const [infoEventKey, setInfoEventKey] = useState('');
+  useEffect(() => {
+    setExpandedEvents(new Set());
+    setInfoEventKey('');
+  }, [selectedDayMs]);
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
   const [mobileDrawerClosing, setMobileDrawerClosing] = useState(false);
   const [mobileCalendarOpen, setMobileCalendarOpen] = useState(false);
   const [mobileCalendarClosing, setMobileCalendarClosing] = useState(false);
   const [calendarModalOpen, setCalendarModalOpen] = useState(false);
-  const [eventSearchOpen, setEventSearchOpen] = useState(false);
-  const [eventSearchQuery, setEventSearchQuery] = useState('');
-  // The query the shown results answer; Enter must not open a match for older text.
-  const eventSearchContainerRef = useRef<HTMLDivElement>(null);
-  const dayPickerInputRef = useRef<HTMLInputElement>(null);
-  const selectedContextEventRef = useRef('');
-  const autoAdjustedCalendarMonthRef = useRef(false);
+  const infoLoadedForRef = useRef('');
   const [calendarMonth, setCalendarMonth] = useState(() => {
     const now = new Date();
     const year = now.getUTCFullYear();
@@ -398,27 +367,6 @@ export function HomePage() {
     setTimeout(() => { setMobileCalendarOpen(false); setMobileCalendarClosing(false); }, 200);
   }, []);
 
-
-
-  /* ── Event search: a closed search starts empty next time ────────── */
-  useEffect(() => {
-    if (!eventSearchOpen) setEventSearchQuery('');
-  }, [eventSearchOpen]);
-
-  /* ── Event search: click-outside to close ────────────────────────── */
-  useEffect(() => {
-    if (!eventSearchOpen) return;
-    function handleClickOutside(event: MouseEvent) {
-      const target = event.target as Element | null;
-      // The results list is portaled to <body>; scrolling it is not a click outside.
-      if (target?.closest?.('.event-picker-dropdown')) return;
-      if (eventSearchContainerRef.current && !eventSearchContainerRef.current.contains(target as Node)) {
-        setEventSearchOpen(false);
-      }
-    }
-    document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, [eventSearchOpen]);
 
   useEffect(() => {
     if (!selectedEventKey) return;
@@ -509,11 +457,6 @@ export function HomePage() {
         // Merged, so events shown from the snapshot don't blink out while the rest load.
         setScheduleByEvent((previous) => ({ ...previous, ...initialScheduleMap }));
         setLastUpdatedAt(Date.now());
-        setStatusText(
-          preferredEventKey
-            ? `${preferredEventKey} loaded.`
-            : 'Select an event to continue.',
-        );
 
         if (backgroundPreloadKeys.length > 0) {
           void (async () => {
@@ -535,14 +478,9 @@ export function HomePage() {
               limit: HOME_EVENT_SUGGEST_LIMIT,
             });
             if (cancelled) return;
-            if (fallbackEvents.length > 0) {
-              setSuggestedEvents(fallbackEvents);
-              setStatusText('Home feed timed out; using seasonal fallback events.');
-            } else {
-              setStatusText('Home feed refresh timed out; keeping current data.');
-            }
+            if (fallbackEvents.length > 0) setSuggestedEvents(fallbackEvents);
           } catch {
-            setStatusText('Home feed refresh timed out; keeping current data.');
+            // Keep what is on screen.
           }
           return;
         }
@@ -588,6 +526,8 @@ export function HomePage() {
       } catch {
         if (cancelled) return;
         setCalendarSeasonEvents([]);
+      } finally {
+        if (!cancelled) setCalendarLoaded(true);
       }
     }
     void run();
@@ -596,68 +536,10 @@ export function HomePage() {
     };
   }, []);
 
+  // The event you have open across the app. Home only changes it when you pick one here.
   useEffect(() => {
-    if (selectedEventKey) return;
-    selectedContextEventRef.current = '';
-    setSelectedEventRankings(null);
-    setSelectedEventStream(null);
+    if (selectedEventKey) writeCenterContext({ eventKey: selectedEventKey, sourcePath: '/home' });
   }, [selectedEventKey]);
-
-  const refreshSelectedContext = useCallback(async (reason: SingleFlightPollReason): Promise<boolean> => {
-    if (!selectedEventKey) return true;
-    const contextChanged = selectedContextEventRef.current !== selectedEventKey;
-    selectedContextEventRef.current = selectedEventKey;
-    const shouldRefreshStatic = contextChanged || reason !== 'poll';
-
-    writeCenterContext({ eventKey: selectedEventKey, sourcePath: '/home' });
-    if (shouldRefreshStatic) setLoadingSelectedContext(true);
-    try {
-      const [rankingsResult, streamResult] = await Promise.allSettled([
-        shouldRefreshStatic ? getEventRankings(selectedEventKey) : Promise.resolve(null),
-        shouldRefreshStatic ? getEventLiveStream(selectedEventKey) : Promise.resolve(null),
-      ]);
-
-      const errors: string[] = [];
-
-      if (shouldRefreshStatic && rankingsResult.status === 'fulfilled' && rankingsResult.value) {
-        setSelectedEventRankings(rankingsResult.value);
-      } else if (shouldRefreshStatic && rankingsResult.status === 'rejected') {
-        const rankingReason = rankingsResult.reason instanceof Error ? rankingsResult.reason.message : 'failed';
-        if (!isTransientAbortLikeError(rankingsResult.reason)) {
-          setSelectedEventRankings(null);
-          errors.push(`Rankings: ${rankingReason}`);
-        }
-      }
-
-      if (shouldRefreshStatic && streamResult.status === 'fulfilled' && streamResult.value) {
-        setSelectedEventStream(streamResult.value);
-      } else if (shouldRefreshStatic && streamResult.status === 'rejected') {
-        const streamReason = streamResult.reason instanceof Error ? streamResult.reason.message : 'failed';
-        if (!isTransientAbortLikeError(streamResult.reason)) {
-          setSelectedEventStream(null);
-          errors.push(`Live stream: ${streamReason}`);
-        }
-      }
-
-      if (shouldRefreshStatic) {
-        setContextErrorText(errors.join(' | '));
-        setLastUpdatedAt(Date.now());
-      }
-      return errors.length === 0;
-    } finally {
-      if (shouldRefreshStatic) setLoadingSelectedContext(false);
-    }
-  }, [selectedEventKey]);
-
-  useSingleFlightPolling({
-    enabled: Boolean(selectedEventKey),
-    visible: pageVisible,
-    intervalMs: Math.max(10, liveRefreshSec) * 1000,
-    run: refreshSelectedContext,
-    backoffMultiplier: 1.6,
-    minBackoffMs: Math.max(10, liveRefreshSec) * 1000,
-    maxBackoffMs: 60000,
-  });
 
   useEffect(() => {
     if (!selectedEventKey || scheduleByEvent[selectedEventKey]) return;
@@ -687,13 +569,16 @@ export function HomePage() {
     };
   }, [scheduleByEvent, selectedEventKey]);
 
+  // Suggested events are the biggest ones and whatever is running; the calendar has them all. Home
+  // used the first list alone, so a day with only small events read "Nothing is scheduled".
+  const knownEvents = useMemo(() => mergeEventLists(suggestedEvents, calendarSeasonEvents), [calendarSeasonEvents, suggestedEvents]);
   const eventByKey = useMemo(() => {
     const lookup: Record<string, EventSearchItem> = {};
-    for (const event of suggestedEvents) {
+    for (const event of knownEvents) {
       lookup[normalizeEventKey(event.event_key)] = event;
     }
     return lookup;
-  }, [suggestedEvents]);
+  }, [knownEvents]);
 
   // Moving to another day loads just that day's events, once.
   const dayFetchRequestedRef = useRef<Set<string>>(new Set());
@@ -707,78 +592,49 @@ export function HomePage() {
       homeMountedRef.current = false;
     };
   }, []);
+  // Not cancelled when schedules arrive (that re-runs the effects below); only on unmount.
+  const loadSchedules = useCallback(async (keys: string[]) => {
+    keys.forEach((key) => dayFetchRequestedRef.current.add(key));
+    const results = await getEventSchedules(keys);
+    if (!homeMountedRef.current) return;
+    const failed = keys.filter((key) => !results[key] || results[key] instanceof Error);
+    const loaded = keys.filter((key) => results[key] && !(results[key] instanceof Error));
+    setFailedScheduleKeys((previous) => {
+      const next = previous.filter((key) => !loaded.includes(key));
+      failed.forEach((key) => { if (!next.includes(key)) next.push(key); });
+      return next.length === previous.length && next.every((key, i) => key === previous[i]) ? previous : next;
+    });
+    setScheduleByEvent((previous) => {
+      const next = { ...previous };
+      for (const key of keys) {
+        const result = results[key];
+        // A failed fetch still settles the event, so the day stops reading "loading".
+        next[key] = result && !(result instanceof Error)
+          ? { event_name: result.event_name || null, matches: result.matches || [] }
+          : previous[key] || { event_name: null, matches: [] };
+      }
+      return next;
+    });
+    setLastUpdatedAt(Date.now());
+  }, []);
   useEffect(() => {
     if (suggestedEvents.length === 0) return;
     const dayToken = localDateTokenFromMs(selectedDayMs);
-    const missing = suggestedEvents
+    const missing = knownEvents
       .filter((event) => eventRunsOnDateToken(event, dayToken))
       .map((event) => normalizeEventKey(event.event_key))
       .filter((key) => key && !scheduleByEvent[key] && !dayFetchRequestedRef.current.has(key))
       .slice(0, HOME_EVENT_DAY_FETCH_LIMIT);
-    if (missing.length === 0) return;
-    missing.forEach((key) => dayFetchRequestedRef.current.add(key));
-    // Not cancelled when schedules arrive (that re-runs this effect); only on unmount.
-    void (async () => {
-      const results = await getEventSchedules(missing);
-      if (!homeMountedRef.current) return;
-      const failed = missing.filter((key) => !results[key] || results[key] instanceof Error);
-      const loaded = missing.filter((key) => results[key] && !(results[key] instanceof Error));
-      setFailedScheduleKeys((previous) => {
-        const next = previous.filter((key) => !loaded.includes(key));
-        failed.forEach((key) => { if (!next.includes(key)) next.push(key); });
-        return next.length === previous.length && next.every((key, i) => key === previous[i]) ? previous : next;
-      });
-      setScheduleByEvent((previous) => {
-        const next = { ...previous };
-        for (const key of missing) {
-          const result = results[key];
-          // A failed fetch still settles the event, so the day stops reading "loading".
-          next[key] = result && !(result instanceof Error)
-            ? { event_name: result.event_name || null, matches: result.matches || [] }
-            : previous[key] || { event_name: null, matches: [] };
-        }
-        return next;
-      });
-    })();
-  }, [scheduleByEvent, selectedDayMs, suggestedEvents]);
+    if (missing.length > 0) void loadSchedules(missing);
+  }, [knownEvents, loadSchedules, scheduleByEvent, selectedDayMs, suggestedEvents.length]);
 
-  const feedEventKeys = useMemo(() => {
-    const suggestedKeys = suggestedEvents.map((event) => normalizeEventKey(event.event_key));
-    const prioritized = [selectedEventKey, ...suggestedKeys]
+  const feedEventKeys = useMemo(
+    () => [selectedEventKey, ...knownEvents.map((event) => normalizeEventKey(event.event_key)), ...Object.keys(scheduleByEvent)]
       .filter((key, idx, array) => Boolean(key) && array.indexOf(key) === idx)
-      .slice(0, HOME_EVENT_PRELOAD_LIMIT);
-
-    const dayKeys = prioritized.filter((eventKey) => {
-      const matches = scheduleByEvent[eventKey]?.matches || [];
-      return selectHomeDayMatches(matches, selectedDayMs).length > 0;
-    });
-
-    if (dayKeys.length > 0) return dayKeys;
-
-    const fallbackKeys = prioritized.filter((eventKey) => {
-      const matches = scheduleByEvent[eventKey]?.matches || [];
-      return matches.length > 0;
-    });
-    if (fallbackKeys.length > 0) return fallbackKeys;
-
-    return Object.keys(scheduleByEvent)
-      .filter((key) => Boolean(key))
-      .filter((eventKey) => {
-        const matches = scheduleByEvent[eventKey]?.matches || [];
-        return matches.length > 0;
-      })
-      .sort((a, b) => {
-        const aTimes = (scheduleByEvent[a]?.matches || [])
-          .map((match) => (typeof match.scheduled_time === 'number' ? match.scheduled_time : null))
-          .filter((value): value is number => value !== null);
-        const bTimes = (scheduleByEvent[b]?.matches || [])
-          .map((match) => (typeof match.scheduled_time === 'number' ? match.scheduled_time : null))
-          .filter((value): value is number => value !== null);
-        const aLatest = aTimes.length > 0 ? Math.max(...aTimes) : 0;
-        const bLatest = bTimes.length > 0 ? Math.max(...bTimes) : 0;
-        return bLatest - aLatest;
-      });
-  }, [scheduleByEvent, selectedDayMs, selectedEventKey, suggestedEvents]);
+      .filter((key) => selectHomeDayMatches(scheduleByEvent[key]?.matches || [], selectedDayMs).length > 0)
+      .slice(0, HOME_EVENT_PRELOAD_LIMIT),
+    [knownEvents, scheduleByEvent, selectedDayMs, selectedEventKey],
+  );
 
   const scheduleRefreshKeys = useMemo(() => {
     return [selectedEventKey, ...feedEventKeys]
@@ -885,9 +741,14 @@ export function HomePage() {
     setAwayFlash((count) => count + 1);
     markSeen();
     if (!first) return;
-    const row = document.querySelector<HTMLElement>(`[data-home-match="${CSS.escape(first)}"]`);
-    const smooth = !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    row?.scrollIntoView({ behavior: smooth ? 'smooth' : 'auto', block: 'center' });
+    // It can be behind "Show all"; open its event, then scroll once the row is on the page.
+    const eventKey = first.split('_')[0];
+    setExpandedEvents((previous) => new Set(previous).add(eventKey));
+    window.requestAnimationFrame(() => {
+      const row = document.querySelector<HTMLElement>(`[data-home-match="${CSS.escape(first)}"]`);
+      const smooth = !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+      row?.scrollIntoView({ behavior: smooth ? 'smooth' : 'auto', block: 'center' });
+    });
   };
   const dismissAway = () => {
     setAwaySummary(null);
@@ -901,12 +762,12 @@ export function HomePage() {
         const schedule = scheduleByEvent[eventKey];
         const allMatches = schedule?.matches || [];
         const dayMatches = selectHomeDayMatches(allMatches, selectedDayMs);
-        const filtered = filterHomeWindowMatches(dayMatches, activeFilter, nowMs);
+        const filtered = filterHomeWindowMatches(dayMatches, activeFilter, nowMs).filter((match) => hasSomethingToShow(match, nowMs));
 
         return {
           event_key: eventKey,
           event_name: schedule?.event_name || eventByKey[eventKey]?.name || eventKey,
-          location: eventByKey[eventKey] ? eventLocationLabel(eventByKey[eventKey]) : 'Location unavailable',
+          location: eventByKey[eventKey] ? eventLocationLabel(eventByKey[eventKey]) : '',
           matches: sortHomeFeedMatches(filtered, nowMs),
           total_filtered_matches: filtered.length,
           total_matches: dayMatches.length,
@@ -916,9 +777,11 @@ export function HomePage() {
         if (activeFilter === 'all') return section.total_matches > 0;
         return section.total_filtered_matches > 0;
       })
-      .sort((a, b) => Number(b.matches.some((match) => resolveHomeMatchState(match, nowMs) === 'live'))
-        - Number(a.matches.some((match) => resolveHomeMatchState(match, nowMs) === 'live')));
-  }, [activeFilter, eventByKey, feedEventKeys, nowMs, scheduleByEvent, selectedDayMs]);
+      // Your event first, then events still playing. Sorting on "live right now" made eight
+      // divisions swap places every time a match started or ended.
+      .sort((a, b) => Number(b.event_key === selectedEventKey) - Number(a.event_key === selectedEventKey)
+        || Number(stillPlaying(b.matches, nowMs)) - Number(stillPlaying(a.matches, nowMs)));
+  }, [activeFilter, eventByKey, feedEventKeys, nowMs, scheduleByEvent, selectedDayMs, selectedEventKey]);
 
   const filterCounts = useMemo(() => {
     return buildHomeFilterCounts(feedEventKeys, scheduleByEvent, nowMs, { dayMs: selectedDayMs });
@@ -945,36 +808,16 @@ export function HomePage() {
     [nowMs, scheduleByEvent, suggestedEvents],
   );
 
-  const activeEvents = useMemo<HomeRankedEvent[]>(() => {
-    const rows: HomeRankedEvent[] = [];
-    for (const [eventKey, eventMeta] of Object.entries(eventByKey)) {
-      if (!eventRunsOnDateToken(eventMeta, todayDateToken)) continue;
-      const schedule = scheduleByEvent[eventKey];
-      const matches = schedule?.matches || [];
-      const startsToday = parseEventDateToken(eventMeta.start_date ?? null) === todayDateToken;
-      const resolvedName = (schedule?.event_name || eventMeta?.name || eventKey).trim();
-      rows.push({
-        event_key: eventKey,
-        name: resolvedName || eventKey,
-        location: eventMeta ? eventLocationLabel(eventMeta) : 'Location unavailable',
-        status_label: startsToday ? 'Starts today' : 'Running today',
-        live_count: 0,
-        match_count: matches.length,
-        is_live: true,
-      });
-    }
-    rows.sort((a, b) => {
-      if (a.is_live !== b.is_live) return a.is_live ? -1 : 1;
-      if (b.live_count !== a.live_count) return b.live_count - a.live_count;
-      if (b.match_count !== a.match_count) return b.match_count - a.match_count;
-      return a.event_key.localeCompare(b.event_key);
-    });
-    return rows;
-  }, [eventByKey, scheduleByEvent, todayDateToken]);
-
-  const liveEvents = useMemo(() => {
-    return activeEvents.filter((row) => row.is_live);
-  }, [activeEvents]);
+  const todaysEvents = useMemo(() => knownEvents.filter((event) => eventRunsOnDateToken(event, todayDateToken)), [knownEvents, todayDateToken]);
+  // On today, but with no match list to show: they'd be missing from the page altogether.
+  const todaysUnscheduledEvents = useMemo(
+    () => todaysEvents.filter((event) => scheduleByEvent[normalizeEventKey(event.event_key)]?.matches.length === 0),
+    [scheduleByEvent, todaysEvents],
+  );
+  const comingUp = useMemo(
+    () => (todaysEvents.length === 0 ? upcomingEvents(knownEvents, todayDateToken, HOME_COMING_UP_LIMIT).map((row) => row.event) : []),
+    [knownEvents, todayDateToken, todaysEvents.length],
+  );
 
   useEffect(() => {
     if (!isMobileLayout) return;
@@ -1039,84 +882,14 @@ export function HomePage() {
 
   const calendarSourceEvents = useMemo(
     () =>
-      mergeEventLists(calendarSeasonEvents, suggestedEvents).filter((event) => {
+      knownEvents.filter((event) => {
         const key = normalizeEventKey(event.event_key);
         return matchesCalendarDisplayYear(event, HOME_CALENDAR_DISPLAY_YEAR, scheduleDateRangeByEvent[key]);
       }),
-    [calendarSeasonEvents, scheduleDateRangeByEvent, suggestedEvents],
+    [knownEvents, scheduleDateRangeByEvent],
   );
 
-  const { calendarEventRows, modalDayEvents, modalGridDays, calendarAvailableMonths, visibleCalendarEvents, dateTbaCalendarEvents, calendarMonthLabel } = useEventCalendar(calendarSourceEvents, calendarMonth, scheduleDateRangeByEvent);
-
-  useEffect(() => {
-    if (autoAdjustedCalendarMonthRef.current) return;
-    if (calendarAvailableMonths.length === 0) return;
-    autoAdjustedCalendarMonthRef.current = true;
-    if (calendarAvailableMonths.includes(calendarMonth)) return;
-    const nowToken = monthTokenFromMs(Date.now());
-    const nextMonth = calendarAvailableMonths.find((token) => token >= nowToken) || calendarAvailableMonths[0];
-    if (nextMonth) setCalendarMonth(nextMonth);
-  }, [calendarAvailableMonths, calendarMonth]);
-
-  const selectedDayUtcMs = useMemo(() => {
-    const day = new Date(selectedDayMs);
-    return Date.UTC(day.getUTCFullYear(), day.getUTCMonth(), day.getUTCDate());
-  }, [selectedDayMs]);
-
-  const selectedDayPrimaryEventName = useMemo(() => {
-    const dayCandidates: { name: string; earliestSec: number }[] = [];
-    for (const [eventKey, schedule] of Object.entries(scheduleByEvent)) {
-      const dayMatches = selectHomeDayMatches(schedule?.matches || [], selectedDayMs);
-      if (dayMatches.length === 0) continue;
-      const earliestSec = Math.min(
-        ...dayMatches.map((match) =>
-          typeof match.scheduled_time === 'number' && Number.isFinite(match.scheduled_time)
-            ? match.scheduled_time
-            : Number.MAX_SAFE_INTEGER),
-      );
-      const resolvedName = (schedule?.event_name || eventByKey[eventKey]?.name || '').trim();
-      if (!resolvedName) continue;
-      dayCandidates.push({ name: resolvedName, earliestSec });
-    }
-
-    dayCandidates.sort((a, b) => {
-      if (a.earliestSec !== b.earliestSec) return a.earliestSec - b.earliestSec;
-      return a.name.localeCompare(b.name);
-    });
-    if (dayCandidates.length > 0) return dayCandidates[0].name;
-
-    const calendarFallback = calendarEventRows.find((row) => {
-      const startMs = row.startMs ?? row.endMs;
-      const endMs = row.endMs ?? row.startMs;
-      if (startMs === null || endMs === null) return false;
-      return selectedDayUtcMs >= startMs && selectedDayUtcMs <= endMs;
-    });
-    return (calendarFallback?.event.name || '').trim();
-  }, [calendarEventRows, eventByKey, scheduleByEvent, selectedDayMs, selectedDayUtcMs]);
-
-  const selectedEventDisplay = useMemo(() => {
-    const selectedEvent = eventByKey[selectedEventKey];
-    if (selectedEvent?.name) return selectedEvent.name;
-    const scheduledName = (selectedEventKey ? scheduleByEvent[selectedEventKey]?.event_name || '' : '').trim();
-    if (scheduledName) return scheduledName;
-    if (selectedDayPrimaryEventName) return selectedDayPrimaryEventName;
-    if (selectedEventKey) return selectedEventKey;
-    return 'No event selected';
-  }, [eventByKey, scheduleByEvent, selectedDayPrimaryEventName, selectedEventKey]);
-
-  const selectedStreamWatchUrl = useMemo(() => {
-    if (!selectedEventStream) return null;
-    const preferred = selectedEventStream.preferred_stream;
-    const fallback = selectedEventStream.streams.find((stream) => Boolean(stream.watch_url));
-    return preferred?.watch_url || fallback?.watch_url || selectedEventStream.game_day_url || null;
-  }, [selectedEventStream]);
-
-  const selectedStreamEmbedUrl = embeddableUrl(selectedEventStream?.preferred_stream?.embed_url);
-  const selectedEventFinished = useMemo(() => {
-    const endToken = parseEventDateToken(eventByKey[selectedEventKey]?.end_date ?? null);
-    return endToken !== null && endToken < localDateTokenFromMs(Date.now());
-  }, [eventByKey, selectedEventKey]);
-  const streamWatchLabel = selectedEventFinished ? 'Watch the stream' : 'Watch Live';
+  const { modalDayEvents, modalGridDays, visibleCalendarEvents, dateTbaCalendarEvents, calendarMonthLabel } = useEventCalendar(calendarSourceEvents, calendarMonth, scheduleDateRangeByEvent);
 
   const hasAnySelectedDayMatches = useMemo(() => {
     return feedEventKeys.some((eventKey) => {
@@ -1133,11 +906,11 @@ export function HomePage() {
   // do, "No matches scheduled" was a false statement, not an empty state.
   const selectedDayFailedKeys = useMemo(() => {
     const dayToken = localDateTokenFromMs(selectedDayMs);
-    return suggestedEvents
+    return knownEvents
       .filter((event) => eventRunsOnDateToken(event, dayToken))
       .map((event) => normalizeEventKey(event.event_key))
       .filter((key) => failedScheduleKeys.includes(key));
-  }, [failedScheduleKeys, selectedDayMs, suggestedEvents]);
+  }, [failedScheduleKeys, knownEvents, selectedDayMs]);
 
   function retryFailedSchedules() {
     const keys = selectedDayFailedKeys;
@@ -1168,41 +941,27 @@ export function HomePage() {
   }, [failedDayKey]);
 
   useEffect(() => {
-    if (suggestedEvents.length > 0) homeSnapshot = { at: Date.now(), events: suggestedEvents, schedules: scheduleByEvent };
-  }, [scheduleByEvent, suggestedEvents]);
+    if (suggestedEvents.length > 0) homeSnapshot = { at: Date.now(), events: suggestedEvents, calendar: calendarSeasonEvents, schedules: scheduleByEvent };
+  }, [calendarSeasonEvents, scheduleByEvent, suggestedEvents]);
 
   const selectedDaySchedulesPending = useMemo(() => {
     if (loadingHome) return true;
     const dayToken = localDateTokenFromMs(selectedDayMs);
-    return suggestedEvents
+    return knownEvents
       .filter((event) => eventRunsOnDateToken(event, dayToken))
       .slice(0, HOME_EVENT_DAY_FETCH_LIMIT)
       .some((event) => !scheduleByEvent[normalizeEventKey(event.event_key)]);
-  }, [loadingHome, scheduleByEvent, selectedDayMs, suggestedEvents]);
+  }, [knownEvents, loadingHome, scheduleByEvent, selectedDayMs]);
 
-  // Whether events run today is known once the event list is in (~0.3 s), long
-  // before the schedules: holding the column open until those loaded, then
-  // dropping it on an event-free day, slid the whole feed sideways (layout shift).
-  const showTodayEventsCard =
-    liveEvents.length > 0 || Boolean(errorText) || (loadingHome && Object.keys(eventByKey).length === 0);
-
+  const loadedEventKeys = useMemo(() => new Set(Object.keys(scheduleByEvent)), [scheduleByEvent]);
+  const nearestLoadedDayMs = useMemo(
+    () => nearestLoadedMatchDayMs(Object.values(scheduleByEvent).flatMap((schedule) => schedule?.matches || []), selectedDayMs),
+    [scheduleByEvent, selectedDayMs],
+  );
   const nearestEventDay = useMemo((): { ms: number; hasMatches: boolean } | null => {
-    const emptyEventKeys = new Set(
-      Object.entries(scheduleByEvent)
-        .filter(([, schedule]) => (schedule?.matches || []).length === 0)
-        .map(([key]) => key),
-    );
-    const loadedMatchDay = nearestLoadedMatchDayMs(
-      Object.values(scheduleByEvent).flatMap((schedule) => schedule?.matches || []),
-      selectedDayMs,
-    );
-    const token = nearestEventDayToken(
-      mergeEventLists(calendarSeasonEvents, suggestedEvents),
-      localDateTokenFromMs(selectedDayMs),
-      emptyEventKeys,
-    );
-    return closerDay(loadedMatchDay, token ? fromDateTokenToLocalDayMs(token) : null, selectedDayMs);
-  }, [calendarSeasonEvents, scheduleByEvent, selectedDayMs, suggestedEvents]);
+    const token = nearestEventDayToken(knownEvents, localDateTokenFromMs(selectedDayMs), loadedEventKeys);
+    return closerDay(nearestLoadedDayMs, token ? fromDateTokenToLocalDayMs(token) : null, selectedDayMs);
+  }, [knownEvents, loadedEventKeys, nearestLoadedDayMs, selectedDayMs]);
 
   useEffect(() => {
     if (autoDay.settled) return;
@@ -1215,18 +974,100 @@ export function HomePage() {
       setAutoDay({ settled: true, to: null });
       return;
     }
-    // The nearest day is first known from the event calendar, before its schedule loads; wait
-    // for a day with actual matches rather than settling on that.
-    if (!nearestEventDay?.hasMatches) return;
-    setAutoDay({ settled: true, to: nearestEventDay.ms });
-    setSelectedDayMs(nearestEventDay.ms);
-  }, [autoDay.settled, errorText, hasAnySelectedDayMatches, nearestEventDay, selectedDayFailedKeys.length, selectedDayMs, selectedDaySchedulesPending]);
-  // ...but not forever: with no matched day in sight, today's empty state stands.
+    if (!calendarLoaded) return;
+    // The calendar only says when events run, not whether they published any matches (small
+    // off-season ones often don't), so load the nearest schedules until a loaded match is at
+    // least as near as anything still unknown.
+    const withinDays = nearestLoadedDayMs === null ? undefined : Math.round(Math.abs(nearestLoadedDayMs - selectedDayMs) / HOME_ONE_DAY_MS);
+    const next = nearestUnloadedEventKeys(knownEvents, localDateTokenFromMs(selectedDayMs), loadedEventKeys, HOME_NEAREST_DAY_BATCH, withinDays);
+    if (next.length > 0) {
+      const unasked = next.filter((key) => !dayFetchRequestedRef.current.has(key));
+      if (unasked.length > 0) void loadSchedules(unasked);
+      return;
+    }
+    setAutoDay({ settled: true, to: nearestLoadedDayMs });
+    if (nearestLoadedDayMs !== null) setSelectedDayMs(nearestLoadedDayMs);
+  }, [autoDay.settled, calendarLoaded, errorText, hasAnySelectedDayMatches, knownEvents, loadSchedules, loadedEventKeys, nearestLoadedDayMs, selectedDayFailedKeys.length, selectedDayMs, selectedDaySchedulesPending]);
+  // ...but not forever: on a slow connection today's empty state stands, with a button to that day.
   useEffect(() => {
     if (autoDay.settled || selectedDaySchedulesPending) return undefined;
     const timer = window.setTimeout(() => setAutoDay((current) => (current.settled ? current : { settled: true, to: null })), AUTO_DAY_WAIT_MS);
     return () => window.clearTimeout(timer);
   }, [autoDay.settled, selectedDaySchedulesPending]);
+
+  // Rankings and the stream are for an event you can see on the page: the one asked for, else the
+  // one you have open if it's on this day, else the first listed. They used to stay on your last
+  // event while the page showed another's matches. Empty until the day is settled, so the panel
+  // doesn't load one event and swap to another.
+  const daySettled = hasAnySelectedDayMatches || (!selectedDaySchedulesPending && autoDay.settled);
+  const shownInfoEventKey = infoEventKey
+    || (!daySettled ? '' : feedSections.some((section) => section.event_key === selectedEventKey) ? selectedEventKey : feedSections[0]?.event_key || selectedEventKey);
+  const infoEventName = scheduleByEvent[shownInfoEventKey]?.event_name || eventByKey[shownInfoEventKey]?.name || shownInfoEventKey;
+  const infoEventEnd = parseEventDateToken(eventByKey[shownInfoEventKey]?.end_date);
+  const infoEventFinished = infoEventEnd !== null && infoEventEnd < todayDateToken;
+
+  const refreshEventInfo = useCallback(async (reason: SingleFlightPollReason): Promise<boolean> => {
+    if (!shownInfoEventKey) return true;
+    const contextChanged = infoLoadedForRef.current !== shownInfoEventKey;
+    infoLoadedForRef.current = shownInfoEventKey;
+    const shouldRefreshStatic = contextChanged || reason !== 'poll';
+
+    const stale = () => infoLoadedForRef.current !== shownInfoEventKey;
+    try {
+      const [rankingsResult, streamResult] = await Promise.allSettled([
+        shouldRefreshStatic ? getEventRankings(shownInfoEventKey) : Promise.resolve(null),
+        shouldRefreshStatic ? getEventLiveStream(shownInfoEventKey) : Promise.resolve(null),
+      ]);
+
+      // Another event was asked for while this one loaded.
+      if (stale()) return true;
+
+      const errors: string[] = [];
+
+      if (shouldRefreshStatic && rankingsResult.status === 'fulfilled' && rankingsResult.value) {
+        setSelectedEventRankings(rankingsResult.value);
+      } else if (shouldRefreshStatic && rankingsResult.status === 'rejected') {
+        const rankingReason = rankingsResult.reason instanceof Error ? rankingsResult.reason.message : 'failed';
+        if (contextChanged || !isTransientAbortLikeError(rankingsResult.reason)) {
+          setSelectedEventRankings(null);
+          errors.push(`Rankings: ${rankingReason}`);
+        }
+      }
+
+      if (shouldRefreshStatic && streamResult.status === 'fulfilled' && streamResult.value) {
+        setSelectedEventStream(streamResult.value);
+      } else if (shouldRefreshStatic && streamResult.status === 'rejected') {
+        const streamReason = streamResult.reason instanceof Error ? streamResult.reason.message : 'failed';
+        if (contextChanged || !isTransientAbortLikeError(streamResult.reason)) {
+          setSelectedEventStream(null);
+          errors.push(`Live stream: ${streamReason}`);
+        }
+      }
+
+      if (shouldRefreshStatic) {
+        setContextErrorText(errors.join(' | '));
+        setLastUpdatedAt(Date.now());
+      }
+      return errors.length === 0;
+    } finally {
+      if (shouldRefreshStatic && !stale()) setLoadedInfoEventKey(shownInfoEventKey);
+    }
+  }, [shownInfoEventKey]);
+
+  const { triggerNow: reloadEventInfo } = useSingleFlightPolling({
+    enabled: Boolean(shownInfoEventKey),
+    visible: pageVisible,
+    intervalMs: Math.max(10, liveRefreshSec) * 1000,
+    run: refreshEventInfo,
+    backoffMultiplier: 1.6,
+    minBackoffMs: Math.max(10, liveRefreshSec) * 1000,
+    maxBackoffMs: 60000,
+  });
+  // The poll doesn't restart when its event changes, so the panel kept the last event's rankings
+  // under the new event's name until the next tick.
+  useEffect(() => {
+    if (shownInfoEventKey && infoLoadedForRef.current !== shownInfoEventKey) reloadEventInfo('initial');
+  }, [reloadEventInfo, shownInfoEventKey]);
 
   const selectedDayDateLabel = useMemo(
     () => new Date(selectedDayMs).toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric', year: 'numeric' }),
@@ -1239,13 +1080,14 @@ export function HomePage() {
   }, []);
 
   const openSelectedDayPicker = useCallback(() => {
+    setCalendarMonth(localDateTokenFromMs(selectedDayMs).slice(0, 7));
     if (isMobileLayout) {
       setMobileDrawerOpen(false);
       setMobileCalendarOpen(true);
       return;
     }
     setCalendarModalOpen(true);
-  }, [isMobileLayout]);
+  }, [isMobileLayout, selectedDayMs]);
 
   const nextLiveHomeMatch = useMemo(() => {
     const candidateEventKeys = [selectedEventKey, ...feedEventKeys, ...Object.keys(scheduleByEvent)].filter(
@@ -1320,7 +1162,8 @@ export function HomePage() {
     return {
       label: timer.label,
       value: timer.value,
-      sub: `${nextLiveHomeMatch.match.display_name} \u00b7 ${eventName}`,
+      match: nextLiveHomeMatch.match.display_name,
+      event: eventName,
       live: timer.state === 'live',
       href: buildMatchCenterPath(nextLiveHomeMatch.eventKey, nextLiveHomeMatch.match.match_key),
     };
@@ -1347,14 +1190,13 @@ export function HomePage() {
           team_number: teamNumberFromRecord ?? parsedFromKey,
           nickname: typeof row.nickname === 'string' ? row.nickname : teamKey,
           rank: parseNumber(row.rank),
-          matches_played: parseNumber(row.matches_played),
           record:
             record && (record.wins !== undefined || record.losses !== undefined || record.ties !== undefined)
               ? `${parseNumber(record.wins) ?? 0}-${parseNumber(record.losses) ?? 0}-${parseNumber(record.ties) ?? 0}`
               : MISSING,
-        } satisfies RankingRow;
+        } satisfies HomeRankingRow;
       })
-      .filter((row): row is RankingRow => Boolean(row))
+      .filter((row): row is HomeRankingRow => Boolean(row))
       .sort((a, b) => {
         const rankA = a.rank ?? Number.POSITIVE_INFINITY;
         const rankB = b.rank ?? Number.POSITIVE_INFINITY;
@@ -1365,219 +1207,7 @@ export function HomePage() {
 
   const leaderboardRows = useMemo(() => eventRankingRows.slice(0, 8), [eventRankingRows]);
 
-  const streamCardSummary = useMemo(() => {
-    if (loadingSelectedContext) return 'Loading stream context…';
-    if (!selectedEventStream) return 'No stream data available.';
-    if (!selectedEventStream.available) return selectedEventStream.detail || 'No webcast available.';
-    const streamCount = selectedEventStream.streams.length;
-    return `${streamCount} stream${streamCount === 1 ? '' : 's'} available for ${selectedEventDisplay}.`;
-  }, [loadingSelectedContext, selectedEventDisplay, selectedEventStream]);
-
-  const leaderboardSummary = useMemo(() => {
-    if (loadingSelectedContext) return 'Loading rankings…';
-    if (leaderboardRows.length === 0) return 'No rankings available yet.';
-    const topRow = leaderboardRows[0];
-    return `Top team: #${topRow.team_number} (${topRow.record})`;
-  }, [leaderboardRows, loadingSelectedContext]);
-
-  const liveEventsSummary = useMemo(() => {
-    if (loadingHome) return 'Loading today events…';
-    if (liveEvents.length === 0) return 'No events scheduled for today in current feed.';
-    return `${liveEvents.length} event(s) today`;
-  }, [liveEvents.length, loadingHome]);
-
-  const mobileCollapsibleCardKeys = useMemo(() => {
-    return [
-      ...HOME_MOBILE_DEFAULT_COLLAPSED_CARD_KEYS,
-      ...feedSections.map((section) => `feed-${section.event_key}`),
-    ];
-  }, [feedSections]);
-
-  const collapsedMobileCardCount = useMemo(() => {
-    return mobileCollapsibleCardKeys.reduce((count, key) => {
-      if (!mobileCollapsedCards[key]) return count;
-      return count + 1;
-    }, 0);
-  }, [mobileCollapsedCards, mobileCollapsibleCardKeys]);
-
-  const desktopCollapsibleFeedKeys = useMemo(
-    () => feedSections.map((section) => `feed-${section.event_key}`),
-    [feedSections],
-  );
-
-  const collapsedDesktopFeedCount = useMemo(() => {
-    return desktopCollapsibleFeedKeys.reduce((count, key) => {
-      if (!desktopCollapsedFeedCards[key]) return count;
-      return count + 1;
-    }, 0);
-  }, [desktopCollapsedFeedCards, desktopCollapsibleFeedKeys]);
-
-  const allMobileCardsCollapsed =
-    isMobileLayout &&
-    mobileCollapsibleCardKeys.length > 0 &&
-    collapsedMobileCardCount === mobileCollapsibleCardKeys.length;
-
-  const allDesktopFeedCollapsed =
-    !isMobileLayout &&
-    desktopCollapsibleFeedKeys.length > 0 &&
-    collapsedDesktopFeedCount === desktopCollapsibleFeedKeys.length;
-
-  const allHomeCardsCollapsed = isMobileLayout ? allMobileCardsCollapsed : allDesktopFeedCollapsed;
-  const canToggleAllHomeCards = isMobileLayout
-    ? mobileCollapsibleCardKeys.length > 0
-    : desktopCollapsibleFeedKeys.length > 0;
-
-  function toggleAllHomeCardsCollapsed() {
-    if (!canToggleAllHomeCards) return;
-    if (isMobileLayout) {
-      const collapse = !allMobileCardsCollapsed;
-      setMobileCollapsedCards((previous) => {
-        const next = { ...previous };
-        for (const key of mobileCollapsibleCardKeys) {
-          next[key] = collapse;
-        }
-        return next;
-      });
-      return;
-    }
-
-    const collapse = !allDesktopFeedCollapsed;
-    setDesktopCollapsedFeedCards((previous) => {
-      const next = { ...previous };
-      for (const key of desktopCollapsibleFeedKeys) {
-        next[key] = collapse;
-      }
-      return next;
-    });
-  }
-
-  useEffect(() => {
-    if (!isMobileLayout) return;
-    setMobileCollapsedCards((previous) => {
-      const next = { ...previous };
-      let changed = false;
-
-      for (const key of HOME_MOBILE_DEFAULT_COLLAPSED_CARD_KEYS) {
-        if (next[key] !== undefined) continue;
-        next[key] = true;
-        changed = true;
-      }
-
-      for (const section of feedSections) {
-        const key = `feed-${section.event_key}`;
-        if (next[key] !== undefined) continue;
-        next[key] = false;
-        changed = true;
-      }
-
-      return changed ? next : previous;
-    });
-  }, [feedSections, isMobileLayout]);
-
-  useEffect(() => {
-    setDesktopCollapsedFeedCards((previous) => {
-      const next: Record<string, boolean> = {};
-      for (const section of feedSections) {
-        const key = `feed-${section.event_key}`;
-        if (previous[key]) next[key] = true;
-      }
-      const previousKeys = Object.keys(previous);
-      const nextKeys = Object.keys(next);
-      if (
-        previousKeys.length === nextKeys.length &&
-        previousKeys.every((key) => previous[key] === next[key])
-      ) {
-        return previous;
-      }
-      return next;
-    });
-  }, [feedSections]);
-
-  function cardContentId(cardId: string): string {
-    return `home-card-${cardId.replace(/[^a-z0-9_-]/gi, '-')}`;
-  }
-
-  function isCardCollapsed(cardId: string): boolean {
-    if (!isMobileLayout) return false;
-    return Boolean(mobileCollapsedCards[cardId]);
-  }
-
-  function toggleCardCollapsed(cardId: string) {
-    if (!isMobileLayout) return;
-    setMobileCollapsedCards((previous) => ({
-      ...previous,
-      [cardId]: !previous[cardId],
-    }));
-  }
-
-  function renderMobileCollapseButton(cardId: string, label: string) {
-    if (!isMobileLayout) return null;
-    const collapsed = isCardCollapsed(cardId);
-    return (
-      <button
-        type="button"
-        className={`home-card-collapse-btn ${collapsed ? 'collapsed' : ''}`.trim()}
-        onClick={() => toggleCardCollapsed(cardId)}
-        aria-label={collapsed ? `Expand ${label}` : `Minimize ${label}`}
-        aria-controls={cardContentId(cardId)}
-        aria-expanded={!collapsed}
-      >
-        <span className="home-card-collapse-icon" aria-hidden="true">
-          {collapsed ? <ChevronDownIcon className="icon-inline" /> : <ChevronDownIcon className="icon-inline icon-rotate-180" />}
-        </span>
-        <span>{collapsed ? 'Expand' : 'Minimize'}</span>
-      </button>
-    );
-  }
-
-  function isFeedSectionCollapsed(cardId: string): boolean {
-    if (isMobileLayout) return isCardCollapsed(cardId);
-    return Boolean(desktopCollapsedFeedCards[cardId]);
-  }
-
-  function toggleFeedSectionCollapsed(cardId: string) {
-    if (isMobileLayout) {
-      toggleCardCollapsed(cardId);
-      return;
-    }
-    setDesktopCollapsedFeedCards((previous) => ({
-      ...previous,
-      [cardId]: !previous[cardId],
-    }));
-  }
-
-  function renderFeedSectionCollapseButton(cardId: string, label: string) {
-    const collapsed = isFeedSectionCollapsed(cardId);
-    return (
-      <button
-        type="button"
-        className={`home-card-collapse-btn ${collapsed ? 'collapsed' : ''}`.trim()}
-        onClick={() => toggleFeedSectionCollapsed(cardId)}
-        aria-label={collapsed ? `Expand ${label}` : `Minimize ${label}`}
-        aria-controls={cardContentId(cardId)}
-        aria-expanded={!collapsed}
-      >
-        <span className="home-card-collapse-icon" aria-hidden="true">
-          {collapsed ? <ChevronDownIcon className="icon-inline" /> : <ChevronDownIcon className="icon-inline icon-rotate-180" />}
-        </span>
-        <span>{collapsed ? 'Expand' : 'Minimize'}</span>
-      </button>
-    );
-  }
-
-  function feedSectionSummary(section: HomeFeedSection): string {
-    if (section.matches.length === 0) {
-      return `No ${homeFilterLabel(activeFilter).toLowerCase()} matches in view.`;
-    }
-    const nextMatch = section.matches[0];
-    const timer = liveTimerLabel(matchStartTime(nextMatch), nowMs);
-    return `${section.matches.length}/${section.total_filtered_matches} match${section.total_filtered_matches === 1 ? '' : 'es'} · ${nextMatch.display_name} ${timer.value}`;
-  }
-
-  const allEventsCollapsed = isCardCollapsed('all-events');
-  const compareBuilderCollapsed = isCardCollapsed('compare-builder');
-  const liveStreamCollapsed = isCardCollapsed('live-stream');
-  const leaderboardCollapsed = isCardCollapsed('leaderboard');
+  const myTeamKey = readMyTeamKey();
 
   // The tapped row grows into the Match Center header where the browser can animate it.
   function openMatch(eventKey: string, matchKey: string, from?: Element | null) {
@@ -1589,264 +1219,134 @@ export function HomePage() {
     });
   }
 
-  async function copyMatchDeepLink(eventKey: string, matchKey: string) {
-    const path = buildMatchCenterPath(eventKey, matchKey);
-    const deepLink = shareableAppUrl(path);
-    const copied = await copyTextToClipboard(deepLink);
-    if (copied) {
-      setStatusText(`Copied deep link for ${normalizeMatchKey(matchKey, eventKey).toUpperCase()}.`);
-      return;
-    }
-    setErrorText('Unable to copy match link on this device/browser.');
-  }
-
-  function openTeamCenter(teamKey: string, eventKey: string = selectedEventKey) {
+  function openTeamCenter(teamKey: string, eventKey: string) {
     const params = new URLSearchParams();
     params.set('team', teamKey);
     if (eventKey) params.set('event', eventKey);
     navigate(`/team-center?${params.toString()}`);
   }
 
+  function toggleEventExpanded(eventKey: string) {
+    setExpandedEvents((previous) => {
+      const next = new Set(previous);
+      if (!next.delete(eventKey)) next.add(eventKey);
+      return next;
+    });
+  }
+
+  function openEventInfo(eventKey: string) {
+    setInfoEventKey(eventKey);
+    if (!isMobileLayout) return;
+    setMobileCalendarOpen(false);
+    setMobileDrawerOpen(true);
+  }
+
+  const eventInfo = (
+    <HomeEventInfo
+      eventKey={shownInfoEventKey}
+      finished={infoEventFinished}
+      loading={!daySettled || loadedInfoEventKey !== shownInfoEventKey}
+      stream={selectedEventStream}
+      rankings={leaderboardRows}
+      onOpenTeam={(teamKey) => openTeamCenter(teamKey, shownInfoEventKey)}
+      onLeave={isMobileLayout ? () => setMobileDrawerOpen(false) : undefined}
+    />
+  );
+
+  function renderEventLinks(title: string, events: EventSearchItem[]) {
+    return (
+      <section className={styles.eventLinks}>
+        <h3>{title}</h3>
+        {events.map((event) => (
+          <Link key={event.event_key} className={styles.eventLink} to={`/events?event=${encodeURIComponent(event.event_key)}&tab=schedule`}>
+            <strong>{event.name}</strong>
+            <span>{[eventDates(event), eventLocationLabel(event)].filter(Boolean).join(', ')}</span>
+            <ChevronRightIcon className="icon-inline" />
+          </Link>
+        ))}
+      </section>
+    );
+  }
+
+  const showsClosestDay = autoDay.to !== null && selectedDayMs === autoDay.to && hasAnySelectedDayMatches;
+  // With one event there is nothing below it to scroll to, so it shows every match.
+  const previewLimit = feedSections.length > 1 || showsClosestDay ? HOME_EVENT_PREVIEW_MATCHES : Number.POSITIVE_INFINITY;
+
   return (
-    <div className="home-board-layout">
-      {/* Today's Events shows only while it has something to say. On a day
-          with no events it repeated the feed's own empty state and held a
-          300px column open. */}
-      {!isMobileLayout && showTodayEventsCard && (
-      <aside className="home-board-left">
-        <section className={`home-board-card ${allEventsCollapsed ? 'home-card-collapsed' : ''}`.trim()}>
-          <header className="home-card-head">
-            <h3>Today&apos;s Events</h3>
-            {renderMobileCollapseButton('all-events', 'Today Events')}
-          </header>
-          {allEventsCollapsed ? (
-            <p id={cardContentId('all-events')} className="home-card-collapsed-hint">
-              {liveEventsSummary}
-            </p>
-          ) : (
-            <>
-              <p id={cardContentId('all-events')} className="home-board-note helper-text">
-                Events scheduled to run today (using event start/end dates).
-              </p>
-              {loadingHome ? (
-                <div className="center-loading-state">
-                  <SkeletonBlock rows={3} compact />
-                </div>
-              ) : null}
-              {!loadingHome && liveEvents.length === 0 ? (
-                errorText ? (
-                  <EmptyState compact type="offline" title="Connection failed" description="Could not load today's events." />
-                ) : (
-                  <EmptyState compact title="No events today" description="No events are scheduled to run today in the current feed." />
-                )
-              ) : null}
-              {liveEvents.length > 0 ? (
-                <div className="home-board-event-list">
-                  {liveEvents.map((item) => (
-                    <article
-                      key={`home-live-event-${item.event_key}`}
-                      className={`home-event-item home-event-item-rail ${selectedEventKey === item.event_key ? 'active' : ''}`.trim()}
-                    >
-                      <div className="home-event-item-links">
-                        <Link className="entity-link" to={`/events?event=${encodeURIComponent(item.event_key)}&tab=schedule`} title={item.name}>
-                          <strong className="home-event-item-title">{item.name}</strong>
-                        </Link>
-                        <Link className="entity-link" to={`/events?event=${encodeURIComponent(item.event_key)}&tab=rankings`} aria-label={`Rankings for ${item.name}`}>Rankings</Link>
-                      </div>
-                      <small className="home-event-item-location">{item.location}</small>
-                      <div className="home-event-item-tags">
-                        <span className="home-event-item-tag home-event-item-tag-live">
-                          <CalendarIcon className="icon-inline" /> Today
-                        </span>
-                        <span className="home-event-item-tag">
-                          {item.status_label}
-                          {item.match_count > 0 ? ` · ${item.match_count} match${item.match_count === 1 ? '' : 'es'}` : ''}
-                        </span>
-                      </div>
-                    </article>
-                  ))}
-                </div>
-              ) : null}
-            </>
-          )}
-        </section>
-      </aside>
-      )}
-
-      <section data-tour="home-matches" className="home-board-center" aria-label="Matches">
-        <section data-tour="home-day" className="home-board-toolbar">
-          <div className="home-board-toolbar-left">
-            <div className="home-day-switcher" role="group" aria-label="Change schedule day">
-              <button
-                type="button"
-                className="home-day-nav-btn"
-                onClick={() => moveSelectedDay(-1)}
-                aria-label="Show yesterday schedule"
-                title="Previous day"
-              >
-                <ChevronLeftIcon className="icon-inline" />
-              </button>
-              <button
-                type="button"
-                className="home-day-picker-btn"
-                onClick={openSelectedDayPicker}
-                title="Pick a day from calendar"
-                aria-label={`Pick a day from calendar. Current day: ${selectedDayDateLabel}`}
-              >
-                <CalendarIcon className="icon-inline" />
-                <span className="home-day-picker-title">{selectedDayHeadingLabel}</span>
-                <ChevronDownIcon className="icon-inline" />
-              </button>
-              <button
-                type="button"
-                className="home-day-nav-btn"
-                onClick={() => moveSelectedDay(1)}
-                aria-label="Show next day schedule"
-                title="Next day"
-              >
-                <ChevronRightIcon className="icon-inline" />
-              </button>
-              <input
-                ref={dayPickerInputRef}
-                type="date"
-                value={selectedDayInputValue}
-                onChange={(event) => {
-                  const parsedDay = fromLocalDateInputValue(event.target.value);
-                  if (parsedDay !== null) setSelectedDayMs(parsedDay);
-                }}
-                className="home-day-picker-input"
-                data-control="bare"
-                aria-label="Select schedule day"
-                tabIndex={-1}
-              />
-            </div>
-            {isMobileLayout ? (
-              // The date and Event info share a row on phones; Event info had a row of its own
-              // beside "Minimize All", which nobody needed with the day filter right there.
-              <div className="home-day-meta-row">
-                <p>{selectedDayDateLabel}</p>
-                <button
-                  type="button"
-                  data-tour="home-event-info" className={`home-mini-tab-btn ${mobileDrawerOpen ? 'active' : ''}`.trim()}
-                  onClick={() => {
-                    setMobileCalendarOpen(false);
-                    setMobileDrawerOpen(true);
-                  }}
-                  title="View leaderboard, stream & links"
-                >
-                  <InfoIcon className="icon-inline" /> <span className="home-mini-tab-label">Event info</span>
-                </button>
-              </div>
-            ) : (
-              <p>{selectedDayDateLabel}</p>
-            )}
-            {!isMobileLayout && !selectedEventKey && selectedDayPrimaryEventName ? (
-              <small className="home-day-default-event">{selectedDayPrimaryEventName}</small>
-            ) : null}
-          </div>
-
-          {/* ── Expandable event search ─────────────────────────────── */}
-          {/* Desktop only: on a phone the search in the top bar finds events too, and this
-              second box sat right under it. */}
-          {isMobileLayout ? null : (
-          <div
-            ref={eventSearchContainerRef}
-            className={`home-event-search-widget ${eventSearchOpen ? 'expanded' : ''}`.trim()}
-          >
-            {!eventSearchOpen ? (
-              <button
-                type="button"
-                className="home-event-search-trigger"
-                onClick={() => setEventSearchOpen(true)}
-                title="Search for an event"
-                aria-label="Search events"
-              >
-                <SearchIcon className="icon-inline" />
-                <span className="home-event-search-trigger-label">Search Events</span>
-              </button>
-            ) : (
-              <div className="home-event-search-expanded">
-                <EventPicker
-                  label="Event"
-                  value={selectedEventKey}
-                  inputValue={eventSearchQuery}
-                  onInputChange={setEventSearchQuery}
-                  onSelect={(eventKey) => {
-                    selectHomeEventKey(eventKey, { manual: true });
-                    setEventSearchOpen(false);
-                  }}
-                  actionLabel="Open"
-                  clearOnSelect
-                  autoFocus
-                  placeholder="Event name, city or code"
-                />
-                <button
-                  type="button"
-                  className="center-btn ghost"
-                  onClick={() => setEventSearchOpen(false)}
-                  aria-label="Close search"
-                >
-                  Close
-                </button>
-              </div>
-            )}
-          </div>
-          )}
-
-          {/* Only a match with a published start gets a countdown; tapping it opens that match. */}
-          {nextHomeMatchHero ? (
-            <Link className="page-hero home-next-hero" to={nextHomeMatchHero.href} aria-label={`Open ${nextHomeMatchHero.sub}`}>
-              <Stat
-                size="display"
-                label={nextHomeMatchHero.label}
-                value={nextHomeMatchHero.value}
-                sub={<span className="entity-link">{nextHomeMatchHero.sub} <ChevronRightIcon className="icon-inline" /></span>}
-                tone={nextHomeMatchHero.live ? 'danger' : 'default'}
-              />
-            </Link>
-          ) : null}
-
-          {showHomeFilters ? (
-          <SegmentedTabs<HomeFilter>
-            ariaLabel="Home feed filters"
-            value={activeFilter}
-            onChange={setActiveFilter}
-            items={(
-              [
-                { key: 'all', label: 'All', icon: null },
-                { key: 'live', label: 'Live', icon: <LiveDotIcon className="icon-inline icon-status-live" /> },
-                { key: 'upcoming', label: 'Upcoming', icon: <ClockIcon className="icon-inline icon-status-upcoming" /> },
-                { key: 'completed', label: 'Final', icon: <CheckCircleIcon className="icon-inline icon-status-final" /> },
-              ] as Array<{ key: HomeFilter; label: string; icon: React.ReactNode }>
-            ).filter((item) => item.key === 'all' || item.key === activeFilter || filterCounts[item.key] > 0).map((item) => ({
-              value: item.key,
-              icon: item.icon ?? undefined,
-              label: <>{item.label} <small>{filterCounts[item.key]}</small></>,
-              title: `Show ${item.label.toLowerCase()} matches`,
-            }))}
-          />
-          ) : null}
-          {isMobileLayout ? null : (
-          <div className="home-board-toolbar-actions">
+    <div className={styles.layout}>
+      <section data-tour="home-matches" className={styles.main} aria-label="Matches">
+        <div className={styles.top}>
+          <div data-tour="home-day" className={styles.day} role="group" aria-label="Change schedule day">
+            <button type="button" className={`home-day-nav-btn ${styles.dayStep}`} onClick={() => moveSelectedDay(-1)} aria-label="Previous day" title="Previous day">
+              <ChevronLeftIcon className="icon-inline" />
+            </button>
             <button
               type="button"
-              className={`home-mini-tab-btn ${allHomeCardsCollapsed ? 'active' : ''}`.trim()}
-              onClick={toggleAllHomeCardsCollapsed}
-              disabled={!canToggleAllHomeCards}
-              title={allHomeCardsCollapsed ? 'Expand all home sections' : 'Minimize all home sections'}
+              className={`home-day-picker-btn ${styles.dayPick}`}
+              onClick={openSelectedDayPicker}
+              title="Pick a day from calendar"
+              aria-label={`Pick a day from calendar. Current day: ${selectedDayDateLabel}`}
             >
-              <ChevronDownIcon className={`icon-inline ${allHomeCardsCollapsed ? '' : 'icon-rotate-180'}`.trim()} /> {allHomeCardsCollapsed ? 'Expand All' : 'Minimize All'}
+              <strong>{selectedDayHeadingLabel}</strong>
+              {/* "Today" needs its date beside it; "Thu, Apr 30" already is one. */}
+              {selectedDayHeadingLabel !== shortDate(selectedDayMs, nowMs) ? <span>{shortDate(selectedDayMs, nowMs)}</span> : null}
+              <ChevronDownIcon className="icon-inline" />
             </button>
+            <button type="button" className={`home-day-nav-btn ${styles.dayStep}`} onClick={() => moveSelectedDay(1)} aria-label="Next day" title="Next day">
+              <ChevronRightIcon className="icon-inline" />
+            </button>
+            <input
+              type="date"
+              value={selectedDayInputValue}
+              onChange={(event) => {
+                const parsedDay = fromLocalDateInputValue(event.target.value);
+                if (parsedDay !== null) setSelectedDayMs(parsedDay);
+              }}
+              className="home-day-picker-input"
+              data-control="bare"
+              aria-label="Select schedule day"
+              tabIndex={-1}
+            />
           </div>
-          )}
-        </section>
+          {!isMobileLayout && lastUpdatedAt ? <span className={styles.updated}>Updated {relativeFromTimestamp(lastUpdatedAt)}</span> : null}
+        </div>
 
-        {!isMobileLayout ? (
-          <section className="home-board-meta-row">
-            <span title="Currently selected event">{selectedEventDisplay}</span>
-            <span title="Active filter">{homeFilterLabel(activeFilter)} · {filterCounts[activeFilter]} match{filterCounts[activeFilter] === 1 ? '' : 'es'}</span>
-            <span title="Last data refresh">{relativeFromTimestamp(lastUpdatedAt)}</span>
-          </section>
+        {/* Only a match with a published start gets a countdown; tapping it opens that match. */}
+        {nextHomeMatchHero ? (
+          <Link
+            className={`page-hero ${styles.hero} ${nextHomeMatchHero.live ? styles.heroLive : ''}`.trim()}
+            to={nextHomeMatchHero.href}
+            aria-label={`Open ${nextHomeMatchHero.match}, ${nextHomeMatchHero.event}. ${nextHomeMatchHero.label} ${nextHomeMatchHero.value}`}
+          >
+            <Stat size="display" label={nextHomeMatchHero.label} value={nextHomeMatchHero.value} tone={nextHomeMatchHero.live ? 'accent' : 'default'} />
+            <span className={styles.heroMatch}>
+              <strong>{nextHomeMatchHero.match}</strong>
+              <span>{nextHomeMatchHero.event}</span>
+            </span>
+            <ChevronRightIcon className="icon-inline" />
+          </Link>
+        ) : null}
+
+        {showHomeFilters ? (
+        <SegmentedTabs<HomeFilter>
+          ariaLabel="Home feed filters"
+          value={activeFilter}
+          onChange={setActiveFilter}
+          items={(
+            [
+              { key: 'all', label: 'All', icon: null },
+              { key: 'live', label: 'Live', icon: <LiveDotIcon className="icon-inline icon-status-live" /> },
+              { key: 'upcoming', label: 'Upcoming', icon: <ClockIcon className="icon-inline icon-status-upcoming" /> },
+              { key: 'completed', label: 'Final', icon: <CheckCircleIcon className="icon-inline icon-status-final" /> },
+            ] as Array<{ key: HomeFilter; label: string; icon: React.ReactNode }>
+          ).filter((item) => item.key === 'all' || item.key === activeFilter || filterCounts[item.key] > 0).map((item) => ({
+            value: item.key,
+            // Four tabs with icons don't fit a phone; the last one was cut off.
+            icon: isMobileLayout ? undefined : item.icon ?? undefined,
+            label: <>{item.label} <small>{filterCounts[item.key]}</small></>,
+            title: `Show ${item.label.toLowerCase()} matches`,
+          }))}
+        />
         ) : null}
 
         {!errorText && contextErrorText ? (
@@ -1856,7 +1356,7 @@ export function HomePage() {
         ) : null}
         {errorText ? (
           <EmptyState
-            className="home-feed-state es--top"
+            className="es--top"
             type="offline"
             title="Couldn't load matches"
             description="Check your connection and try again."
@@ -1866,11 +1366,14 @@ export function HomePage() {
               </button>
             )}
           />
-        ) : !hasAnySelectedDayMatches && (selectedDaySchedulesPending || !autoDay.settled) ? (
-          <EmptyState className="home-feed-state es--top" title="Loading matches" description={`Getting ${selectedDayDateLabel}'s schedules…`} />
+        ) : !daySettled ? (
+          <div className={styles.event} role="status">
+            <span className="sr-only">Loading matches for {selectedDayDateLabel}</span>
+            <div className={styles.loading}><SkeletonBlock rows={HOME_EVENT_PREVIEW_MATCHES} /></div>
+          </div>
         ) : !hasAnySelectedDayMatches && selectedDayFailedKeys.length > 0 ? (
           <EmptyState
-            className="home-feed-state es--top"
+            className="es--top"
             type="offline"
             title="Couldn't load this day's matches"
             description="Check your connection and try again."
@@ -1882,7 +1385,7 @@ export function HomePage() {
           />
         ) : !hasAnySelectedDayMatches ? (
           <EmptyState
-            className="home-feed-state es--top"
+            className="es--top"
             title="No matches on this day"
             description={
               nearestEventDay !== null
@@ -1896,9 +1399,11 @@ export function HomePage() {
             ) : undefined}
           />
         ) : null}
-        {autoDay.to !== null && selectedDayMs === autoDay.to && hasAnySelectedDayMatches ? (
-          <div className={`center-callout muted ${homeStyles.autoDay}`} role="status">
-            <span>Nothing is on today, so this is {homeDayHeading(selectedDayMs, nowMs)}, the closest day with matches.</span>
+        {showsClosestDay ? (
+          <div className={styles.closest} role="status">
+            <span>
+              {todaysEvents.length > 0 ? "Today's events have no match schedule yet" : 'No matches today'}. Showing {homeDayHeading(selectedDayMs, nowMs)}, the closest day with matches.
+            </span>
             <Button size="sm" variant="quiet" onClick={() => setSelectedDayMs(startOfLocalDay(Date.now()))}>
               Back to today
             </Button>
@@ -1911,309 +1416,70 @@ export function HomePage() {
         ) : null}
 
         {awaySummary ? <AwayBanner summary={awaySummary} onShow={showAwayResults} onDismiss={dismissAway} /> : null}
-        <div className="home-board-feed">
-          {feedSections.map((section) => {
-            const feedCardKey = `feed-${section.event_key}`;
-            const sectionCollapsed = isFeedSectionCollapsed(feedCardKey);
+        <div className={styles.feed}>
+          {feedSections.map((section, index) => {
             const nextMatchKey = section.matches.find((match) => resolveHomeMatchState(match, nowMs) === 'upcoming')?.match_key;
-            return (
-              <article
-                key={`home-section-${section.event_key}`}
-                className={`home-event-section ${sectionCollapsed ? 'home-card-collapsed' : ''}`.trim()}
+            const expanded = expandedEvents.has(section.event_key);
+            const matches = expanded ? section.matches : previewHomeMatches(section.matches, nowMs, previewLimit);
+            const infoButton = (
+              <Button
+                size="sm"
+                variant="quiet"
+                pressed={isMobileLayout ? undefined : section.event_key === shownInfoEventKey}
+                onClick={() => openEventInfo(section.event_key)}
+                aria-label={`Event info: rankings and stream for ${section.event_name}`}
               >
-                <header className="home-event-section-head home-card-head">
+                Event info
+              </Button>
+            );
+            return (
+              <article key={section.event_key} className={styles.event}>
+                <header className={styles.eventHead}>
                   <div>
                     <h3>
                       <Link className="entity-link" to={`/events?event=${encodeURIComponent(section.event_key)}&tab=schedule`}>{section.event_name}</Link>
                     </h3>
-                    <small>
-                      {section.location}
-                    </small>
+                    {section.location ? <p>{section.location}</p> : null}
                   </div>
-                  <div className="home-card-head-actions">
-                    {renderFeedSectionCollapseButton(feedCardKey, section.event_name)}
-                  </div>
+                  {/* Beside the matches on a wide screen, so there it only matters with several events. */}
+                  {isMobileLayout || feedSections.length > 1
+                    ? index === 0 && isMobileLayout ? <span data-tour="home-event-info">{infoButton}</span> : infoButton
+                    : null}
                 </header>
-
-                {sectionCollapsed ? (
-                  isMobileLayout ? null : (
-                    <p id={cardContentId(feedCardKey)} className="home-card-collapsed-hint">
-                      {feedSectionSummary(section)}
-                    </p>
-                  )
-                ) : (
-                  <>
-                    {section.matches.length === 0 ? (
-                      <p id={cardContentId(feedCardKey)} className="center-callout muted">
-                        No matches in this filter for this event yet.
-                      </p>
-                    ) : (
-                      <div id={cardContentId(feedCardKey)} className="home-match-list">
-                        {section.matches.map((match) => {
-                          const timer = liveTimerLabel(matchStartTime(match), nowMs);
-                          const winner = match.winner_alliance || null;
-                          const hasScores = hasResolvedMatchScores(match);
-                          const effectiveState = resolveHomeMatchState(match, nowMs);
-                          const isCompleted = effectiveState === 'ended';
-
-                          // Hide "likely complete" matches — timer expired but no
-                          // official result (no scores, no winner, not marked done).
-                          if (
-                            isCompleted &&
-                            !hasScores &&
-                            !winner &&
-                            !match.is_completed
-                          ) {
-                            return null;
-                          }
-
-                          const headerValue = hasScores ? `${match.red_score}-${match.blue_score}` : timer.value;
-                          const winnerClass =
-                            winner === 'red'
-                              ? 'winner-red'
-                              : winner === 'blue'
-                                ? 'winner-blue'
-                                : winner === 'tie'
-                                  ? 'winner-tie'
-                                  : '';
-                          return (
-                            <article
-                              key={`home-match-${section.event_key}-${match.match_key}-${awayNewKeys.has(match.match_key) ? awayFlash : 0}`}
-                              data-home-match={match.match_key}
-                              data-match-state={effectiveState}
-                              className={[
-                                'home-match-row', winnerClass, isMobileLayout ? 'mobile-compact' : 'desktop-compact',
-                                effectiveState === 'live' ? 'is-live' : '',
-                                match.match_key === nextMatchKey ? 'is-next' : '',
-                                awayNewKeys.has(match.match_key) ? awayStyles.newRow : '',
-                                awayNewKeys.has(match.match_key) && awayFlash > 0 ? awayStyles.flash : '',
-                              ].filter(Boolean).join(' ')}
-                              aria-label={awayNewKeys.has(match.match_key) ? `${match.display_name}, new since your last visit` : undefined}
-                            >
-                              <div className="home-match-heading">
-                                <button
-                                  type="button"
-                                  className="home-match-main"
-                                  onClick={(event) => openMatch(section.event_key, match.match_key, event.currentTarget.closest('.home-match-row'))}
-                                  title={`Open ${match.display_name} in Match Center`}
-                                >
-                                  {isMobileLayout ? (
-                                    <div className="home-match-compact-body">
-                                      <div className="home-match-compact-head">
-                                        <strong title={match.display_name}>{match.display_name}</strong>
-                                        <span className={`home-match-compact-state ${effectiveState}`}>
-                                          {match.match_key === nextMatchKey ? 'Next up' : stateTextLabel(effectiveState)}
-                                        </span>
-                                      </div>
-                                      <div className="home-match-compact-line">
-                                        <CompactAllianceTeams teams={match.red} side="red" />
-                                        <span className="home-match-compact-score">{headerValue}</span>
-                                        <CompactAllianceTeams teams={match.blue} side="blue" />
-                                      </div>
-                                    </div>
-                                  ) : (
-                                    <>
-                                      <div className="home-match-center-col">
-                                        <strong>{match.display_name}</strong>
-                                        <small>{fmtDateShort(matchStartTime(match))}</small>
-                                      </div>
-                                      <span className={`home-match-state ${effectiveState}`}>
-                                        {match.match_key === nextMatchKey ? 'Next up' : stateLabel(effectiveState)}
-                                      </span>
-                                      {!isCompleted ? <strong className="home-match-countdown" title={timer.label}>{timer.value}</strong> : null}
-                                    </>
-                                  )}
-                                </button>
-                                {!isMobileLayout ? (
-                                  <button
-                                    type="button"
-                                    className="home-match-link-btn"
-                                    onClick={() => { void copyMatchDeepLink(section.event_key, match.match_key); }}
-                                    aria-label={`Copy link to ${match.display_name}`}
-                                    title={`Copy link to ${match.display_name}`}
-                                  >
-                                    <LinkIcon className="icon-inline" />
-                                  </button>
-                                ) : null}
-                              </div>
-                              {!isMobileLayout ? (
-                                <div className="home-match-alliances">
-                                  {(['red', 'blue'] as const).map((alliance) => (
-                                    <div key={alliance} className={`home-alliance-line ${alliance}-line ${winner === alliance ? 'winner' : ''}`.trim()}>
-                                      <span className={alliance}>{alliance === 'red' ? 'Red' : 'Blue'}</span>
-                                      <div className="home-alliance-teams" aria-label={`${alliance} alliance teams`}>
-                                        {match[alliance].length ? match[alliance].map((team) => (
-                                          <button
-                                            key={team.team_key}
-                                            type="button"
-                                            className={`home-team-pill ${alliance}`}
-                                            data-team-peek={team.team_key.toLowerCase()}
-                                            data-team-peek-event={section.event_key}
-                                            onClick={() => openTeamCenter(team.team_key.toLowerCase(), section.event_key)}
-                                            title={`View Team ${teamDisplayNumber(team)}`}
-                                          >
-                                            <TeamAvatar teamKey={team.team_key.toLowerCase()} teamNumber={team.team_number} eventKey={section.event_key} size={16} />
-                                            #{teamDisplayNumber(team)}
-                                          </button>
-                                        )) : 'TBD'}
-                                      </div>
-                                      <button
-                                        type="button"
-                                        className="alliance-score home-match-score"
-                                        onClick={(event) => openMatch(section.event_key, match.match_key, event.currentTarget.closest('.home-match-row'))}
-                                        aria-label={`Open ${match.display_name}, ${alliance} ${hasScores ? match[`${alliance}_score`] : 'score pending'}${winner === alliance ? ', winner' : ''}`}
-                                        title={`Open ${match.display_name} in Match Center`}
-                                      >
-                                        {hasScores ? match[`${alliance}_score`] : MISSING}
-                                      </button>
-                                    </div>
-                                  ))}
-                                </div>
-                              ) : null}
-                            </article>
-                          );
-                        })}
-                      </div>
-                    )}
-
-                    {!isMobileLayout ? (
-                      <footer className="home-event-section-foot">
-                        {section.matches.length} of {section.total_filtered_matches} match{section.total_filtered_matches === 1 ? '' : 'es'} shown
-                      </footer>
-                    ) : null}
-                  </>
-                )}
+                {matches.map((match) => (
+                  <HomeMatchRow
+                    key={`${match.match_key}-${awayNewKeys.has(match.match_key) ? awayFlash : 0}`}
+                    match={match}
+                    eventKey={section.event_key}
+                    nowMs={nowMs}
+                    isNext={match.match_key === nextMatchKey}
+                    isNew={awayNewKeys.has(match.match_key)}
+                    myTeamKey={myTeamKey}
+                    className={awayNewKeys.has(match.match_key) ? `${awayStyles.newRow} ${awayFlash > 0 ? awayStyles.flash : ''}`.trim() : undefined}
+                    onOpen={(from) => openMatch(section.event_key, match.match_key, from)}
+                    onOpenTeam={isMobileLayout ? undefined : (teamKey) => openTeamCenter(teamKey, section.event_key)}
+                  />
+                ))}
+                {expanded || matches.length < section.matches.length ? (
+                  <button type="button" className={styles.showAll} aria-expanded={expanded} onClick={() => toggleEventExpanded(section.event_key)}>
+                    {expanded ? 'Show fewer' : `Show all ${section.matches.length} matches`}
+                  </button>
+                ) : null}
               </article>
             );
           })}
         </div>
+
+        {daySettled && (viewingToday || showsClosestDay) && todaysUnscheduledEvents.length > 0 ? renderEventLinks('On today, no match schedule yet', todaysUnscheduledEvents) : null}
+        {daySettled && comingUp.length > 0 ? renderEventLinks('Coming up', comingUp) : null}
       </section>
 
-      {/* Desktop right rail */}
-      {!isMobileLayout && (
-      <aside className="home-board-right">
-        <section className={`home-board-card ${compareBuilderCollapsed ? 'home-card-collapsed' : ''}`.trim()}>
-          <header className="home-card-head">
-            <div>
-              {/* Named for the page it opens. It used to say "Alliance
-                  Builder" and land on Compare, which the nav calls Compare and
-                  which holds a *second*, hand-rolled builder — so one feature
-                  had four names across the app. */}
-              <h3>Alliance Advisor</h3>
-              <small>Simulate pick-fit lineups</small>
-            </div>
-            {renderMobileCollapseButton('compare-builder', 'Alliance Advisor')}
-          </header>
-          {compareBuilderCollapsed ? (
-            <p id={cardContentId('compare-builder')} className="home-card-collapsed-hint">
-              Build and compare alliance lineups.
-            </p>
-          ) : (
-            <>
-              <p id={cardContentId('compare-builder')} className="home-board-note">
-                Build and compare 3-team lineups.
-              </p>
-              <Link
-                className="home-board-btn"
-                to={selectedEventKey
-                  ? `/compare/alliance-advisor?event=${selectedEventKey}`
-                  : '/compare/alliance-advisor'}
-              >
-                Open
-              </Link>
-            </>
-          )}
-        </section>
-
-        <section className={`home-board-card ${liveStreamCollapsed ? 'home-card-collapsed' : ''}`.trim()}>
-          <header className="home-card-head">
-            <div>
-              <h3>{selectedEventFinished ? 'Stream' : 'Live Stream'}</h3>
-              <small>{selectedEventDisplay || 'No event selected'}</small>
-            </div>
-            {renderMobileCollapseButton('live-stream', 'Live Stream')}
-          </header>
-          {liveStreamCollapsed ? (
-            <p id={cardContentId('live-stream')} className="home-card-collapsed-hint">
-              {streamCardSummary}
-            </p>
-          ) : (
-            <div id={cardContentId('live-stream')} className="home-card-panel-body">
-              {loadingSelectedContext ? (
-                <div className="home-stream-loading">
-                  <p className="center-callout muted">Loading stream…</p>
-                </div>
-              ) : null}
-              {!loadingSelectedContext && !selectedEventStream ? (
-                <p className="center-callout muted">No stream data available.</p>
-              ) : null}
-              {selectedEventStream && !selectedEventStream.available ? (
-                <p className="center-callout muted">
-                  {selectedEventStream.detail || 'No webcast available for this event.'}
-                </p>
-              ) : null}
-              {selectedStreamWatchUrl ? (
-                <a className="home-board-btn" href={selectedStreamWatchUrl} target="_blank" rel="noreferrer" title="Open the stream in a new tab">
-                  {streamWatchLabel}
-                </a>
-              ) : null}
-              {selectedEventStream?.game_day_url && !selectedEventFinished ? (
-                <a className="home-board-btn subtle" href={selectedEventStream.game_day_url} target="_blank" rel="noreferrer">
-                  Open TBA GameDay
-                </a>
-              ) : null}
-              {selectedStreamEmbedUrl ? (
-                <div className="home-board-embed-wrap">
-                  <LiteStreamEmbed key={selectedStreamEmbedUrl} title={`Live stream for ${selectedEventKey}`} src={selectedStreamEmbedUrl} />
-                </div>
-              ) : null}
-            </div>
-          )}
-        </section>
-
-        <section data-tour="home-leaderboard" className={`home-board-card ${leaderboardCollapsed ? 'home-card-collapsed' : ''}`.trim()}>
-          <header className="home-card-head">
-            <div>
-              <h3>Leaderboard</h3>
-              <small>{selectedEventDisplay}</small>
-            </div>
-            {renderMobileCollapseButton('leaderboard', 'Leaderboard')}
-          </header>
-          {leaderboardCollapsed ? (
-            <p id={cardContentId('leaderboard')} className="home-card-collapsed-hint">
-              {leaderboardSummary}
-            </p>
-          ) : (
-            <div id={cardContentId('leaderboard')} className="home-card-panel-body">
-              {loadingSelectedContext ? <p className="center-callout muted">Loading rankings…</p> : null}
-              {!loadingSelectedContext && leaderboardRows.length === 0 ? (
-                <p className="center-callout muted">No rankings available yet.</p>
-              ) : null}
-              {leaderboardRows.length > 0 ? (
-                <div className="home-ranking-list">
-                  {leaderboardRows.map((row) => (
-                    <button
-                      key={`home-rank-${row.team_key}`}
-                      type="button"
-                      className="home-ranking-row"
-                      data-team-peek={row.team_key.toLowerCase()} onClick={() => openTeamCenter(row.team_key)}
-                      title={`View Team ${row.team_number} · Record: ${row.record}`}
-                    >
-                      <span className="rank">#{row.rank ?? '-'}</span>
-                      <TeamAvatar teamKey={row.team_key} teamNumber={row.team_number} size={22} />
-                      <span className="team">
-                        #{row.team_number}{teamSuffix(row)}
-                      </span>
-                      <span className="record">{row.record}</span>
-                    </button>
-                  ))}
-                </div>
-              ) : null}
-            </div>
-          )}
-        </section>
-      </aside>
-      )}
+      {!isMobileLayout && (shownInfoEventKey || !daySettled) ? (
+        <aside data-tour="home-leaderboard" className={styles.side} aria-label="Event info">
+          <h3>{shownInfoEventKey ? <Link className="entity-link" to={`/events?event=${encodeURIComponent(shownInfoEventKey)}`}>{infoEventName}</Link> : 'Event info'}</h3>
+          {eventInfo}
+        </aside>
+      ) : null}
 
       {/* Mobile calendar drawer */}
       {isMobileLayout && (mobileCalendarOpen || mobileCalendarClosing) ? (
@@ -2309,93 +1575,17 @@ export function HomePage() {
         </>
       ) : null}
 
-      {/* Mobile slide-out drawer */}
       {isMobileLayout && (mobileDrawerOpen || mobileDrawerClosing) ? (
         <>
-          <button
-            type="button"
-            className="home-drawer-backdrop"
-            onClick={closeDrawer}
-            aria-label="Close drawer"
-          />
+          <button type="button" className="home-drawer-backdrop" onClick={closeDrawer} aria-label="Close drawer" />
           <aside className={`home-drawer home-event-info-drawer${mobileDrawerClosing ? ' home-drawer-closing' : ''}`} aria-label="Event info drawer">
             <header className="home-drawer-header">
-              <strong>Event Info</strong>
+              <strong>{infoEventName}</strong>
               <button type="button" className="home-drawer-close" onClick={closeDrawer} aria-label="Close">
                 <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M4 4l8 8M12 4l-8 8" /></svg>
               </button>
             </header>
-
-            <section className="home-drawer-section">
-              <h4>Today&apos;s events</h4>
-              {liveEvents.length ? liveEvents.map(item => (
-                <div className="home-event-item-links home-drawer-event-links" key={item.event_key}>
-                  <Link className="entity-link" to={`/events?event=${encodeURIComponent(item.event_key)}&tab=schedule`} onClick={() => setMobileDrawerOpen(false)}>{item.name}</Link>
-                  <Link className="entity-link" to={`/events?event=${encodeURIComponent(item.event_key)}&tab=rankings`} aria-label={`Rankings for ${item.name}`} onClick={() => setMobileDrawerOpen(false)}>Rankings</Link>
-                </div>
-              )) : <p className="center-callout muted">No events scheduled today.</p>}
-            </section>
-
-            {/* Leaderboard */}
-            <section className="home-drawer-section">
-              <h4><TrophyIcon className="icon-inline" /> Rankings</h4>
-              <small>{selectedEventDisplay}</small>
-              {loadingSelectedContext ? <p className="center-callout muted">Loading…</p> : null}
-              {!loadingSelectedContext && leaderboardRows.length === 0 ? (
-                <p className="center-callout muted">Rankings not published yet.</p>
-              ) : null}
-              {leaderboardRows.length > 0 ? (
-                <div className="home-ranking-list">
-                  {leaderboardRows.map((row) => (
-                    <button
-                      key={`drawer-rank-${row.team_key}`}
-                      type="button"
-                      className="home-ranking-row"
-                      data-team-peek={row.team_key.toLowerCase()} onClick={() => { openTeamCenter(row.team_key); setMobileDrawerOpen(false); }}
-                      title={`View Team ${row.team_number}`}
-                    >
-                      <span className="rank">#{row.rank ?? '-'}</span>
-                      <TeamAvatar teamKey={row.team_key} teamNumber={row.team_number} size={22} />
-                      <span className="team">#{row.team_number}{teamSuffix(row)}</span>
-                      <span className="record">{row.record}</span>
-                    </button>
-                  ))}
-                </div>
-              ) : null}
-            </section>
-
-            {/* Live Stream */}
-            <section className="home-drawer-section">
-              <h4><VideoIcon className="icon-inline" /> {selectedEventFinished ? 'Stream' : 'Live Stream'}</h4>
-              {selectedStreamWatchUrl ? (
-                <a className="home-board-btn" href={selectedStreamWatchUrl} target="_blank" rel="noreferrer" title="Open the stream">
-                  <VideoIcon className="icon-inline" /> {streamWatchLabel}
-                </a>
-              ) : (
-                <p className="center-callout muted">{streamCardSummary}</p>
-              )}
-              {selectedEventStream?.game_day_url && !selectedEventFinished ? (
-                <a className="home-board-btn subtle" href={selectedEventStream.game_day_url} target="_blank" rel="noreferrer">
-                  TBA GameDay
-                </a>
-              ) : null}
-            </section>
-
-            {/* Quick links */}
-            <section className="home-drawer-section">
-              <h4><LinkIcon className="icon-inline" /> Quick Links</h4>
-              <div className="home-drawer-links">
-                <Link className="home-board-btn subtle" to={selectedEventKey ? `/compare?event=${selectedEventKey}` : '/compare'} onClick={() => setMobileDrawerOpen(false)} title="Build and compare 3-team lineups">
-                  <PuzzleIcon className="icon-inline" /> Alliance Builder
-                </Link>
-                <Link className="home-board-btn subtle" to="/events" onClick={() => setMobileDrawerOpen(false)} title="Browse all FRC events">
-                  <CalendarIcon className="icon-inline" /> All Events
-                </Link>
-                <Link className="home-board-btn subtle" to={`/team-center${selectedEventKey ? `?event=${selectedEventKey}` : ''}`} onClick={() => setMobileDrawerOpen(false)} title="Detailed team scouting data">
-                  <UsersIcon className="icon-inline" /> Team Center
-                </Link>
-              </div>
-            </section>
+            <div className={styles.drawerBody}>{eventInfo}</div>
           </aside>
         </>
       ) : null}

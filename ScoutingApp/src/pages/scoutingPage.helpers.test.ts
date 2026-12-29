@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
   EMPTY_FORM,
-  contentAreaTop,
   currentSidebarWidth,
-  defaultFloatingTimerPosition,
   floatingTimerBounds,
+  readStoredFloatingTimerPosition,
+  SCOUTING_TIMER_FLOAT_STORAGE,
   applyAutoScoutDraftPayload,
   buildSavedScoutingEntry,
   driverCompetency,
@@ -215,28 +215,14 @@ describe('floating timer placement', () => {
     cleanup();
   });
 
-  it('defaults clear of the sidebar instead of on top of it', () => {
-    const cleanup = withSidebar('260px');
-    // The old default was x: 10, which covered the COLLAPSE control and Home.
-    expect(defaultFloatingTimerPosition(1440).x).toBeGreaterThan(260);
-    cleanup();
-  });
-
-  it('defaults below the chrome, measured rather than assumed', () => {
-    const cleanup = withSidebar('260px');
-    const content = document.createElement('div');
-    content.className = 'ps-content';
-    document.body.appendChild(content);
-    // jsdom gives every element a zero rect, so the helper falls back — the
-    // point of the test is that it reads the element rather than hardcoding a
-    // constant that a growing context strip would outgrow.
-    expect(contentAreaTop()).toBe(74);
-    // Anchored to the bottom of the viewport, not to a constant offset from the
-    // top — every previous top-anchored default ended up on top of something
-    // when the chrome above it changed height.
-    expect(defaultFloatingTimerPosition(1440).y).toBeGreaterThan(window.innerHeight / 2);
-    content.remove();
-    cleanup();
+  it('starts docked, and floats only where it was dragged to', () => {
+    window.localStorage.removeItem(SCOUTING_TIMER_FLOAT_STORAGE);
+    expect(readStoredFloatingTimerPosition()).toBeNull();
+    window.localStorage.setItem(SCOUTING_TIMER_FLOAT_STORAGE, 'null');
+    expect(readStoredFloatingTimerPosition()).toBeNull();
+    window.localStorage.setItem(SCOUTING_TIMER_FLOAT_STORAGE, '{"x":412,"y":96}');
+    expect(readStoredFloatingTimerPosition()).toEqual({ x: 412, y: 96 });
+    window.localStorage.removeItem(SCOUTING_TIMER_FLOAT_STORAGE);
   });
 
   it('will not let a drag put the timer back over the nav', () => {
@@ -247,12 +233,6 @@ describe('floating timer placement', () => {
     Object.defineProperty(window, 'innerWidth', { value: 1440, configurable: true });
     expect(floatingTimerBounds().minX).toBeGreaterThan(260);
     Object.defineProperty(window, 'innerWidth', { value: originalWidth, configurable: true });
-    cleanup();
-  });
-
-  it('keeps the full width on mobile, where there is no rail', () => {
-    const cleanup = withSidebar('260px');
-    expect(defaultFloatingTimerPosition(390)).toEqual({ x: 8, y: 64 });
     cleanup();
   });
 });

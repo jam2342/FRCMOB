@@ -119,8 +119,6 @@ html[data-vt] .product-shell .ps-content > *,
    back even with the page itself shown at once. */
 .product-shell .ps-content > [data-arrived] :is(
   .surface-card,
-  .home-board-card,
-  .home-event-section,
   .center-match-row,
   .center-team-card,
   .center-list-item-card

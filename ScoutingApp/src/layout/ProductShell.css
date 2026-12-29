@@ -85,14 +85,6 @@
   gap: 3px;
 }
 
-/* Regression contract anchors:
-   Keep these key layout declarations in this root file so text-based mobile
-   regression tests can assert expected behavior without chasing @import files.
-*/
-.home-board-layout {
-  grid-template-columns: minmax(240px, 300px) minmax(0, 1fr) minmax(250px, 320px);
-}
-
 /* This rule is unlayered, so it keeps three columns all the way down to
    1120px and beats the layered 1fr at <=1420px. The layered file's `order`
    rules (feed first, for the stacked layout) still applied between 1121 and
@@ -100,47 +92,13 @@
    events in the wide middle one — the feed's filter row clipped and, on a
    match day, overlapped the next column. Keep DOM order while three
    columns are showing. */
-/* No Today's Events column (nothing to list): the feed takes its track. */
-.home-board-layout:not(:has(> .home-board-left)) {
-  grid-template-columns: minmax(0, 1fr) minmax(250px, 320px);
-}
-
-@media (max-width: 1120px) {
-  .home-board-layout:not(:has(> .home-board-left)) {
-    grid-template-columns: 1fr;
-  }
-}
-
-@media (min-width: 1121px) {
-  .product-shell .home-board-left,
-  .product-shell .home-board-center,
-  .product-shell .home-board-right {
-    order: 0;
-  }
-}
 
 /* Three columns left the match feed ~250-300px between 1121 and 1300px: "SF 9-1" broke in two,
    dates took three lines, an alliance's third team dropped to its own row. There the feed keeps
    the wide column and Today's Events heads the side column. The flexible second row takes the
    feed's extra height, so the side column's two cards stay together. */
-@media (min-width: 1121px) and (max-width: 1299px) {
-  .home-board-layout:has(> .home-board-left) {
-    grid-template-columns: minmax(0, 1fr) minmax(260px, 300px);
-    grid-template-rows: auto 1fr;
-    grid-template-areas:
-      'center left'
-      'center right';
-  }
-
-  .home-board-layout:has(> .home-board-left) > .home-board-left { grid-area: left; }
-  .home-board-layout:has(> .home-board-left) > .home-board-center { grid-area: center; }
-  .home-board-layout:has(> .home-board-left) > .home-board-right { grid-area: right; }
-}
 
 @media (max-width: 1120px) {
-  .home-board-layout {
-    grid-template-columns: 1fr;
-  }
 
   .center-input-row-event-search .center-btn {
     justify-self: end;
@@ -163,10 +121,7 @@
   .product-shell .center-layout-team > *,
   .product-shell .center-main > *,
   .product-shell .surface-card,
-  .product-shell .surface-card-head,
-  .product-shell .home-board-layout > *,
-  .product-shell .home-board-card,
-  .product-shell .home-card-head > div {
+  .product-shell .surface-card-head {
     min-width: 0;
   }
 
@@ -195,37 +150,10 @@
     min-width: 520px;
   }
 
-  .product-shell .center-actions-row,
-  .product-shell .home-card-head-actions {
+  .product-shell .center-actions-row {
     min-width: 0;
     flex-wrap: wrap;
     row-gap: 6px;
-  }
-
-  /* Keep "Minimize" and "View Event" side by side; when they don't fit next to
-     the event name the whole pair drops below it instead of stacking. The
-     `> div` title rule below would otherwise make this a one-column grid. */
-  .product-shell .home-event-section-head > .home-card-head-actions {
-    display: flex;
-    flex: 0 0 auto;
-    flex-wrap: nowrap;
-  }
-
-  .product-shell .home-board-toolbar-actions {
-    min-width: 0;
-    flex-wrap: nowrap;
-  }
-
-  .product-shell .home-board-toolbar-actions .home-mini-tab-btn {
-    flex-shrink: 0;
-    padding: 4px 8px;
-    font-size: 0;
-  }
-
-  .product-shell .home-board-toolbar-actions .home-mini-tab-btn .icon-inline {
-    font-size: initial;
-    width: 16px;
-    height: 16px;
   }
 
   .product-shell .fm-event-header-top {
@@ -263,11 +191,7 @@
   }
 
   .product-shell .ps-topbar,
-  .product-shell .ps-topbar-search-form,
-  .product-shell .home-board-layout,
-  .product-shell .home-board-center,
-  .product-shell .home-board-toolbar,
-  .product-shell .home-event-search-widget {
+  .product-shell .ps-topbar-search-form {
     min-width: 0;
     max-width: 100%;
   }
@@ -352,28 +276,6 @@
   }
 }
 
-/* Home + Match Center QoL actions */
-.home-match-actions {
-  display: flex;
-  justify-content: flex-end;
-  padding: 0 10px 10px;
-}
-
-.home-match-link-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 28px;
-  padding: 4px 10px;
-  border: 1px solid var(--color-border-muted, color-mix(in srgb, var(--color-border-strong) 50%, transparent));
-  border-radius: 999px;
-  background: var(--color-surface-soft);
-  color: var(--color-text-muted);
-  font-size: var(--font-size-2xs);
-  font-weight: 700;
-  cursor: pointer;
-}
-
 .match-picker-row {
   position: relative;
 }
@@ -407,20 +309,6 @@
 .center-recent-match-row {
   flex-wrap: wrap;
   gap: 6px;
-}
-
-@media (max-width: 1120px) {
-  .home-match-actions {
-    justify-content: flex-start;
-    padding: 0 10px 9px;
-  }
-
-  .home-match-link-btn {
-    min-height: 26px;
-    font-size: var(--font-size-legacy-11);
-    padding: 3px 9px;
-  }
-
 }
 
 /* ── Mobile search trigger (topbar icon button) ──────────────────── */
@@ -905,20 +793,6 @@ button.ps-context-chip:disabled {
   }
 }
 
-/* Home day navigator (date control) */
-.product-shell .home-board-toolbar-left {
-  min-width: 0;
-}
-
-.product-shell .home-day-switcher {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-  max-width: 100%;
-}
-
 .product-shell .home-day-nav-btn {
   min-width: 34px;
   min-height: 34px;
@@ -956,13 +830,6 @@ button.ps-context-chip:disabled {
   height: 14px;
 }
 
-.product-shell .home-day-picker-title {
-  min-width: 0;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
 .product-shell .home-day-picker-input {
   position: absolute;
   width: 1px;
@@ -974,17 +841,7 @@ button.ps-context-chip:disabled {
   pointer-events: none;
 }
 
-.product-shell .home-board-toolbar-left p {
-  max-width: 100%;
-  overflow-wrap: anywhere;
-}
-
 @media (max-width: 1120px) {
-  .product-shell .home-day-switcher {
-    width: 100%;
-    justify-content: center;
-    gap: 7px;
-  }
 
   /* 44px: the platform's minimum for a finger (these were 36). */
   .product-shell .home-day-nav-btn {
@@ -1003,41 +860,9 @@ button.ps-context-chip:disabled {
     font-size: var(--font-size-md);
     padding: 5px 10px;
   }
-
-  .product-shell .home-board-toolbar-left p {
-    font-size: var(--font-size-2xs);
-    margin-top: 1px;
-  }
-}
-
-.product-shell .home-day-default-event {
-  display: block;
-  color: var(--color-text-dim);
-  font-size: var(--font-size-legacy-11);
-  line-height: 1.25;
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 @media (max-width: 1120px) {
-  .product-shell .home-board-toolbar-actions {
-    gap: 5px;
-    padding-top: 1px;
-  }
-
-  .product-shell .home-mini-tab-btn {
-    min-height: 30px;
-    padding: 4px 8px;
-    font-size: var(--font-size-legacy-11);
-    border-radius: 8px;
-  }
-
-  .product-shell .home-mini-tab-btn .icon-inline {
-    width: 12px;
-    height: 12px;
-  }
 
   .product-shell .home-calendar-drawer .home-drawer-header {
     padding: 10px 12px;
@@ -1109,177 +934,7 @@ button.ps-context-chip:disabled {
   min-width: 0;
 }
 
-/* Rail event cards: a column that grows with its content. It was a grid with min-content rows
-   and overflow hidden: when the chips wrapped to a second line ("Running today · 65 matches"
-   under "Today"), Chrome sized that row for one line and the hidden overflow sliced the second.
-   The title clamps and the location truncates on their own, so nothing here needs hiding. */
-.product-shell .home-event-item.home-event-item-rail {
-  display: flex;
-  flex-direction: column;
-  row-gap: 6px;
-  min-height: 98px;
-  padding: 11px 12px 12px;
-}
-
-.product-shell .home-event-item.home-event-item-rail > * {
-  flex-shrink: 0;
-  margin: 0;
-}
-
-.product-shell .home-event-item-rail .home-event-item-title {
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  font-size: var(--font-size-base);
-  line-height: 1.28;
-  font-weight: 700;
-  overflow: hidden;
-  overflow-wrap: anywhere;
-  word-break: break-word;
-}
-
-.product-shell .home-event-item-rail .home-event-item-location {
-  color: var(--color-text-muted);
-  font-size: var(--font-size-2xs);
-  line-height: 1.32;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.product-shell .home-event-item-rail .home-event-item-tags {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 4px;
-  width: 100%;
-  min-width: 0;
-}
-
-.product-shell .home-event-item-rail .home-event-item-tag {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  max-width: 100%;
-  border: 1px solid color-mix(in srgb, var(--color-border-strong) 70%, transparent);
-  border-radius: 999px;
-  padding: 2px 8px;
-  background: color-mix(in srgb, var(--color-surface) 78%, transparent);
-  color: var(--color-text-muted);
-  font-size: var(--font-size-legacy-11);
-  font-weight: 700;
-  line-height: 1.2;
-  white-space: normal;
-  overflow-wrap: anywhere;
-  word-break: break-word;
-}
-
-.product-shell .home-event-item-rail .home-event-item-tag-live {
-  border-color: color-mix(in srgb, var(--color-accent-strong) 55%, transparent);
-  background: rgba(29, 92, 63, 0.36);
-  color: #b8f3d4;
-}
-
-.product-shell .home-event-item-rail .home-event-item-tag .icon-inline {
-  width: 12px;
-  height: 12px;
-  flex: 0 0 auto;
-}
-
-@media (max-width: 1120px) {
-  .product-shell .home-event-item.home-event-item-rail {
-    min-height: 90px;
-    padding: 10px 11px;
-    row-gap: 5px;
-  }
-
-  .product-shell .home-event-item-rail .home-event-item-title {
-    font-size: var(--font-size-base);
-  }
-
-  .product-shell .home-event-item-rail .home-event-item-location {
-    font-size: var(--font-size-2xs);
-  }
-
-  .product-shell .home-event-item-rail .home-event-item-tag {
-    font-size: var(--font-size-legacy-10);
-    padding: 2px 7px;
-  }
-}
-
-/* Final home-page polish pass.
-   Keep this block at the end of ProductShell.css so it wins over imported
-   foundation/mobile layers without changing component structure. */
-
-.product-shell .home-board-layout {
-  gap: clamp(12px, 1.4vw, 18px);
-  align-items: start;
-}
-
-.product-shell .home-board-left,
-.product-shell .home-board-center,
-.product-shell .home-board-right {
-  gap: clamp(12px, 1vw, 16px);
-  align-self: start;
-}
-
-.product-shell .home-board-toolbar,
-.product-shell .home-board-card,
-.product-shell .home-event-section,
-.product-shell .home-mini-panel {
-  position: relative;
-}
-
-/* Plain surfaces like every other card (uniform.css "Outlines mark things, not groups"):
-   Home used to add an accent glow, a gradient fill, glowing top lines and a drop shadow that
-   no other page had. */
-.product-shell .home-board-toolbar {
-  border-color: var(--edge-card);
-  background: var(--ui-surface);
-  box-shadow: none;
-}
-
-.product-shell :is(.home-board-card, .home-event-section, .home-mini-panel) {
-  border-color: var(--edge-card);
-  box-shadow: none;
-}
-
-.product-shell .home-card-head > div,
-.product-shell .home-event-section-head > div,
-.product-shell .home-mini-panel-head > div {
-  display: grid;
-  gap: 2px;
-}
-
-.product-shell .home-card-head small,
-.product-shell .home-event-section-head small,
-.product-shell .home-mini-panel-head small,
-.product-shell .home-board-note {
-  line-height: 1.45;
-}
-
-.product-shell .home-board-meta-row {
-  align-items: center;
-  padding: 10px 12px;
-  border-color: var(--edge-card);
-  background: var(--ui-surface);
-  box-shadow: none;
-}
-
-.product-shell .home-board-meta-row span {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-}
-
-.product-shell .home-board-toolbar-left,
-.product-shell .home-event-search-widget {
-  min-width: 0;
-}
-
 .product-shell .home-event-item,
-.product-shell .home-ranking-row,
 .product-shell .home-match-row {
   position: relative;
   border-color: color-mix(in srgb, var(--ui-border) 88%, transparent);
@@ -1288,7 +943,7 @@ button.ps-context-chip:disabled {
     0 10px 22px rgba(6, 10, 16, 0.08);
 }
 
-.product-shell :is(.home-event-item, .home-ranking-row)::before {
+.product-shell :is(.home-event-item)::before {
   content: "";
   position: absolute;
   top: 12px;
@@ -1319,30 +974,6 @@ button.ps-context-chip:disabled {
   border-color: var(--home-polish-ring);
 }
 
-.product-shell .home-event-item.home-event-item-rail {
-  min-height: 102px;
-  padding: 12px 13px 13px;
-  row-gap: 7px;
-}
-
-.product-shell .home-event-item-rail .home-event-item-tags {
-  flex-direction: row;
-  flex-wrap: wrap;
-  gap: 5px;
-}
-
-.product-shell .home-event-item-rail .home-event-item-tag {
-  border-color: color-mix(in srgb, var(--ui-border) 88%, transparent);
-  background: color-mix(in srgb, var(--ui-surface) 88%, transparent);
-  color: var(--ui-text-muted);
-}
-
-.product-shell .home-event-item-rail .home-event-item-tag-live {
-  border-color: color-mix(in srgb, var(--status-live-color) 58%, transparent);
-  background: color-mix(in srgb, var(--status-live-soft) 86%, var(--ui-surface));
-  color: color-mix(in srgb, var(--status-live-color) 78%, var(--ui-text));
-}
-
 .product-shell .home-match-main {
   min-width: 0;
 }
@@ -1358,12 +989,6 @@ button.ps-context-chip:disabled {
   gap: 4px;
 }
 
-.product-shell .desktop-compact .home-match-heading {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
 .product-shell .desktop-compact .home-match-main {
   grid-template-columns: minmax(0, 1fr) auto auto;
   grid-template-areas: none;
@@ -1374,51 +999,6 @@ button.ps-context-chip:disabled {
 
 .product-shell .desktop-compact .home-match-main > * {
   grid-area: auto;
-}
-
-.product-shell .desktop-compact .home-match-link-btn {
-  flex: 0 0 32px;
-  width: 32px;
-  min-height: 32px;
-  padding: 0;
-  justify-content: center;
-}
-
-.product-shell .desktop-compact .home-alliance-line {
-  gap: 6px;
-  padding: 1px 6px;
-}
-
-.product-shell .home-alliance-teams {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 2px 4px;
-  min-width: 0;
-  flex: 1;
-}
-
-.product-shell .desktop-compact .home-team-pill {
-  min-height: 28px;
-  padding: 2px 4px;
-  gap: 3px;
-  border: 0;
-  background: transparent;
-  box-shadow: none;
-}
-
-.product-shell .home-match-score {
-  align-self: stretch;
-  padding: 2px 4px;
-  border: 0;
-  background: transparent;
-  font-weight: 700;
-  cursor: pointer;
-}
-
-.product-shell .home-match-countdown {
-  font-size: var(--font-size-sm);
-  font-variant-numeric: tabular-nums;
 }
 
 .product-shell .home-match-row.is-live {
@@ -1433,42 +1013,6 @@ button.ps-context-chip:disabled {
 .product-shell .home-match-row.mobile-compact {
   padding: 0;
   gap: 0;
-}
-
-.product-shell .home-match-team-pills {
-  padding: 8px 10px 10px;
-  border-top: 1px solid color-mix(in srgb, var(--ui-border) 72%, transparent);
-  background: linear-gradient(
-    180deg,
-    transparent,
-    color-mix(in srgb, var(--ui-surface-muted) 28%, transparent)
-  );
-}
-
-.product-shell .home-team-pill {
-  border-color: color-mix(in srgb, var(--ui-border) 86%, transparent);
-  background: color-mix(in srgb, var(--ui-surface) 88%, transparent);
-  box-shadow: inset 0 1px 0 color-mix(in srgb, #ffffff 8%, transparent);
-}
-
-.product-shell .home-match-actions {
-  align-items: center;
-  gap: 8px;
-}
-
-.product-shell .home-match-link-btn {
-  border-color: color-mix(in srgb, var(--ui-border) 88%, transparent);
-  background: color-mix(in srgb, var(--ui-surface-soft) 90%, transparent);
-  color: var(--ui-text-muted);
-  transition:
-    border-color var(--motion-fast) var(--motion-ease),
-    background-color var(--motion-fast) var(--motion-ease),
-    color var(--motion-fast) var(--motion-ease),
-    transform var(--motion-fast) var(--motion-ease);
-}
-
-.product-shell .home-board-embed-wrap {
-  box-shadow: inset 0 1px 0 color-mix(in srgb, #ffffff 7%, transparent);
 }
 
 .product-shell .home-drawer-backdrop {
@@ -1522,34 +1066,13 @@ button.ps-context-chip:disabled {
   padding-bottom: calc(18px + env(safe-area-inset-bottom, 0px));
 }
 
-.product-shell .home-drawer-links {
-  display: grid;
-  gap: 8px;
-}
-
 .product-shell :is(
-  .home-event-item,
-  .home-ranking-row,
-  .home-match-link-btn):focus-visible {
+  .home-event-item):focus-visible {
   outline: 2px solid color-mix(in srgb, var(--ui-accent) 72%, transparent);
   outline-offset: 2px;
 }
 
 @media (max-width: 1120px) {
-  .product-shell .home-board-center {
-    gap: 10px;
-    padding: 0;
-  }
-
-  .product-shell .home-board-toolbar {
-    padding: 15px 12px 12px;
-    gap: 10px;
-    border-radius: 18px;
-  }
-
-  .product-shell .home-day-switcher {
-    gap: 8px;
-  }
 
   .product-shell .home-day-picker-btn {
     min-height: var(--touch-target-min);
@@ -1563,48 +1086,12 @@ button.ps-context-chip:disabled {
     }
   }
 
-  .product-shell .home-event-search-trigger,
-  .product-shell .home-mini-tab-btn,
-  .product-shell .home-card-collapse-btn,
-  .product-shell .home-board-btn,
-  .product-shell .home-match-link-btn {
-    min-height: var(--touch-target-min);
-  }
-
-  .product-shell .home-board-toolbar-actions > * {
-    flex: 1 1 132px;
-    justify-content: center;
-  }
-
-  .product-shell :is(.home-board-card, .home-event-section, .home-mini-panel) {
-    padding: 12px 11px;
-    border-radius: 18px;
-  }
-
-  .product-shell .home-board-feed {
-    gap: 10px;
-  }
-
-  .product-shell .home-event-item.home-event-item-rail {
-    min-height: 96px;
-    padding: 11px;
-  }
-
   .product-shell .home-match-row.mobile-compact .home-match-main {
     padding: 7px 10px;
   }
 
   .product-shell .home-match-compact-score {
     box-shadow: inset 0 1px 0 color-mix(in srgb, #ffffff 7%, transparent);
-  }
-
-  .product-shell .home-match-actions {
-    padding: 0 10px 10px;
-  }
-
-  .product-shell .home-match-actions > * {
-    flex: 1 1 120px;
-    justify-content: center;
   }
 
   .product-shell .home-drawer {
@@ -1634,33 +1121,6 @@ button.ps-context-chip:disabled {
 }
 
 @media (max-width: 700px) {
-  /* One even row across the card. The icon-only, no-shrink, 50%-basis rules above
-     stacked into a row wider than the phone, which zoomed the whole page out. */
-  .product-shell .home-board-toolbar-actions {
-    width: 100%;
-    margin-left: 0;
-  }
-
-  .product-shell .home-board-toolbar-actions .home-mini-tab-btn {
-    flex: 1 1 0;
-    min-width: 0;
-    min-height: 44px;
-    font-size: var(--font-size-sm);
-    white-space: nowrap;
-  }
-
-  .product-shell .home-board-toolbar-actions .home-mini-tab-btn:first-child {
-    flex-grow: 1.5;
-  }
-
-  .product-shell .home-event-search-trigger {
-    width: 100%;
-    justify-content: center;
-  }
-
-  .product-shell .home-match-actions > * {
-    flex: 1 1 100%;
-  }
 
   .product-shell :is(.home-drawer, .home-calendar-drawer) {
     width: calc(100vw - 4px);
@@ -2083,35 +1543,6 @@ button.ps-context-chip:disabled {
   content: '';
   position: absolute;
   inset: -12px -10px;
-}
-
-/* At ~250px the four Home filters ran out of room and read "Upcomin". The word matters more
-   than the dot/clock/tick icon next to it. */
-
-
-/* Home's event search is the shared EventPicker (same box and results as every other event
-   search) with a Close button beside it. */
-.home-event-search-expanded {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--space-2);
-  min-width: min(360px, 100%);
-}
-
-.home-event-search-expanded .event-picker-wrapper {
-  flex: 1;
-  min-width: 0;
-}
-
-/* Labelled like every event box, but the toolbar has no room for a caption: the label is for
-   screen readers. */
-.home-event-search-expanded .center-label {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
 }
 
 /* Page tour, at the foot of the desktop sidebar: a nav row in looks, pushed to the bottom. */

@@ -1,0 +1,137 @@
+/* A match is a line in its event's list, not a card of its own: the event is the card. */
+.row {
+  position: relative;
+  display: grid;
+  grid-template-columns: 5.25rem minmax(0, 1fr);
+  grid-template-areas: 'when red' 'when blue';
+  column-gap: var(--space-3);
+  row-gap: 2px;
+  align-items: center;
+  padding: var(--space-2) var(--card-pad-inline, var(--space-3));
+  border-top: 1px solid var(--color-border);
+}
+
+.live { background: var(--status-live-soft); }
+.next { background: var(--color-surface-muted); }
+
+/* The whole row is the button; teams sit above it where they can be picked. */
+.open {
+  position: absolute;
+  inset: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.open:focus-visible {
+  outline: var(--focus-ring-width) solid var(--focus-ring-color);
+  outline-offset: -2px;
+}
+
+.open:active { background: var(--row-bg-hover); }
+
+.when {
+  grid-area: when;
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+
+.when strong {
+  font-size: var(--font-size-base);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-text);
+}
+
+.when span {
+  font-size: var(--font-size-2xs);
+  color: var(--color-text-muted);
+}
+
+.live .when span { color: var(--color-success-text); font-weight: var(--font-weight-semibold); }
+.next .when span { color: var(--color-text); font-weight: var(--font-weight-semibold); }
+
+.alliance {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 22px;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+
+.red { grid-area: red; color: var(--color-alliance-red-text); }
+.blue { grid-area: blue; color: var(--color-alliance-blue-text); }
+
+/* Every robot is listed, each in its own column, so numbers line up down the list. A playoff
+   alliance's fourth robot wraps instead of squeezing the other three. */
+.teams {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 4.5rem));
+  font-size: var(--font-size-base);
+  min-width: 0;
+}
+
+.team {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  width: fit-content;
+  color: inherit;
+}
+
+button.team {
+  position: relative;
+  padding: 2px 5px;
+  margin-inline-start: -5px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  font: inherit;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+button.team:focus-visible {
+  outline: var(--focus-ring-width) solid var(--focus-ring-color);
+  outline-offset: -2px;
+}
+
+/* Your team, wherever it plays. */
+.mine {
+  padding: 0 4px;
+  margin-inline-start: -4px;
+  border-radius: var(--radius-xs);
+  background: var(--color-accent-soft);
+  color: var(--color-text);
+  font-weight: var(--font-weight-bold);
+}
+
+/* Winner's score at full strength, the other one quiet. */
+.score {
+  min-width: 2.5rem;
+  text-align: right;
+  font-size: var(--font-size-md);
+  font-weight: var(--font-weight-bold);
+  color: var(--color-text);
+}
+
+.lost .score { font-weight: var(--font-weight-normal); color: var(--color-text-muted); }
+
+@media (hover: hover) {
+  .open:hover { background: var(--row-bg-hover); }
+  button.team:hover { background: var(--row-bg-hover); }
+}
+
+/* The smallest phones: the name and time go above the alliances. */
+@media (max-width: 320px) {
+  .row { grid-template-columns: minmax(0, 1fr); grid-template-areas: 'when' 'red' 'blue'; }
+  .when { display: flex; justify-content: space-between; align-items: baseline; }
+}

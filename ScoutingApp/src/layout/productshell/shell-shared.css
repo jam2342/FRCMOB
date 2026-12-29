@@ -46,28 +46,22 @@
   text-wrap: balance;
 }
 
-.product-shell h2,
-.product-shell .home-board-toolbar h2 {
+.product-shell h2 {
   font-size: clamp(0.98rem, 0.7vw + 0.8rem, 1.16rem);
   text-wrap: balance;
 }
 
-.product-shell .surface-card-head > div,
-.product-shell .home-card-head > div,
-.product-shell .home-event-section-head > div {
+.product-shell .surface-card-head > div {
   min-width: 0;
   max-width: min(100%, 56ch);
 }
 
-.product-shell .surface-card-head h3,
-.product-shell .home-card-head h3,
-.product-shell .home-event-section-head h3 {
+.product-shell .surface-card-head h3 {
   max-width: 26ch;
   text-wrap: balance;
 }
 
-.product-shell .surface-card-head p,
-.product-shell .home-card-head small {
+.product-shell .surface-card-head p {
   max-width: 58ch;
   overflow-wrap: anywhere;
 }
@@ -122,10 +116,7 @@
 }
 
 /* ── Cards: consistent structure + spacing */
-.product-shell .surface-card,
-.product-shell .home-board-card,
-.product-shell .home-event-section,
-.product-shell .home-mini-panel {
+.product-shell .surface-card {
   border: var(--ui-border-subtle);
   border-radius: var(--radius-card);
   background: color-mix(in srgb, var(--color-surface) 88%, var(--color-bg-elevated));
@@ -136,9 +127,7 @@
   padding: var(--ui-card-padding-y) var(--ui-card-padding-x);
 }
 
-.product-shell .surface-card-head,
-.product-shell .home-card-head,
-.product-shell .home-event-section-head {
+.product-shell .surface-card-head {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
@@ -146,9 +135,7 @@
   margin-bottom: var(--space-3);
 }
 
-.product-shell .surface-card-head-actions,
-.product-shell .home-card-head-actions,
-.product-shell .home-board-toolbar-actions {
+.product-shell .surface-card-head-actions {
   display: inline-flex;
   align-items: center;
   justify-content: flex-end;
@@ -164,7 +151,6 @@
 
 /* ── Status visuals: one consistent treatment */
 .product-shell .center-status-pill,
-.product-shell .home-match-state,
 .product-shell .center-chip.timer,
 .product-shell .fm-status-badge {
   border: 1px solid color-mix(in srgb, var(--color-border) 76%, transparent);
@@ -173,7 +159,6 @@
 }
 
 .product-shell.theme-light .center-status-pill,
-.product-shell.theme-light .home-match-state,
 .product-shell.theme-light .center-chip.timer,
 .product-shell.theme-light .fm-status-badge {
   border-color: color-mix(in srgb, var(--color-border-strong) 82%, transparent);
@@ -183,7 +168,6 @@
 
 .product-shell .center-status-pill.live,
 .product-shell .center-chip.timer.live,
-.product-shell .home-match-state.live,
 .product-shell .fm-status-badge.live {
   color: var(--status-live-text);
   border-color: color-mix(in srgb, var(--status-live-color) 58%, transparent);
@@ -192,7 +176,6 @@
 
 .product-shell .center-status-pill.upcoming,
 .product-shell .center-chip.timer.upcoming,
-.product-shell .home-match-state.upcoming,
 .product-shell .fm-status-badge.upcoming {
   color: var(--status-upcoming-text);
   border-color: color-mix(in srgb, var(--status-upcoming-color) 58%, transparent);
@@ -201,7 +184,6 @@
 
 .product-shell .center-status-pill.ended,
 .product-shell .center-chip.timer.ended,
-.product-shell .home-match-state.ended,
 .product-shell .fm-status-badge.ended {
   color: var(--status-final-text);
   border-color: color-mix(in srgb, var(--status-final-color) 58%, transparent);
@@ -210,7 +192,6 @@
 
 .product-shell .center-status-pill.unknown,
 .product-shell .center-chip.timer.unknown,
-.product-shell .home-match-state.unknown,
 .product-shell .fm-status-badge.unknown {
   color: var(--color-text-muted);
   border-color: color-mix(in srgb, var(--color-border-strong) 62%, transparent);
@@ -256,7 +237,7 @@
    EmptyState's own stylesheet gives it no border at all; the rule above adds
    one so a standalone empty state reads as a region. Inside a container that
    is already a region, take it back off. */
-.product-shell :where(.surface-card, .home-board-card, .home-mini-panel, .center-kpi-card, .fm-top-card) .es {
+.product-shell :where(.surface-card, .center-kpi-card, .fm-top-card) .es {
   border: 0;
   border-radius: 0;
   background: none;
@@ -295,10 +276,6 @@
   width: auto;
 }
 
-.product-shell .home-teams-controls .center-btn {
-  width: 100%;
-}
-
 @keyframes dsPanelIn {
   from {
     opacity: 0;
@@ -313,15 +290,12 @@
 /* ── Motion standards */
 .product-shell :where(
   .center-btn,
-  .home-board-btn,
-  .home-mini-tab-btn,
   .event-picker-item,
   .center-tab-btn,
   .page-view-tab,
   .fm-tab,
   .surface-card-expand-btn,
   .surface-card-collapse-btn,
-  .home-card-collapse-btn,
   .btb__tab
 ) {
   transition-duration: var(--motion-fast);
@@ -338,14 +312,11 @@
     max-width: 20ch;
   }
 
-  .product-shell h2,
-  .product-shell .home-board-toolbar h2 {
+  .product-shell h2 {
     font-size: clamp(0.9rem, 2vw, 1.04rem);
   }
 
-  .product-shell .surface-card-head h3,
-  .product-shell .home-card-head h3,
-  .product-shell .home-event-section-head h3 {
+  .product-shell .surface-card-head h3 {
     max-width: 100%;
   }
 
@@ -362,10 +333,7 @@
     gap: var(--space-2);
   }
 
-.product-shell .surface-card,
-  .product-shell .home-board-card,
-  .product-shell .home-event-section,
-  .product-shell .home-mini-panel {
+.product-shell .surface-card {
     border-radius: var(--radius-lg);
   }
 
@@ -387,17 +355,11 @@
     justify-content: space-between;
     overflow: hidden;
   }
-
-  .product-shell .home-teams-controls {
-    align-items: stretch;
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .product-shell :where(
     .center-btn,
-    .home-board-btn,
-    .home-mini-tab-btn,
     .event-picker-item,
     .center-tab-btn,
     .page-view-tab,
@@ -405,7 +367,6 @@
     .surface-card,
     .surface-card-expand-btn,
     .surface-card-collapse-btn,
-    .home-card-collapse-btn,
     .btb__tab
   ) {
     transition: none !important;
@@ -589,8 +550,6 @@
 .product-shell .center-input-row-event-search select,
 .product-shell .center-stack-form input,
 .product-shell .center-stack-form select,
-.product-shell .home-teams-controls input,
-.product-shell .home-teams-controls select,
 .product-shell .scout-notes-input {
   min-height: 38px;
   border-radius: var(--ui-radius-control);
@@ -608,8 +567,6 @@
 .product-shell .center-input-row select:focus,
 .product-shell .center-input-row-event-search select:focus,
 .product-shell .center-stack-form select:focus,
-.product-shell .home-teams-controls input:focus,
-.product-shell .home-teams-controls select:focus,
 .product-shell .scout-notes-input:focus {
   border-color: var(--ui-accent);
   box-shadow: 0 0 0 2px var(--ui-accent-soft);
@@ -620,7 +577,6 @@
 .product-shell .center-input-row input::placeholder,
 .product-shell .center-input-row-event-search input::placeholder,
 .product-shell .center-stack-form input::placeholder,
-.product-shell .home-teams-controls input::placeholder,
 .product-shell .scout-notes-input::placeholder {
   color: var(--ui-text-muted);
 }
@@ -631,8 +587,7 @@
 }
 
 .product-shell .ps-topbar-search-btn,
-.product-shell .center-btn,
-.product-shell .home-board-btn {
+.product-shell .center-btn {
   border-radius: var(--ui-radius-control);
   border-color: var(--ui-accent);
   background: color-mix(in srgb, var(--ui-accent) 44%, var(--ui-surface-soft));
@@ -642,40 +597,20 @@
 }
 
 .product-shell.theme-light .ps-topbar-search-btn,
-.product-shell.theme-light .center-btn,
-.product-shell.theme-light .home-board-btn {
+.product-shell.theme-light .center-btn {
   background: color-mix(in srgb, var(--ui-accent) 30%, #f4fbf7);
   /* the pale light-theme fill needs dark text; without this the near-white
      from the base rule above carries over and the label disappears. */
   color: var(--ui-text);
 }
 
-.product-shell .center-btn.ghost,
-.product-shell .home-board-btn.subtle,
-.product-shell .home-mini-tab-btn,
-.product-shell .home-card-collapse-btn {
-  border-color: var(--ui-border);
-  background: var(--ui-surface-soft);
-  color: var(--ui-text-muted);
-}
-
-.product-shell .home-card-collapse-btn .home-card-collapse-icon {
-  border-color: var(--ui-border);
-  background: var(--ui-surface-muted);
-  color: var(--ui-text);
-}
-
-.product-shell .home-card-collapsed-hint {
+.product-shell .center-btn.ghost {
   border-color: var(--ui-border);
   background: var(--ui-surface-soft);
   color: var(--ui-text-muted);
 }
 
 .product-shell .surface-card,
-.product-shell .home-board-card,
-.product-shell .home-board-toolbar,
-.product-shell .home-event-section,
-.product-shell .home-mini-panel,
 .product-shell .event-knockout-bracket-board,
 .product-shell .event-knockout-round-column,
 .product-shell .event-award-card,
@@ -726,8 +661,7 @@
 .product-shell .center-layout-match,
 .product-shell .center-layout-team,
 .product-shell .compare-layout-grid,
-.product-shell .favorites-layout-grid,
-.product-shell .home-board-layout {
+.product-shell .favorites-layout-grid {
   gap: var(--card-stack-gap);
 }
 
@@ -829,8 +763,7 @@
 /* Skipped rendering for cards further down only. The first two are on screen when they appear,
    and with an estimated 420px they drew one frame at that size and then snapped to their real
    height, moving everything below (Match Center's snapshot: 454px, then 161px). */
-.product-shell .center-main > .surface-card:nth-child(n + 3),
-.product-shell .home-board-feed > .home-event-section:nth-child(n + 3) {
+.product-shell .center-main > .surface-card:nth-child(n + 3) {
   content-visibility: auto;
   contain-intrinsic-size: auto 420px;
 }
@@ -838,8 +771,7 @@
 /* Estimated off-screen card heights change the scroll range as they render.
    Phone pages are short enough to lay out normally and keep swipes stable. */
 @media (max-width: 1120px) {
-  .product-shell .center-main > .surface-card,
-  .product-shell .home-board-feed > .home-event-section {
+  .product-shell .center-main > .surface-card {
     content-visibility: visible;
     contain-intrinsic-size: none;
   }
@@ -930,7 +862,7 @@
 }
 
 /* Rows: a hairline between them, a tint on hover, a stripe when selected. */
-.product-shell :where(.home-event-item, .home-ranking-row, .favorites-match-row, .home-match-row) {
+.product-shell :where(.home-event-item, .favorites-match-row, .home-match-row) {
   border: 0;
   border-bottom: 1px solid color-mix(in srgb, var(--color-border) 45%, transparent);
   border-left: 2px solid transparent;
@@ -939,7 +871,7 @@
   box-shadow: none;
 }
 
-.product-shell :where(.home-event-item, .home-ranking-row, .favorites-match-row, .home-match-row).active {
+.product-shell :where(.home-event-item, .favorites-match-row, .home-match-row).active {
   border-left-color: var(--color-accent-strong);
   background: color-mix(in srgb, var(--color-accent) 14%, transparent);
 }
@@ -1033,26 +965,6 @@
   background: rgba(32, 74, 129, 0.045);
 }
 
-.product-shell .home-board-layout {
-  grid-template-columns: minmax(240px, 290px) minmax(0, 1fr) minmax(250px, 300px);
-  min-height: calc(100vh - 150px);
-}
-
-.product-shell .home-board-toolbar {
-  gap: 12px;
-  padding: 13px;
-}
-
-.product-shell .home-board-toolbar-left h2 {
-  font-size: var(--font-size-xl);
-}
-
-.product-shell .home-board-meta-row {
-  border-color: var(--ui-border);
-  background: var(--ui-surface-soft);
-  color: var(--ui-text-muted);
-}
-
 .product-shell .home-match-row {
   border-radius: 13px;
   padding: 9px 10px;
@@ -1062,18 +974,11 @@
   grid-template-columns: auto minmax(0, 176px) minmax(0, 1fr) auto;
 }
 
-.product-shell .home-match-team-pills {
-  padding-left: 78px;
-}
-
 /* The desktop Home side column is under 300px wide at common laptop sizes.
    Four columns there squeezed the alliance lines to zero width and their
    scores painted over the result, so narrow cards give the alliances their
    own row. Below 1120px every card is already single-column. */
 @media (min-width: 1121px) {
-  .product-shell .home-match-list {
-    container: home-match-list / inline-size;
-  }
 
   @container home-match-list (max-width: 640px) {
     .product-shell .home-match-main {
@@ -1083,32 +988,7 @@
         "alliances alliances alliances";
       row-gap: 8px;
     }
-
-    .product-shell .home-match-main > .home-match-state {
-      grid-area: state;
-    }
-
-    .product-shell .home-match-main > .home-match-center-col {
-      grid-area: center;
-    }
-
-    .product-shell .home-match-main > .home-match-alliances {
-      grid-area: alliances;
-    }
-
-    .product-shell .home-match-main > .home-match-timer-col {
-      grid-area: timer;
-    }
-
-    .product-shell .home-match-team-pills {
-      padding-left: 0;
-    }
   }
-}
-
-.product-shell .home-team-pill {
-  border-color: var(--ui-border-strong);
-  background: var(--ui-surface-muted);
 }
 
 /* The box treatment lives nowhere now — see shell-foundation. This rule
@@ -1233,8 +1113,7 @@
   color: var(--color-text);
 }
 
-.product-shell.theme-light .center-tab-btn.active,
-.product-shell.theme-light .home-mini-tab-btn.active {
+.product-shell.theme-light .center-tab-btn.active {
   border-color: #7eb39e;
   background: color-mix(in srgb, rgba(109, 170, 146, 0.24) 42%, var(--color-surface-muted));
   color: #274538;
@@ -1299,20 +1178,7 @@
   color: #2f5582;
 }
 
-.product-shell.theme-light .home-match-alliances span.red {
-  color: var(--color-alliance-red-text);
-}
-
-.product-shell.theme-light .home-match-alliances span.blue {
-  color: var(--color-alliance-blue-text);
-}
-
-.product-shell.theme-light .home-match-alliances .alliance-score {
-  color: #2a3f55;
-}
-
-.product-shell.theme-light .center-match-winner-chip,
-.product-shell.theme-light .home-winner-chip {
+.product-shell.theme-light .center-match-winner-chip {
   border-color: var(--color-border-strong);
   background: var(--color-surface-muted);
   color: #3f546b;
@@ -1334,14 +1200,12 @@
   color: var(--color-offline-text);
 }
 
-.product-shell.theme-light .center-stream-embed-wrap,
-.product-shell.theme-light .home-board-embed-wrap {
+.product-shell.theme-light .center-stream-embed-wrap {
   border-color: var(--ui-border);
   background: var(--color-surface-muted);
 }
 
-.product-shell.theme-light .center-stream-embed-wrap iframe,
-.product-shell.theme-light .home-board-embed-wrap iframe {
+.product-shell.theme-light .center-stream-embed-wrap iframe {
   background: var(--color-surface-muted);
 }
 
@@ -1350,10 +1214,7 @@
 .product-shell .surface-card-head,
 .product-shell .surface-card-body,
 .product-shell .center-main,
-.product-shell .center-sidebar,
-.product-shell .home-board-left,
-.product-shell .home-board-center,
-.product-shell .home-board-right {
+.product-shell .center-sidebar {
   min-width: 0;
 }
 
@@ -1387,44 +1248,6 @@
 
   .product-shell .scouting-layout-grid {
     grid-template-columns: 322px minmax(0, 1fr);
-  }
-
-  .product-shell .home-board-layout {
-    grid-template-columns: 250px minmax(0, 1fr) 260px;
-  }
-}
-
-@media (max-width: 1420px) {
-  .product-shell .home-board-layout {
-    grid-template-columns: 1fr;
-  }
-
-  .product-shell .home-board-center {
-    order: 1;
-  }
-
-  .product-shell .home-board-left {
-    order: 2;
-  }
-
-  .product-shell .home-board-right {
-    order: 3;
-  }
-
-  .product-shell .home-teams-controls {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-}
-
-@media (max-width: 1260px) {
-  .product-shell .home-teams-controls {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-@media (max-width: 1320px) {
-  .product-shell .home-teams-controls {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
@@ -1610,28 +1433,8 @@
     padding-right: 0;
   }
 
-  .product-shell .home-board-layout {
-    grid-template-columns: 1fr;
-  }
-
-  .product-shell .home-board-center {
-    order: 1;
-  }
-
-  .product-shell .home-board-left {
-    order: 2;
-  }
-
-  .product-shell .home-board-right {
-    order: 3;
-  }
-
   .product-shell .home-match-main {
     grid-template-columns: 1fr;
-  }
-
-  .product-shell .home-match-team-pills {
-    padding-left: 0;
   }
 
   .product-shell .scouting-layout-grid {
@@ -1703,10 +1506,7 @@
   }
 
   .product-shell .center-btn,
-  .product-shell .center-tab-btn,
-  .product-shell .home-mini-tab-btn,
-  .product-shell .home-card-collapse-btn,
-  .product-shell .home-board-btn {
+  .product-shell .center-tab-btn {
     min-height: 36px;
   }
 
@@ -1720,9 +1520,6 @@
     height: 36px;
   }
 
-  .product-shell .home-board-toolbar,
-  .product-shell .home-board-card,
-  .product-shell .home-event-section,
   .product-shell .surface-card {
     padding: 11px;
   }
@@ -1795,10 +1592,6 @@
 
   .product-shell .surface-card-body {
     gap: 9px;
-  }
-
-  .product-shell .home-teams-controls {
-    grid-template-columns: 1fr;
   }
 
   .product-shell .center-table {
@@ -2015,7 +1808,6 @@
 
 .product-shell :where(
   .center-btn,
-  .home-board-btn,
   .center-tab-btn,
   .page-view-tab,
   .fm-tab,
@@ -2056,7 +1848,6 @@
 
 .product-shell :where(
   .center-btn:not(.ghost),
-  .home-board-btn:not(.subtle),
   .ps-topbar-search-btn
 ) {
   border: 1px solid color-mix(in srgb, var(--color-accent) 72%, var(--color-border));
@@ -2065,13 +1856,13 @@
   box-shadow: var(--control-shadow-soft);
 }
 
-.product-shell :where(.center-btn.ghost, .home-board-btn.subtle) {
+.product-shell :where(.center-btn.ghost) {
   border: 1px solid var(--control-border);
   background: var(--control-bg);
   color: var(--control-text-muted);
 }
 
-.product-shell :where(.center-btn, .home-board-btn, .ps-topbar-search-btn) {
+.product-shell :where(.center-btn, .ps-topbar-search-btn) {
   min-height: var(--control-min-height);
   padding: 0 var(--control-padding-inline);
   border-radius: var(--control-radius);
@@ -2189,7 +1980,6 @@
 
 .product-shell.theme-light :where(
   .center-btn:not(.ghost),
-  .home-board-btn:not(.subtle),
   .ps-topbar-search-btn
 ) {
   border-color: color-mix(in srgb, var(--color-accent) 74%, var(--color-border));
@@ -2290,8 +2080,6 @@
 }
 
 .product-shell .surface-card,
-.product-shell .home-board-card,
-.product-shell .home-event-section,
 .product-shell .center-match-row,
 .product-shell .center-team-card,
 .product-shell .center-list-item-card,
@@ -2312,12 +2100,8 @@
 .product-shell .event-picker-item,
 .product-shell .home-event-item,
 .product-shell .home-match-row,
-.product-shell .home-ranking-row,
-.product-shell .home-team-pill,
 .product-shell .center-tab-btn,
 .product-shell .center-sort-chip,
-.product-shell .home-card-collapse-btn,
-.product-shell .home-board-btn,
 .product-shell .surface-card-expand-btn,
 .product-shell .surface-card-collapse-btn,
 .product-shell .ps-mobile-burger-btn {
@@ -2337,8 +2121,7 @@
 }
 
 .product-shell .home-board-event-list,
-.product-shell .center-list-scroll,
-.product-shell .home-ranking-list {
+.product-shell .center-list-scroll {
   scroll-behavior: smooth;
   -webkit-overflow-scrolling: touch;
 }
@@ -2358,29 +2141,27 @@
 
 .product-shell .home-board-event-list > :nth-child(-n + 12),
 .product-shell .center-list-scroll > :nth-child(-n + 10),
-.product-shell .home-ranking-list > :nth-child(-n + 8),
 .product-shell .ms__grid > :nth-child(-n + 6) {
   --ui-item-delay: 0ms;
   animation: uiListStaggerIn var(--motion-list) var(--motion-ease) backwards;
   animation-delay: var(--ui-item-delay);
 }
 
-.product-shell :is(.home-board-event-list, .center-list-scroll, .home-ranking-list, .ms__grid) > :nth-child(1) { --ui-item-delay: 18ms; }
-.product-shell :is(.home-board-event-list, .center-list-scroll, .home-ranking-list, .ms__grid) > :nth-child(2) { --ui-item-delay: 36ms; }
-.product-shell :is(.home-board-event-list, .center-list-scroll, .home-ranking-list, .ms__grid) > :nth-child(3) { --ui-item-delay: 54ms; }
-.product-shell :is(.home-board-event-list, .center-list-scroll, .home-ranking-list, .ms__grid) > :nth-child(4) { --ui-item-delay: 72ms; }
-.product-shell :is(.home-board-event-list, .center-list-scroll, .home-ranking-list, .ms__grid) > :nth-child(5) { --ui-item-delay: 90ms; }
-.product-shell :is(.home-board-event-list, .center-list-scroll, .home-ranking-list, .ms__grid) > :nth-child(6) { --ui-item-delay: 108ms; }
-.product-shell :is(.home-board-event-list, .center-list-scroll, .home-ranking-list, .ms__grid) > :nth-child(7) { --ui-item-delay: 126ms; }
-.product-shell :is(.home-board-event-list, .center-list-scroll, .home-ranking-list, .ms__grid) > :nth-child(8) { --ui-item-delay: 144ms; }
-.product-shell :is(.home-board-event-list, .center-list-scroll, .home-ranking-list, .ms__grid) > :nth-child(9) { --ui-item-delay: 162ms; }
-.product-shell :is(.home-board-event-list, .center-list-scroll, .home-ranking-list, .ms__grid) > :nth-child(10) { --ui-item-delay: 180ms; }
-.product-shell :is(.home-board-event-list, .center-list-scroll, .home-ranking-list, .ms__grid) > :nth-child(11) { --ui-item-delay: 198ms; }
-.product-shell :is(.home-board-event-list, .center-list-scroll, .home-ranking-list, .ms__grid) > :nth-child(12) { --ui-item-delay: 216ms; }
+.product-shell :is(.home-board-event-list, .center-list-scroll, .ms__grid) > :nth-child(1) { --ui-item-delay: 18ms; }
+.product-shell :is(.home-board-event-list, .center-list-scroll, .ms__grid) > :nth-child(2) { --ui-item-delay: 36ms; }
+.product-shell :is(.home-board-event-list, .center-list-scroll, .ms__grid) > :nth-child(3) { --ui-item-delay: 54ms; }
+.product-shell :is(.home-board-event-list, .center-list-scroll, .ms__grid) > :nth-child(4) { --ui-item-delay: 72ms; }
+.product-shell :is(.home-board-event-list, .center-list-scroll, .ms__grid) > :nth-child(5) { --ui-item-delay: 90ms; }
+.product-shell :is(.home-board-event-list, .center-list-scroll, .ms__grid) > :nth-child(6) { --ui-item-delay: 108ms; }
+.product-shell :is(.home-board-event-list, .center-list-scroll, .ms__grid) > :nth-child(7) { --ui-item-delay: 126ms; }
+.product-shell :is(.home-board-event-list, .center-list-scroll, .ms__grid) > :nth-child(8) { --ui-item-delay: 144ms; }
+.product-shell :is(.home-board-event-list, .center-list-scroll, .ms__grid) > :nth-child(9) { --ui-item-delay: 162ms; }
+.product-shell :is(.home-board-event-list, .center-list-scroll, .ms__grid) > :nth-child(10) { --ui-item-delay: 180ms; }
+.product-shell :is(.home-board-event-list, .center-list-scroll, .ms__grid) > :nth-child(11) { --ui-item-delay: 198ms; }
+.product-shell :is(.home-board-event-list, .center-list-scroll, .ms__grid) > :nth-child(12) { --ui-item-delay: 216ms; }
 
 .product-shell .center-tab-btn.active,
 .product-shell .center-sort-chip.active,
-.product-shell .home-mini-tab-btn.active,
 .product-shell .btb__tab--active .btb__icon,
 .product-shell .ms__link--active {
   animation: uiMicroPop 220ms var(--motion-spring) backwards;
@@ -2398,12 +2179,8 @@
 .product-shell .ps-topbar-search-btn:active,
 .product-shell .event-picker-item:active,
 .product-shell .home-event-item:active,
-.product-shell .home-ranking-row:active,
-.product-shell .home-team-pill:active,
 .product-shell .center-tab-btn:active,
 .product-shell .center-sort-chip:active,
-.product-shell .home-card-collapse-btn:active,
-.product-shell .home-board-btn:active,
 .product-shell .ps-mobile-burger-btn:active {
   transform: scale(0.98);
 }
@@ -2416,8 +2193,6 @@
 @media (prefers-reduced-motion: reduce) {
   .product-shell .ps-content > *,
   .product-shell .surface-card,
-  .product-shell .home-board-card,
-  .product-shell .home-event-section,
   .product-shell .center-match-row,
   .product-shell .center-team-card,
   .product-shell .center-list-item-card,
@@ -2430,7 +2205,6 @@
   .product-shell .ps-nav .ps-nav-link,
   .product-shell .home-board-event-list > :nth-child(-n + 12),
   .product-shell .center-list-scroll > :nth-child(-n + 10),
-  .product-shell .home-ranking-list > :nth-child(-n + 8),
   .product-shell .ms__grid > :nth-child(-n + 6),
   .product-shell .ms__link--active,
   .product-shell .btb__tab--active .btb__icon {
@@ -2442,8 +2216,7 @@
   }
 
   .product-shell .home-board-event-list,
-  .product-shell .center-list-scroll,
-  .product-shell .home-ranking-list {
+  .product-shell .center-list-scroll {
     scroll-behavior: auto !important;
   }
 }
@@ -2475,7 +2248,6 @@
   /* Disable expensive stagger animations on list items — repaints every frame */
   .product-shell .home-board-event-list > :nth-child(-n + 12),
   .product-shell .center-list-scroll > :nth-child(-n + 10),
-  .product-shell .home-ranking-list > :nth-child(-n + 8),
   .product-shell .ms__grid > :nth-child(-n + 6) {
     animation: none !important;
     will-change: auto !important;
@@ -2491,8 +2263,7 @@
 
   /* Instant scroll on slow devices */
   .product-shell .home-board-event-list,
-  .product-shell .center-list-scroll,
-  .product-shell .home-ranking-list {
+  .product-shell .center-list-scroll {
     scroll-behavior: auto !important;
   }
 }

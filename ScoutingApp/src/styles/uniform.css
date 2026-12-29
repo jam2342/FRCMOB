@@ -124,12 +124,12 @@ input[type='search']::-webkit-search-decoration {
    their overflow may otherwise be shrunk to fit the cap, and they were: on a short window every
    row in Home's Today's Events lost its bottom chip, and the Events finder sliced each row's
    last line. guard-uniformity's box-cut check (run on a short laptop window too) finds new ones. */
-:where(.home-board-event-list, .center-list-scroll, .home-ranking-list, .event-picker-dropdown) {
+:where(.home-board-event-list, .center-list-scroll, .event-picker-dropdown) {
   grid-auto-rows: max-content;
   align-content: start;
 }
 
-:where(.home-board-event-list, .center-list-scroll, .home-ranking-list, .event-picker-dropdown) > * {
+:where(.home-board-event-list, .center-list-scroll, .event-picker-dropdown) > * {
   flex-shrink: 0;
 }
 
@@ -140,35 +140,6 @@ input[type='search']::-webkit-search-decoration {
   text-decoration: underline;
   text-decoration-color: color-mix(in srgb, currentColor 40%, transparent);
   text-underline-offset: 3px;
-}
-
-.product-shell a.home-next-hero {
-  display: block;
-  color: inherit;
-  text-decoration: none;
-}
-
-.product-shell .home-event-item-links {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: var(--space-3);
-  width: 100%;
-}
-
-.product-shell .home-event-item-links > a:first-child {
-  min-width: 0;
-  flex: 1;
-}
-
-.product-shell .home-event-item-links > a:last-child {
-  flex-shrink: 0;
-  font-size: var(--font-size-sm);
-}
-
-.product-shell .home-drawer-event-links {
-  padding-block: var(--space-3);
-  border-bottom: 1px solid var(--color-border);
 }
 
 /* ================================================================== */
@@ -203,8 +174,7 @@ input[type='search']::-webkit-search-decoration {
    theme keeps a hairline (--edge-card, --edge-control in tokens.css). Navigation and tabs
    show where you are with a fill and full-strength text instead of a border.
    Unlayered, so it outranks the shell layers and their light-theme overrides. */
-.product-shell .surface-card,
-.product-shell .home-board-card {
+.product-shell .surface-card {
   border-color: var(--edge-card);
 }
 
@@ -240,12 +210,8 @@ input[type='search']::-webkit-search-decoration {
   border-color: transparent;
 }
 
-.product-shell :where(.home-day-nav-btn, .home-day-picker-btn, .home-mini-tab-btn) {
+.product-shell :where(.home-day-nav-btn, .home-day-picker-btn) {
   border-color: var(--edge-control);
-}
-
-.product-shell .home-board-toolbar {
-  border-color: var(--edge-card);
 }
 
 /* Read-only chips (status, "Updated 7s ago") are labels, not controls: no edge at all. */
@@ -387,7 +353,7 @@ input[type='search']::-webkit-search-decoration {
    focus ring is theirs. */
 @media (hover: hover) {
   /* Primary buttons */
-  :where(.center-btn:not(.ghost), .home-board-btn:not(.subtle)):hover:not(:disabled, [aria-disabled='true'], .active) {
+  :where(.center-btn:not(.ghost)):hover:not(:disabled, [aria-disabled='true'], .active) {
     background-color: var(--control-bg-accent-hover) !important;
   }
 
@@ -399,11 +365,9 @@ input[type='search']::-webkit-search-decoration {
   /* Every other control */
   :where(
     .center-btn.ghost,
-    .home-board-btn.subtle,
     .center-tab-btn,
     .page-view-tab,
     .fm-tab,
-    .home-mini-tab-btn,
     .scout-sidebar-nav-pill,
     .ps-nav-link,
     .ps-sidebar-toggle,
@@ -416,18 +380,14 @@ input[type='search']::-webkit-search-decoration {
     .ps-mobile-burger-btn,
     .surface-card-expand-btn,
     .surface-card-collapse-btn,
-    .home-card-collapse-btn,
     .center-sort-chip,
     .center-team-chip,
-    .home-team-pill,
     .scout-team-chip,
     .scout-opponent-chip,
     .scout-profile-chip,
     .scout-mini-timer-btn,
     .home-day-nav-btn,
     .home-day-picker-btn,
-    .home-event-search-trigger,
-    .home-match-link-btn,
     .home-calendar-nav-btn,
     .home-calendar-modal-chip,
     .home-calendar-modal-more,
@@ -458,9 +418,7 @@ input[type='search']::-webkit-search-decoration {
   :where(
     .event-picker-item,
     .event-picker-dropdown-item,
-    .home-ranking-row,
     .home-match-main,
-    .home-match-score,
     .favorites-match-row,
     .events-cal-item,
     .page-view-menu-item,

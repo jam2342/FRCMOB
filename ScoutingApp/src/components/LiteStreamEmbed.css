@@ -37,17 +37,6 @@
   height: 26px;
 }
 
-/* Same footprint as the iframe it stands in for, so pressing play doesn't shift the page. */
-.home-board-embed-wrap .lite-stream {
-  min-height: 240px;
-}
-
 .center-stream-embed-wrap .lite-stream {
   min-height: 320px;
-}
-
-@media (max-width: 900px) {
-  .home-board-embed-wrap .lite-stream {
-    min-height: 200px;
-  }
 }
