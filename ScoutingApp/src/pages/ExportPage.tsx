@@ -435,7 +435,7 @@ function ExportPageContent() {
               {/* Rankings */}
               <ExportCard
                 title="Rankings"
-                description={`${rankings?.length ?? 0} team ranking${rankings?.length === 1 ? '' : 's'} `}
+                description={`${rankings?.length ?? 0} team ranking${rankings?.length === 1 ? '' : 's'}`}
                 available={Boolean(rankings?.length)}
                 onExport={exportRankings}
               />

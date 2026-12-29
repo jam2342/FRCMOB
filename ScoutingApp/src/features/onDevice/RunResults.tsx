@@ -77,7 +77,7 @@ export function RunResults({ session, syncing = false }: { session: StoredSessio
       <p className="odr-hint">Offense and defense are estimated from movement. Fuel and cycle times aren't measured.</p>
       {result ? (
         <>
-          <p className="odr-hint">Session {result.status} · quality {Math.round(result.quality_score * 100)}%{result.quality.eligible_for_review ? ' · ready for review' : '· needs a closer look'} (at last sync)</p>
+          <p className="odr-hint">Session {result.status} · quality {Math.round(result.quality_score * 100)}%{result.quality.eligible_for_review ? ' · ready for review' : ' · needs a closer look'} (at last sync)</p>
           {result.status === 'provisional' ? <p className="odr-hint">Awaiting review. Doesn't count until accepted.</p> : null}
           {result.status === 'rejected' ? <p className="odr-error">Rejected. Doesn't count toward team scouting.</p> : null}
           {result.reused_run ? <p className="odr-hint">Already on the server.</p> : null}
