@@ -59,6 +59,6 @@
 
 /* The active tab's 16px glow was cut flat by the strip's bottom edge; its accent border or
    underline already says which one is active. */
-.segmented-tabs__item:is(.page-view-tab, .fm-tab, .scout-sidebar-nav-pill).active {
+.segmented-tabs__item:is(.page-view-tab, .fm-tab).active {
   box-shadow: none;
 }

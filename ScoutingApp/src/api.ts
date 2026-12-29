@@ -3098,10 +3098,6 @@ export type ScoutingRoomEntryRecord = {
   entry: Record<string, unknown>;
   scores: {
     total_points: number | null;
-    driver_score_0_100: number | null;
-    manual_rating_0_100: number | null;
-    scouting_api_rating_0_100: number | null;
-    overall_scout_rating_0_100: number | null;
   };
 };
 
@@ -4233,10 +4229,6 @@ export interface ExportedRoomEntry {
   entry: Record<string, unknown>;
   scores: {
     total_points: number | null;
-    driver_score_0_100: number | null;
-    manual_rating_0_100: number | null;
-    scouting_api_rating_0_100: number | null;
-    overall_scout_rating_0_100: number | null;
   };
 }
 

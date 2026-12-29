@@ -1008,24 +1008,8 @@
   grid-template-columns: 348px minmax(0, 1fr);
 }
 
-.product-shell .scout-main-grid,
-.product-shell .scout-main-grid-extended,
-.product-shell .scout-secondary-grid,
-.product-shell .scout-tertiary-grid {
-  gap: var(--card-stack-gap);
-}
-
-.product-shell .scout-control-card,
-.product-shell .scout-driver-score,
-.product-shell .scout-driver-breakdown > div,
-.product-shell .scout-score-card,
-.product-shell .scout-list-block,
-.product-shell .scout-opponent-section,
 .product-shell .scout-opponent-chip,
-.product-shell .scout-team-chip,
-.product-shell .scout-team-summary-card,
-.product-shell .scout-team-summary-notes,
-.product-shell .scout-timer-shell {
+.product-shell .scout-team-chip {
   border-color: var(--ui-border);
   background: var(--ui-surface-soft);
 }
@@ -1284,23 +1268,6 @@
     min-width: 0;
   }
 
-  .scout-mini-timer-float {
-    top: max(68px, calc(env(safe-area-inset-top, 0px) + 8px));
-    left: max(10px, calc(env(safe-area-inset-left, 0px) + 8px));
-    right: auto;
-    min-width: 108px;
-    padding: 6px 7px;
-  }
-
-  .scout-mini-timer-clock {
-    font-size: var(--font-size-sm);
-  }
-
-  .scout-mini-timer-top .center-chip {
-    font-size: var(--font-size-legacy-10);
-    padding: 1px 5px;
-  }
-
   .mobile-view-toggle {
     display: flex;
     flex-wrap: nowrap;
@@ -1390,11 +1357,6 @@
     padding: 3px 8px;
   }
 
-  .mobile-finder-layout .scout-control-card {
-    padding: 8px;
-    gap: 6px;
-  }
-
   .mobile-finder-layout .scout-team-grid,
   .mobile-finder-layout .scout-opponent-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1475,22 +1437,11 @@
     gap: 8px;
     padding-top: 2px;
   }
-
-  .scouting-mobile-compact .scout-control-card {
-    gap: 8px;
-  }
 }
 
 @media (max-width: 1120px) {
   .product-shell .ps-main-area {
     min-height: 100dvh;
-  }
-
-  .scout-mini-timer-float {
-    top: max(64px, calc(env(safe-area-inset-top, 0px) + 6px));
-    left: max(8px, calc(env(safe-area-inset-left, 0px) + 6px));
-    right: auto;
-    max-width: 150px;
   }
 
   .product-shell .ps-topbar {
@@ -1812,7 +1763,6 @@
   .page-view-tab,
   .fm-tab,
   .ps-nav-link,
-  .scout-sidebar-nav-pill,
   .surface-card-collapse-btn,
   .surface-card-expand-btn,
   .ps-sidebar-toggle,
@@ -1832,7 +1782,6 @@
   .page-view-tab,
   .fm-tab,
   .ps-nav-link,
-  .scout-sidebar-nav-pill,
   .surface-card-collapse-btn,
   .surface-card-expand-btn,
   .ps-sidebar-toggle,
@@ -1906,20 +1855,11 @@
   border-radius: var(--radius-lg);
 }
 
-.product-shell .scout-sidebar-nav-pill {
-  min-height: 58px;
-  padding: var(--space-3);
-  border-radius: var(--radius-lg);
-  justify-content: flex-start;
-  text-align: left;
-}
-
 .product-shell :where(
   .center-tab-btn.active,
   .page-view-tab.active,
   .fm-tab.active,
   .ps-nav-link.active,
-  .scout-sidebar-nav-pill.active,
   .center-sort-chip.active,
   .ms__link--active
 ) {
@@ -1991,11 +1931,6 @@
   .product-shell .ps-topbar-tools {
     min-width: 0;
     width: 100%;
-  }
-
-  .product-shell .scout-sidebar-nav-pill {
-    min-height: 52px;
-    padding: var(--space-2) var(--space-3);
   }
 
   .product-shell .ms__link {

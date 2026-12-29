@@ -42,7 +42,7 @@ describe('Scouting room leader', () => {
     render(<MemoryRouter><ScoutingPage /></MemoryRouter>);
     fireEvent.click(await screen.findByRole('tab', { name: 'Room' }, FIND_TIMEOUT));
     fireEvent.change(screen.getByLabelText('Scouting room key'), { target: { value: 'room-test' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Join Room' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Join' }));
 
     vi.mocked(addScoutingRoomSecondaryLeader).mockRejectedValueOnce(new Error('Promotion rejected'));
     fireEvent.click(await screen.findByRole('button', { name: 'Promote Scout B' }, FIND_TIMEOUT));
@@ -50,16 +50,16 @@ describe('Scouting room leader', () => {
     const promote = screen.getByRole('button', { name: 'Promote Scout B' });
     expect(promote).toBeEnabled();
     fireEvent.click(promote);
-    const remove = await screen.findByRole('button', { name: 'Remove Leader Scout B' }, FIND_TIMEOUT);
+    const remove = await screen.findByRole('button', { name: 'Demote Scout B' }, FIND_TIMEOUT);
     expect(addScoutingRoomSecondaryLeader).toHaveBeenLastCalledWith('room-test', {
       scout_profile: 'Scout B', room_access_token: 'token-test',
     });
     vi.mocked(removeScoutingRoomSecondaryLeader).mockRejectedValueOnce(new Error('Removal rejected'));
     fireEvent.click(remove);
     expect(await screen.findByText('Removal rejected', undefined, FIND_TIMEOUT)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Remove Leader Scout B' })).toBeEnabled();
-    fireEvent.click(screen.getByRole('button', { name: 'Remove Leader Scout B' }));
-    await waitFor(() => expect(screen.queryByRole('button', { name: 'Remove Leader Scout B' })).not.toBeInTheDocument());
+    expect(screen.getByRole('button', { name: 'Demote Scout B' })).toBeEnabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Demote Scout B' }));
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Demote Scout B' })).not.toBeInTheDocument());
     expect(removeScoutingRoomSecondaryLeader).toHaveBeenLastCalledWith('room-test', {
       scout_profile: 'Scout B', room_access_token: 'token-test',
     });
@@ -79,7 +79,7 @@ describe('Scouting room leader', () => {
     render(<MemoryRouter><ScoutingPage /></MemoryRouter>);
     fireEvent.click(await screen.findByRole('tab', { name: 'Room' }, FIND_TIMEOUT));
     fireEvent.change(screen.getByLabelText('Scouting room key'), { target: { value: 'room-test' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Join Room' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Join' }));
     await waitFor(() => expect(sockets.length).toBeGreaterThan(0), FIND_TIMEOUT);
     // The owner's role arrives with the join; wait for the leader controls before the flag.
     await screen.findByRole('button', { name: 'Promote Scout B' }, FIND_TIMEOUT);

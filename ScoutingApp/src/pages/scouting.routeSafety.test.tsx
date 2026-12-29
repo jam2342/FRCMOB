@@ -1,5 +1,5 @@
 // Shared mocks: scoutingPage.mocks.testkit.ts. Room leader controls: scouting.roomLeader.test.tsx.
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ScoutingPage } from './ScoutingPage';
@@ -36,9 +36,9 @@ describe('Scouting route safety', () => {
       </MemoryRouter>,
     );
 
-    expect(await screen.findByText('Scouting Mode', undefined, FIND_TIMEOUT)).toBeInTheDocument();
-    expect(screen.getByText('Save + Data')).toBeInTheDocument();
-    expect(screen.getByText('Match Timer')).toBeInTheDocument();
+    expect(await screen.findByRole('region', { name: 'Report in progress' }, FIND_TIMEOUT)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Save' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Start match clock/ })).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: 'Robot' })).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: 'Room' })).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: 'Saved' })).toBeInTheDocument();
@@ -54,8 +54,9 @@ describe('Scouting route safety', () => {
       </MemoryRouter>,
     );
 
-    const input = await screen.findByLabelText('Scout Name', undefined, FIND_TIMEOUT);
-    expect((input as HTMLInputElement).value).toBe('Test Scout');
+    fireEvent.click(await screen.findByRole('tab', { name: 'Room' }, FIND_TIMEOUT));
+    expect(screen.getByText(/^Scouting as/)).toHaveTextContent('Test Scout');
+    expect(screen.queryByText('Old Name')).not.toBeInTheDocument();
   }, HEAVY_RENDER_TIMEOUT_MS);
 
   it('does not clear session room key during page mount', async () => {
@@ -68,7 +69,7 @@ describe('Scouting route safety', () => {
       </MemoryRouter>,
     );
 
-    expect(await screen.findByText('Scouting Mode', undefined, FIND_TIMEOUT)).toBeInTheDocument();
+    expect(await screen.findByRole('region', { name: 'Report in progress' }, FIND_TIMEOUT)).toBeInTheDocument();
     expect(window.sessionStorage.getItem('scouting_room_active_key_v1')).toBe('room-persist');
   }, HEAVY_RENDER_TIMEOUT_MS);
 });

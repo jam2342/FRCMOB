@@ -615,10 +615,8 @@
 .surface-card-head h3,
 .export-card-head h3,
 .auto-scout-panel__head h3,
-
 .auto-scout-panel__head > div > strong,
-.live-ratings-panel__header h3,
-.scout-sidebar-overview-copy strong {
+.live-ratings-panel__header h3 {
   margin: 0;
   font-size: var(--font-size-xl);
   font-weight: var(--font-weight-semibold);
@@ -3006,53 +3004,10 @@ select.center-input option,
   grid-template-columns: 330px minmax(0, 1fr);
 }
 
-.scout-main-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--card-stack-gap);
-  min-width: 0;
-}
-
-.scout-main-grid-extended {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-}
-
-.scout-secondary-grid {
-  grid-template-columns: 1.35fr minmax(0, 1fr);
-}
-
-.scout-tertiary-grid {
-  grid-template-columns: 1.25fr minmax(0, 0.9fr) 1.1fr;
-}
-
 .scout-team-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
-}
-
-.scout-opponent-section {
-  border: 1px solid var(--color-border);
-  border-radius: 12px;
-  background: var(--color-surface);
-  padding: 9px;
-  display: grid;
-  gap: 8px;
-}
-
-.scout-opponent-head {
-  display: grid;
-  gap: 2px;
-}
-
-.scout-opponent-head strong {
-  font-size: var(--font-size-sm);
-  letter-spacing: 0.01em;
-}
-
-.scout-opponent-head small {
-  color: var(--color-text-muted);
-  font-size: var(--font-size-2xs);
 }
 
 .scout-opponent-grid {
@@ -3133,253 +3088,6 @@ select.center-input option,
   background: linear-gradient(130deg, rgba(27, 52, 90, 0.42), color-mix(in srgb, var(--color-surface) 96%, transparent));
 }
 
-.scout-timer-shell {
-  border: 1px solid var(--color-border);
-  border-radius: 12px;
-  background: var(--color-surface);
-  padding: 10px;
-  display: grid;
-  justify-items: center;
-  gap: 8px;
-}
-
-.scout-timer-value {
-  font-size: var(--font-size-display);  /* Scouting hero: the match clock */
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  color: var(--color-text);
-}
-
-.scout-mini-timer-float {
-  position: fixed;
-  top: max(74px, calc(env(safe-area-inset-top, 0px) + 8px));
-  left: max(10px, calc(env(safe-area-inset-left, 0px) + 8px));
-  right: auto;
-  z-index: 18;
-  min-width: 120px;
-  max-width: 168px;
-  border: 1px solid color-mix(in srgb, var(--ui-border) 86%, transparent);
-  border-radius: 12px;
-  background: color-mix(in srgb, var(--ui-surface) 86%, transparent);
-  backdrop-filter: blur(8px) saturate(1.05);
-  box-shadow: 0 10px 20px color-mix(in srgb, var(--color-bg) 24%, transparent);
-  padding: 7px 8px;
-  display: grid;
-  gap: 4px;
-  pointer-events: auto;
-  touch-action: none;
-  user-select: none;
-}
-
-/* ── foundation-theme-overrides ───────────────────────── */
-
-.product-shell.theme-light .scout-mini-timer-float {
-  border-color: color-mix(in srgb, var(--ui-border) 90%, transparent);
-  background: color-mix(in srgb, var(--ui-surface) 84%, transparent);
-  box-shadow: 0 8px 16px rgba(33, 55, 84, 0.12);
-}
-
-.scout-mini-timer-top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-}
-
-.scout-mini-timer-drag-handle {
-  cursor: grab;
-  touch-action: none;
-}
-
-.scout-mini-timer-float.dragging .scout-mini-timer-drag-handle {
-  cursor: grabbing;
-}
-
-/* Where the timer lives until someone drags it out: one row in the scouting header. */
-.scout-mini-timer-docked {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  grid-template-areas: 'clock controls' 'status controls';
-  align-items: center;
-  column-gap: 8px;
-  row-gap: 2px;
-}
-
-.scout-mini-timer-docked .scout-mini-timer-top { grid-area: clock; justify-content: flex-start; }
-.scout-mini-timer-docked .scout-mini-timer-bottom { grid-area: status; }
-.scout-mini-timer-docked .scout-mini-timer-controls { grid-area: controls; }
-.scout-mini-timer-docked .scout-mini-timer-clock { font-size: var(--font-size-xl); }
-.scout-mini-timer-docked .scout-mini-timer-btn { min-width: 32px; height: 32px; }
-
-/* The header folds to a narrow pill, then to an icon rail; the clock and its buttons stay. */
-.scout-sidebar-hub.collapsed .scout-mini-timer-docked { column-gap: 4px; padding-bottom: 6px; }
-.scout-sidebar-hub.collapsed .scout-mini-timer-docked .scout-mini-timer-clock { font-size: var(--font-size-sm); }
-.scout-sidebar-hub.collapsed .scout-mini-timer-docked .scout-mini-timer-btn { min-width: 28px; height: 28px; }
-.scout-sidebar-hub.collapsed .scout-mini-timer-docked :is(.scout-mini-timer-bottom, .center-chip) { display: none; }
-.scout-mini-timer-docked.rail { grid-template-columns: minmax(0, 1fr); grid-template-areas: 'clock' 'controls'; row-gap: 4px; justify-items: center; }
-.scout-mini-timer-docked.rail .scout-mini-timer-controls { flex-direction: column; }
-
-.scout-mini-timer-clock {
-  font-size: var(--font-size-base);
-  line-height: 1;
-  letter-spacing: 0.04em;
-  font-variant-numeric: tabular-nums;
-  color: var(--color-text);
-}
-
-.scout-mini-timer-top .center-chip {
-  min-height: 17px;
-  font-size: var(--font-size-legacy-10);
-  padding: 1px 6px;
-}
-
-.scout-mini-timer-bottom {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-}
-
-.scout-mini-timer-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 999px;
-  background: #73889c;
-  flex-shrink: 0;
-}
-
-.scout-mini-timer-dot.live {
-  background: var(--color-accent-strong);
-  box-shadow: 0 0 0 4px rgba(48, 177, 113, 0.18);
-}
-
-.scout-mini-timer-bottom small {
-  color: var(--color-text-muted);
-  font-size: var(--font-size-legacy-11);
-  letter-spacing: 0.01em;
-  line-height: 1.2;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.scout-mini-timer-controls {
-  display: flex;
-  justify-content: flex-end;
-  gap: 4px;
-}
-
-.scout-mini-timer-btn {
-  min-width: 20px;
-  height: 20px;
-  border-radius: 7px;
-  border: 1px solid var(--ui-border);
-  background: color-mix(in srgb, var(--ui-surface-soft) 92%, transparent);
-  color: var(--color-text);
-  font-size: var(--font-size-legacy-10);
-  font-weight: 700;
-  line-height: 1;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  padding: 0;
-  touch-action: manipulation;
-}
-
-.scout-control-card {
-  border: 1px solid var(--color-border);
-  border-radius: 12px;
-  background: var(--color-surface);
-  padding: 10px;
-  display: grid;
-  gap: 8px;
-}
-
-.scout-control-card h4 {
-  margin: 0;
-  font-size: var(--font-size-sm);
-  text-transform: uppercase;
-  letter-spacing: 0.03em;
-  color: var(--color-text);
-}
-
-.scout-card-note {
-  margin: 0;
-  font-size: var(--font-size-2xs);
-  color: var(--color-text-muted);
-  line-height: 1.35;
-}
-
-.scout-strategy-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
-}
-
-.scout-driver-grid {
-  display: grid;
-  grid-template-columns: minmax(170px, 210px) minmax(0, 1fr);
-  gap: 10px;
-  align-items: start;
-}
-
-.scout-driver-score {
-  border: 1px solid var(--color-border);
-  border-radius: 12px;
-  background: var(--color-surface);
-  padding: 10px;
-  display: grid;
-  gap: 4px;
-  justify-items: start;
-}
-
-.scout-driver-score span {
-  color: var(--color-text-muted);
-  font-size: var(--font-size-2xs);
-  text-transform: uppercase;
-  letter-spacing: 0.03em;
-}
-
-.scout-driver-score strong {
-  font-size: var(--font-size-2xl);  /* demoted: Scouting hero is the clock */
-  color: var(--color-text);
-  line-height: 1;
-}
-
-.scout-driver-score small {
-  color: var(--color-text-muted);
-  font-size: var(--font-size-2xs);
-}
-
-.scout-driver-breakdown {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(105px, 1fr));
-  gap: 8px;
-  min-width: 0;
-}
-
-.scout-driver-breakdown > div {
-  border: 1px solid var(--color-border);
-  border-radius: 10px;
-  background: var(--color-surface);
-  padding: 8px;
-  display: grid;
-  gap: 4px;
-  min-width: 0;
-}
-
-.scout-driver-breakdown span {
-  color: var(--color-text-muted);
-  font-size: var(--font-size-2xs);
-  overflow-wrap: anywhere;
-}
-
-.scout-driver-breakdown strong {
-  color: var(--color-text);
-  font-size: var(--font-size-md);
-}
-
 .scout-profile-grid {
   display: grid;
   gap: 8px;
@@ -3408,74 +3116,6 @@ select.center-input option,
   background: rgba(41, 167, 105, 0.22);
 }
 
-.scout-score-shell {
-  display: grid;
-  gap: 10px;
-}
-
-.scout-score-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
-}
-
-.scout-score-card {
-  border: 1px solid var(--color-border);
-  border-radius: 12px;
-  background: var(--color-surface);
-  padding: 10px;
-  display: grid;
-  gap: 4px;
-}
-
-.scout-score-card span {
-  color: var(--color-text-muted);
-  font-size: var(--font-size-2xs);
-  text-transform: uppercase;
-  letter-spacing: 0.03em;
-}
-
-.scout-score-card strong {
-  color: var(--color-text);
-  font-size: var(--font-size-2xl);  /* demoted: Scouting hero is the clock */
-  line-height: 1;
-}
-
-.scout-score-card small {
-  color: var(--color-text-muted);
-  font-size: var(--font-size-2xs);
-}
-
-.scout-pros-cons-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
-}
-
-.scout-list-block {
-  border: 1px solid var(--color-border);
-  border-radius: 11px;
-  background: var(--color-surface);
-  padding: 8px;
-  display: grid;
-  gap: 5px;
-}
-
-.scout-list-block h5 {
-  margin: 0;
-  font-size: var(--font-size-sm);
-  text-transform: uppercase;
-  letter-spacing: 0.03em;
-  color: var(--color-text);
-}
-
-.scout-list-block p {
-  margin: 0;
-  font-size: var(--font-size-2xs);
-  color: var(--color-text-muted);
-  line-height: 1.35;
-}
-
 .scout-notes-shell {
   display: grid;
   gap: 8px;
@@ -3497,67 +3137,6 @@ select.center-input option,
   outline: none;
   border-color: var(--color-accent-strong);
   box-shadow: 0 0 0 2px rgba(47, 177, 115, 0.2);
-}
-
-.scout-team-summary-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
-}
-
-.scout-team-summary-card {
-  border: 1px solid var(--color-border);
-  border-radius: 12px;
-  background: var(--color-surface);
-  padding: 10px;
-  display: grid;
-  gap: 8px;
-}
-
-.scout-team-summary-card header {
-  display: grid;
-  gap: 2px;
-}
-
-.scout-team-summary-card h4 {
-  margin: 0;
-  font-size: var(--font-size-md);
-  letter-spacing: 0.01em;
-}
-
-.scout-team-summary-card small {
-  color: var(--color-text-muted);
-  font-size: var(--font-size-2xs);
-}
-
-.scout-team-summary-card > p {
-  margin: 0;
-  color: var(--color-text-muted);
-  font-size: var(--font-size-2xs);
-  line-height: 1.38;
-}
-
-.scout-team-summary-notes {
-  border: 1px solid var(--color-border);
-  border-radius: 10px;
-  background: var(--color-surface-soft);
-  padding: 8px;
-  display: grid;
-  gap: 4px;
-}
-
-.scout-team-summary-notes strong {
-  font-size: var(--font-size-2xs);
-  text-transform: uppercase;
-  letter-spacing: 0.03em;
-  color: var(--color-text);
-}
-
-.scout-team-summary-notes p {
-  margin: 0;
-  color: var(--color-text-muted);
-  font-size: var(--font-size-2xs);
-  line-height: 1.35;
 }
 
 .center-table td .center-actions-row.compact {
@@ -3895,34 +3474,16 @@ select.center-input option,
 }
 
 .product-shell.theme-light .scout-team-chip,
-.product-shell.theme-light .scout-opponent-section,
 .product-shell.theme-light .scout-opponent-chip,
-.product-shell.theme-light .scout-control-card,
-.product-shell.theme-light .scout-driver-score,
-.product-shell.theme-light .scout-driver-breakdown > div,
 .product-shell.theme-light .scout-profile-chip,
-.product-shell.theme-light .scout-score-card,
-.product-shell.theme-light .scout-list-block,
-.product-shell.theme-light .scout-timer-shell,
-.product-shell.theme-light .scout-notes-input,
-.product-shell.theme-light .scout-team-summary-card,
-.product-shell.theme-light .scout-team-summary-notes {
+.product-shell.theme-light .scout-notes-input {
   border-color: var(--color-border);
   background: var(--color-surface-soft);
   color: var(--color-text);
 }
 
 .product-shell.theme-light .scout-team-chip small,
-.product-shell.theme-light .scout-card-note,
-.product-shell.theme-light .scout-opponent-head small,
-.product-shell.theme-light .scout-opponent-chip small,
-.product-shell.theme-light .scout-driver-breakdown span,
-.product-shell.theme-light .scout-score-card span,
-.product-shell.theme-light .scout-score-card small,
-.product-shell.theme-light .scout-list-block p,
-.product-shell.theme-light .scout-team-summary-card small,
-.product-shell.theme-light .scout-team-summary-card > p,
-.product-shell.theme-light .scout-team-summary-notes p {
+.product-shell.theme-light .scout-opponent-chip small {
   color: var(--color-text-muted);
 }
 
@@ -3955,26 +3516,9 @@ select.center-input option,
   color: #1d382d;
 }
 
-.product-shell.theme-light .scout-score-card strong,
-.product-shell.theme-light .scout-list-block h5,
-.product-shell.theme-light .scout-team-summary-notes strong {
-  color: #25384e;
-}
-
 .product-shell.theme-light .scout-notes-input:focus {
   border-color: #67aa80;
   box-shadow: 0 0 0 2px rgba(62, 149, 102, 0.2);
-}
-
-@media (max-width: 1320px) {
-
-  .scout-main-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .scout-secondary-grid {
-    grid-template-columns: 1fr;
-  }
 }
 
 @media (max-width: 1120px) {
@@ -4030,23 +3574,10 @@ select.center-input option,
     top: auto;
   }
   .compare-highlights-grid,
-  .compare-deep-grid,
-  .compare-pros-cons-grid,
-  .scout-main-grid,
-  .scout-score-grid,
-  .scout-pros-cons-grid,
-  .scout-strategy-grid,
-  .scout-opponent-grid,
-  .scout-team-summary-grid {
+.compare-deep-grid,
+.compare-pros-cons-grid,
+.scout-opponent-grid {
     grid-template-columns: 1fr;
-  }
-
-  .scout-driver-grid {
-    grid-template-columns: 1fr;
-  }
-
-  .scout-driver-breakdown {
-    grid-template-columns: repeat(auto-fit, minmax(105px, 1fr));
   }
 
   .scout-team-grid {
@@ -4159,25 +3690,4 @@ select.center-input option,
 
 .page-view-menu-item--secondary:not(.active) {
   font-weight: var(--font-weight-normal);
-}
-
-/* ── Live phase emphasis ────────────────────────────────────────────
-   While the match clock runs, the capture card for the phase the match is
-   actually in gets an accent edge. Emphasis by addition only: the other cards
-   keep their contrast, because a scout catching up on teleop counts during
-   endgame still has to read them. */
-.surface-card.scout-phase-now {
-  border-color: color-mix(in srgb, var(--color-accent-strong) 62%, var(--color-border));
-  box-shadow: inset 3px 0 0 var(--color-accent-strong);
-}
-
-.surface-card.scout-phase-now .surface-card-head h3::after {
-  content: 'now';
-  font-size: var(--font-size-2xs);
-  font-weight: var(--font-weight-semibold);
-  letter-spacing: var(--letter-spacing-wide);
-  text-transform: uppercase;
-  color: var(--color-accent-text);
-  margin-left: var(--space-2);
-  vertical-align: 2px;
 }

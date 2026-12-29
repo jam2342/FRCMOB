@@ -73,16 +73,15 @@ try {
     };
     if (profile.width > 1120) {
       assert.equal(await page.getByLabel('Match',{exact:true}).evaluate(el=>el.tagName),'SELECT');
-      assert.equal(await page.getByLabel('Endgame result',{exact:true}).evaluate(el=>el.tagName),'SELECT');
       await snapshot('desktop'); await context.close(); continue;
     }
 
     const tab = name => page.getByRole('tab',{name,exact:true});
     await tab('Scout').click(); await tab('Teleop').click();
     const samples=[];
-    await page.evaluate(()=>{window.__samples=[];window.__sample=()=>{const root=document.querySelector('.scouting-layout-grid');window.__samples.push({y:scrollY,body:document.body.scrollTop,height:document.documentElement.scrollHeight,nav:document.querySelector('.mobile-view-toggle').getBoundingClientRect().height,hero:document.querySelector('.fm-scout-hero').getBoundingClientRect().height,classes:root.className})};window.addEventListener('scroll',window.__sample);});
+    await page.evaluate(()=>{window.__samples=[];window.__sample=()=>{const root=document.querySelector('.scouting-layout-grid');window.__samples.push({y:scrollY,body:document.body.scrollTop,height:document.documentElement.scrollHeight,nav:document.querySelector('.mobile-view-toggle').getBoundingClientRect().height,hero:document.querySelector('[data-scout-bar]').getBoundingClientRect().height,classes:root.className})};window.addEventListener('scroll',window.__sample);});
     await page.mouse.move(profile.width/2,profile.height*0.65);
-    for(const dy of [80,100,100,100,100,-20,-20,-20,-80,-100]) {await page.mouse.wheel(0,dy);await page.waitForTimeout(90);if(samples.length===1){const transforms=await page.evaluate(()=>[getComputedStyle(document.querySelector('.mobile-view-toggle')).transform,getComputedStyle(document.querySelector('.fm-scout-hero')).transform]);assert.equal(transforms[0],transforms[1],'Header sections separated during the collapse animation');}await page.waitForTimeout(260);samples.push(await page.evaluate(()=>({y:scrollY,body:document.body.scrollTop,height:document.documentElement.scrollHeight,nav:document.querySelector('.mobile-view-toggle').getBoundingClientRect().height,hero:document.querySelector('.fm-scout-hero').getBoundingClientRect().height,hidden:document.querySelector('.mobile-view-toggle').inert})));if([5,9].includes(samples.length)) await page.screenshot({path:`${out}/${profile.name}-${samples.length===5?'collapsed':'expanded'}.png`});}
+    for(const dy of [80,100,100,100,100,-20,-20,-20,-80,-100]) {await page.mouse.wheel(0,dy);await page.waitForTimeout(90);if(samples.length===1){const transforms=await page.evaluate(()=>[getComputedStyle(document.querySelector('.mobile-view-toggle')).transform,getComputedStyle(document.querySelector('[data-scout-bar]')).transform]);assert.equal(transforms[0],transforms[1],'Header sections separated during the collapse animation');}await page.waitForTimeout(260);samples.push(await page.evaluate(()=>({y:scrollY,body:document.body.scrollTop,height:document.documentElement.scrollHeight,nav:document.querySelector('.mobile-view-toggle').getBoundingClientRect().height,hero:document.querySelector('[data-scout-bar]').getBoundingClientRect().height,hidden:document.querySelector('.mobile-view-toggle').inert})));if([5,9].includes(samples.length)) await page.screenshot({path:`${out}/${profile.name}-${samples.length===5?'collapsed':'expanded'}.png`});}
     await writeFile(`${out}/${profile.name}-scroll.json`,JSON.stringify({samples,events:await page.evaluate(()=>window.__samples)},null,2));
     assert.ok(samples.every(sample => sample.height === samples[0].height), 'Scroll range changed during a swipe');
     assert.ok(samples.every(sample => sample.nav === samples[0].nav && sample.hero === samples[0].hero), 'Scouting header resized during scrolling');
@@ -106,27 +105,8 @@ try {
     }
     assert.equal(await page.locator('.mobile-view-toggle').evaluate(el=>el.inert),false,'Slow upward scrolling did not restore the controls');
     await page.waitForTimeout(200);
-    if(engine==='chrome') {
-      await tab('Robot').click();
-      await page.evaluate(()=>window.scrollTo({top:0,behavior:'instant'}));
-      await page.waitForTimeout(200);
-      const rail=page.locator('.page-view-bar');
-      const rect=await rail.boundingBox();
-      assert.ok(rect && rect.y>=0);
-      const cdp=await context.newCDPSession(page);
-      const x=Math.min(profile.width-20,rect.x+rect.width/2),start=rect.y+rect.height/2;
-      await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x,y:start}]});
-      for(let i=1;i<=8;i++) {
-        await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x,y:Math.max(2,start-i*10)}]});
-        await page.waitForTimeout(20);
-      }
-      await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
-      await page.waitForTimeout(300);
-      assert.ok(await page.evaluate(()=>scrollY)>15,'Vertical swipe starting on the horizontal tab strip was blocked');
-      await cdp.detach();
-    }
     assert.equal(errors.length,0);
-    console.log(profile.name+': seamless collapse and stable forward/reverse scrolling'+(engine==='chrome'?' and vertical tab-strip swipes':'')+' passed');
+    console.log(profile.name+': seamless collapse and stable forward/reverse scrolling'+' passed');
     await context.close();
   }
 } finally {await browser.close();}

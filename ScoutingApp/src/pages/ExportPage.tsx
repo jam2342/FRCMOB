@@ -304,8 +304,7 @@ function ExportPageContent() {
       const headers = [
         'room_key', 'scout_profile', 'event_key', 'match_key', 'team_key',
         'created_at', 'entry_source', 'notes', 'tags',
-        'total_points', 'driver_score_0_100', 'manual_rating_0_100',
-        'scouting_api_rating_0_100', 'overall_scout_rating_0_100',
+        'total_points',
         ...sortedPointKeys.map((key) => `points_${key}`),
         ...sortedFormKeys.map((key) => `form_${key}`),
       ];
@@ -328,10 +327,6 @@ function ExportPageContent() {
           (entry.notes as string) ?? '',
           normalizeNoteTags(entry.tags).join('; '),
           item.scores?.total_points ?? '',
-          item.scores?.driver_score_0_100 ?? '',
-          item.scores?.manual_rating_0_100 ?? '',
-          item.scores?.scouting_api_rating_0_100 ?? '',
-          item.scores?.overall_scout_rating_0_100 ?? '',
           ...sortedPointKeys.map((key) => points[key] ?? ''),
           ...sortedFormKeys.map((key) => form[key] ?? ''),
         ];

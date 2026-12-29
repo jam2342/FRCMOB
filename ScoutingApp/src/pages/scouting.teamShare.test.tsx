@@ -120,7 +120,7 @@ describe('Scouting team-room sharing and labels', () => {
     vi.mocked(ensureTeamRoom).mockResolvedValue(teamRoomFor('room-test', '2026week0'));
     const callsBefore = vi.mocked(saveScoutingRoomEntry).mock.calls.length;
     render(<MemoryRouter initialEntries={['/scouting?event=2026week0']}><ScoutingPage /></MemoryRouter>);
-    await screen.findByText('Shared 1 saved report with your team.', undefined, FIND_TIMEOUT);
+    await screen.findByText('Shared 1 report with your team.', undefined, FIND_TIMEOUT);
     expect(vi.mocked(saveScoutingRoomEntry).mock.calls.slice(callsBefore)).toHaveLength(1);
     expect(saveScoutingRoomEntry).toHaveBeenLastCalledWith('room-test', expect.objectContaining({client_entry_id:'phone-only'}));
     // The entries are written to storage just after the message renders.

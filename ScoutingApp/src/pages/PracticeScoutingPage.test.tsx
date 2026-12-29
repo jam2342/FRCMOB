@@ -38,7 +38,7 @@ it('scouts a played robot and checks the report against the official result', as
   fireEvent.change(screen.getByLabelText('Endgame'), { target: { value: 'climb_level_1' } });
   fireEvent.click(screen.getByRole('button', { name: 'Check my report' }));
   expect(screen.getByText('1 of 2 right')).toBeInTheDocument();
-  expect(screen.getByText('You: Climbed 1 level · Official: Climbed 2 levels')).toBeInTheDocument();
+  expect(screen.getByText('You: Climb L1 · Official: Climb L2')).toBeInTheDocument();
 
   fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
   expect(screen.queryByText('1 of 2 right')).not.toBeInTheDocument();

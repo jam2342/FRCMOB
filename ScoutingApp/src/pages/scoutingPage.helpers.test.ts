@@ -1,47 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
   EMPTY_FORM,
-  currentSidebarWidth,
-  floatingTimerBounds,
-  readStoredFloatingTimerPosition,
-  SCOUTING_TIMER_FLOAT_STORAGE,
   applyAutoScoutDraftPayload,
   buildSavedScoutingEntry,
-  driverCompetency,
-  manualScoutingRating,
   normalizeEntry,
-  overallScoutRating,
   pointsFromForm,
 } from './scoutingPage.helpers';
-
-function buildRatings(form = EMPTY_FORM) {
-  const points = pointsFromForm(form);
-  const driver = driverCompetency(form);
-  const manual = manualScoutingRating(form, driver);
-  const overall = overallScoutRating(points, manual, driver);
-  return { points, driver, manual, overall };
-}
-
-describe('overall scout rating points scale', () => {
-  // Midpoints came from an earlier game (27 total points), so any REBUILT robot
-  // scoring fuel read as maximum. A typical robot should now sit mid-scale.
-  function pointsComponent(auto: number, teleop: number) {
-    const base = buildRatings();
-    const points = { ...base.points, auto, teleop, endgame: 0, total: auto + teleop };
-    return overallScoutRating(points, base.manual, base.driver).components.points_0_100;
-  }
-
-  it('separates a typical robot from an elite one', () => {
-    const typical = pointsComponent(9, 28);
-    const elite = pointsComponent(25, 100);
-    const weak = pointsComponent(2, 8);
-    expect(weak).toBeLessThan(typical);
-    expect(typical).toBeLessThan(elite);
-    expect(typical).toBeGreaterThan(25);
-    expect(typical).toBeLessThan(60);
-    expect(elite).toBeGreaterThan(65);
-  });
-});
 
 describe('scoutingPage helpers', () => {
   it('merges auto-scout draft patches into the live form without clobbering unrelated fields', () => {
@@ -83,7 +47,7 @@ describe('scoutingPage helpers', () => {
         },
       },
     });
-    const { points, driver, manual, overall } = buildRatings(form);
+    const points = pointsFromForm(form);
 
     const entry = buildSavedScoutingEntry({
       saved_at_ms: 1_710_000_000_000,
@@ -99,11 +63,6 @@ describe('scoutingPage helpers', () => {
       station: 'r1',
       points,
       form,
-      driver_competency: driver,
-      manual_rating: manual,
-      overall_scout_rating: overall,
-      scouting_api_rating: null,
-      api_snapshot: null,
       notes: 'Robot crossed the mobility line cleanly.\nHuman note.',
       entry_source: 'reviewed_auto',
       auto_scout_meta: {
@@ -143,7 +102,7 @@ describe('scoutingPage helpers', () => {
       ...EMPTY_FORM,
       teleop_scored: 5,
     };
-    const { points, driver, manual, overall } = buildRatings(form);
+    const points = pointsFromForm(form);
 
     const entry = buildSavedScoutingEntry({
       saved_at_ms: 1_710_000_010_000,
@@ -159,11 +118,6 @@ describe('scoutingPage helpers', () => {
       station: 'b2',
       points,
       form,
-      driver_competency: driver,
-      manual_rating: manual,
-      overall_scout_rating: overall,
-      scouting_api_rating: null,
-      api_snapshot: null,
       notes: 'Manual scout only.',
       entry_source: 'manual',
       auto_scout_meta: {
@@ -183,72 +137,6 @@ describe('scoutingPage helpers', () => {
     expect(entry.entry_source).toBe('manual');
     expect(entry.auto_scout_meta).toBeNull();
     expect(entry.field_overrides).toBeNull();
-  });
-});
-
-describe('floating timer placement', () => {
-  function withSidebar(width: string) {
-    const shell = document.createElement('div');
-    shell.className = 'product-shell';
-    shell.style.setProperty('--ps-sidebar-current-width', width);
-    document.body.appendChild(shell);
-    return () => shell.remove();
-  }
-
-  it('reports no sidebar below the desktop breakpoint', () => {
-    const cleanup = withSidebar('260px');
-    // The rail is off screen under 1120px, so the timer may use the full width.
-    expect(currentSidebarWidth(900)).toBe(0);
-    expect(currentSidebarWidth(1120)).toBe(0);
-    cleanup();
-  });
-
-  it('reads the live sidebar width on desktop', () => {
-    const cleanup = withSidebar('260px');
-    expect(currentSidebarWidth(1440)).toBe(260);
-    cleanup();
-  });
-
-  it('follows the sidebar when it collapses', () => {
-    const cleanup = withSidebar('74px');
-    expect(currentSidebarWidth(1440)).toBe(74);
-    cleanup();
-  });
-
-  it('starts docked, and floats only where it was dragged to', () => {
-    window.localStorage.removeItem(SCOUTING_TIMER_FLOAT_STORAGE);
-    expect(readStoredFloatingTimerPosition()).toBeNull();
-    window.localStorage.setItem(SCOUTING_TIMER_FLOAT_STORAGE, 'null');
-    expect(readStoredFloatingTimerPosition()).toBeNull();
-    window.localStorage.setItem(SCOUTING_TIMER_FLOAT_STORAGE, '{"x":412,"y":96}');
-    expect(readStoredFloatingTimerPosition()).toEqual({ x: 412, y: 96 });
-    window.localStorage.removeItem(SCOUTING_TIMER_FLOAT_STORAGE);
-  });
-
-  it('will not let a drag put the timer back over the nav', () => {
-    const cleanup = withSidebar('260px');
-    // floatingTimerBounds reads the viewport itself; jsdom defaults to 1024,
-    // which is below the breakpoint where the rail exists.
-    const originalWidth = window.innerWidth;
-    Object.defineProperty(window, 'innerWidth', { value: 1440, configurable: true });
-    expect(floatingTimerBounds().minX).toBeGreaterThan(260);
-    Object.defineProperty(window, 'innerWidth', { value: originalWidth, configurable: true });
-    cleanup();
-  });
-});
-
-describe('merging server copies of a report', () => {
-  it("keeps the phone's API snapshot when the server's copy has none", async () => {
-    const { mergeEntry, replaceRoomEntries, normalizeEntry } = await import('./scoutingPage.helpers');
-    const base = normalizeEntry({ id: 'e1', event_key: '2026arc', match_key: '2026arc_qm1', team_key: 'frc254', scout_profile: 'Sam' })!;
-    const local = { ...base, api_snapshot: { team_key: 'frc254' } as never, scouting_api_rating: { rating: 80 } as never };
-    const fromServer = { ...base, room_key: 'room-a', server_synced: true };
-    const merged = mergeEntry([local], fromServer).find((row) => row.id === 'e1')!;
-    expect(merged.api_snapshot).toEqual({ team_key: 'frc254' });
-    expect(merged.scouting_api_rating).toEqual({ rating: 80 });
-    expect(merged.server_synced).toBe(true);
-    const replaced = replaceRoomEntries([local], 'room-a', [fromServer]).find((row) => row.id === 'e1')!;
-    expect(replaced.api_snapshot).toEqual({ team_key: 'frc254' });
   });
 });
 

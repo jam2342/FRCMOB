@@ -70,13 +70,3 @@ export const SEASON_BENCHMARKS = {
   eliteFuelPerActiveMin: 170,
   eliteAutoPoints: 75,
 } as const;
-
-// Where a scouted robot's points sit on the overall scout rating: the midpoint is a
-// typical 2026 robot (Statbotics season p50 per robot) and the spread puts a p90
-// robot near the top. The old midpoints (4.5 auto, 16 teleop, 27 total) came from an
-// earlier game, so nearly every REBUILT robot read as maximum.
-export const SCOUT_POINTS_SCALE = {
-  auto: { midpoint: 9, spread: 5.5 },
-  teleop: { midpoint: 28, spread: 24 },
-  total: { midpoint: 37, spread: 30 },
-} as const;

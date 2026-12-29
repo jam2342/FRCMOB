@@ -26,13 +26,13 @@ it('clears a robot that is not in the newly chosen match', async () => {
   room.schedule = [match(1), { ...match(3), red: [{team_key:'frc1',team_number:1,station:'r1'}], blue: [{team_key:'frc2',team_number:2,station:'b1'}] }];
   vi.mocked(getEventSchedule).mockResolvedValue({matches:room.schedule,event_name:'Week 0'} as never);
   mount('/scouting?event=2026week0&match=2026week0_qm1&team=frc254');
-  await waitFor(() => expect(screen.getByRole('region',{name:'Mobile scouting quick context'})).toHaveTextContent('#254'));
+  await waitFor(() => expect(screen.getByRole('region',{name:'Report in progress'})).toHaveTextContent('#254'));
   fireEvent.click(screen.getByRole('tab',{name:'Robot'}));
   fireEvent.click(screen.getByRole('button',{name:'Qual 3'}));
   await waitFor(() => expect(screen.queryByRole('button',{name:/#254.*Red 2/})).not.toBeInTheDocument());
   fireEvent.click(screen.getByRole('tab',{name:'Scout'}));
-  expect(screen.getByRole('region',{name:'Mobile scouting quick context'})).not.toHaveTextContent('#254');
-  expect(screen.getByText('Pick the team you are scouting.')).toBeInTheDocument();
+  expect(screen.getByRole('region',{name:'Report in progress'})).not.toHaveTextContent('#254');
+  expect(screen.getByText('Pick a robot.')).toBeInTheDocument();
 },20000);
 
 it.each([
@@ -82,13 +82,13 @@ it('keeps a joined room key and Copy visible when Room tools is closed', async (
   const summary = screen.getByText(/Room tools/);
   fireEvent.click(summary);
   fireEvent.change(screen.getByLabelText('Scouting room key'),{target:{value:'room-test'}});
-  fireEvent.click(screen.getByRole('button',{name:'Join Room'}));
+  fireEvent.click(screen.getByRole('button',{name:'Join'}));
   const status = screen.getByRole('status',{name:'Room connection'});
-  await waitFor(() => expect(within(status).getByRole('button',{name:'Copy Key'})).toBeInTheDocument());
+  await waitFor(() => expect(within(status).getByRole('button',{name:'Copy key'})).toBeInTheDocument());
   fireEvent.click(summary);
   expect(summary.closest('details')).not.toHaveAttribute('open');
   expect(status).toHaveTextContent('room-test');
-  expect(within(status).getByRole('button',{name:'Copy Key'})).toBeInTheDocument();
+  expect(within(status).getByRole('button',{name:'Copy key'})).toBeInTheDocument();
 },20000);
 
 it('flags a robot to the room the moment a scout taps Broke down, and keeps the tag for the report', async () => {
@@ -102,10 +102,10 @@ it('flags a robot to the room the moment a scout taps Broke down, and keeps the 
     constructor() { sockets.push(this as never); }
   });
   mount('/scouting?event=2026week0&match=2026week0_qm1&team=frc254');
-  await waitFor(() => expect(screen.getByRole('region',{name:'Mobile scouting quick context'})).toHaveTextContent('#254'));
+  await waitFor(() => expect(screen.getByRole('region',{name:'Report in progress'})).toHaveTextContent('#254'));
   fireEvent.click(screen.getByText(/Room tools/));
   fireEvent.change(screen.getByLabelText('Scouting room key'),{target:{value:'room-test'}});
-  fireEvent.click(screen.getByRole('button',{name:'Join Room'}));
+  fireEvent.click(screen.getByRole('button',{name:'Join'}));
   await waitFor(() => expect(sockets.length).toBeGreaterThan(0));
   sockets.at(-1)!.onopen?.();
   fireEvent.click(screen.getByRole('tab',{name:'Scout'}));

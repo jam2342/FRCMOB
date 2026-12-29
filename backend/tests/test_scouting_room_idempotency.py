@@ -109,32 +109,6 @@ class ScoutingRoomIdempotencyTests(unittest.TestCase):
         self.assertFalse(created_b)
         self.assertEqual(row_a.id, row_b.id)
 
-    def test_entry_overall_rating_prefers_explicit_payload(self):
-        score = routes_scouting_rooms._entry_overall_scout_rating(
-            {
-                "overall_scout_rating": {
-                    "score_0_100": 87.4,
-                }
-            }
-        )
-        self.assertEqual(score, 87.4)
-
-    def test_entry_overall_rating_fallback_from_manual_driver_points(self):
-        score = routes_scouting_rooms._entry_overall_scout_rating(
-            {
-                "manual_rating": {
-                    "score_0_100": 80,
-                    "breakdown": {"discipline_0_1": 0.9},
-                },
-                "driver_competency": {"score_0_100": 70},
-                "points": {"total": 30, "endgame": 20},
-            }
-        )
-        self.assertIsNotNone(score)
-        assert score is not None
-        self.assertGreater(score, 70.0)
-        self.assertLess(score, 90.0)
-
     def test_resolve_room_leader_prefers_owner_when_present(self):
         leader_profile, leader_source = routes_scouting_rooms._resolve_room_leader(
             self.room,

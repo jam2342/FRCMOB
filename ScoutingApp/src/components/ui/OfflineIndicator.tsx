@@ -8,6 +8,7 @@ import { clearSyncIssue, lastSyncIssue } from '../../features/offline/syncReceip
 import { useOnlineStatus } from '../../hooks/useOnlineStatus';
 import { flush, type DroppedMutationInfo } from '../../utils/offlineQueue';
 import { downloadCsv } from '../../utils/csvExport';
+import { MATCH_FIELDS } from '../../config/gameFields';
 
 const SCOUTING_ENTRIES_STORAGE = 'scouting_manual_entries_v2';
 
@@ -39,19 +40,12 @@ function downloadLocalEntriesCsv() {
     'id', 'saved_at', 'scout_profile', 'event_key', 'match_key', 'match_display',
     'team_key', 'team_label', 'alliance', 'station', 'entry_source', 'notes',
     'points_auto', 'points_teleop', 'points_endgame', 'points_total',
-    'auto_mobility', 'auto_scored', 'auto_missed', 'auto_cycles',
-    'teleop_scored', 'teleop_missed', 'teleop_cycles', 'teleop_drops',
-    'endgame_mode', 'foul_count',
-    'driver_score_0_100', 'manual_rating_score_0_100', 'overall_scout_score_0_100',
+    ...MATCH_FIELDS.map((field) => field.key),
   ];
   const rows: unknown[][] = entries.map((entry) => {
     const e = asRecord(entry);
     const points = asRecord(e['points']);
     const form = asRecord(e['form']);
-    const driverCompetency = asRecord(e['driver_competency']);
-    const manualRating = asRecord(e['manual_rating']);
-    const overallScoutRating = asRecord(e['overall_scout_rating']);
-
     return [
       csvCell(e['id']),
       formatSavedAt(e['saved_at_ms']),
@@ -69,19 +63,7 @@ function downloadLocalEntriesCsv() {
       csvCell(points['teleop']),
       csvCell(points['endgame']),
       csvCell(points['total']),
-      csvCell(form['auto_mobility']),
-      csvCell(form['auto_scored']),
-      csvCell(form['auto_missed']),
-      csvCell(form['auto_cycles']),
-      csvCell(form['teleop_scored']),
-      csvCell(form['teleop_missed']),
-      csvCell(form['teleop_cycles']),
-      csvCell(form['teleop_drops']),
-      csvCell(form['endgame_mode']),
-      csvCell(form['foul_count']),
-      csvCell(driverCompetency['score_0_100']),
-      csvCell(manualRating['score_0_100']),
-      csvCell(overallScoutRating['score_0_100']),
+      ...MATCH_FIELDS.map((field) => csvCell(form[field.key])),
     ];
   });
 
