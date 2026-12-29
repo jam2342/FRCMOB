@@ -1,0 +1,46 @@
+.info { display: grid; gap: var(--space-5); min-width: 0; }
+.group { display: grid; gap: var(--space-2); min-width: 0; }
+
+.head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); font-size: var(--font-size-sm); }
+.head h4 { margin: 0; font-size: var(--font-size-md); font-weight: var(--font-weight-semibold); color: var(--color-text); }
+
+.note { margin: 0; font-size: var(--font-size-base); color: var(--color-text-muted); }
+.build { width: fit-content; padding-block: var(--space-1); font-size: var(--font-size-sm); }
+
+.rankings { display: grid; }
+
+.rankRow {
+  display: grid;
+  grid-template-columns: 1.25rem 22px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 38px;
+  padding: 0;
+  border: 0;
+  border-top: 1px solid var(--color-border);
+  border-radius: 0;
+  background: transparent;
+  color: var(--color-text);
+  font: inherit;
+  font-size: var(--font-size-sm);
+  font-variant-numeric: tabular-nums;
+  text-align: left;
+  cursor: pointer;
+}
+
+.rankRow:first-child { border-top: 0; }
+.rankRow:focus-visible { outline: var(--focus-ring-width) solid var(--focus-ring-color); outline-offset: -2px; }
+.rank, .record { color: var(--color-text-muted); }
+.team { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.embed { position: relative; aspect-ratio: 16 / 9; overflow: hidden; border-radius: var(--radius-md); background: var(--color-surface-muted); }
+.embed > * { width: 100%; height: 100%; border: 0; }
+
+@media (hover: hover) {
+  .rankRow:hover { background: var(--row-bg-hover); }
+}
+
+@media (max-width: 1120px) {
+  .rankRow { min-height: var(--touch-target-min); }
+  .head a, .build { padding-block: var(--space-3); }
+}

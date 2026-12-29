@@ -125,6 +125,30 @@ export function sortHomeFeedMatches(matches: EventScheduleItem[], nowMs: number)
   ];
 }
 
+// A match whose clock ran out with no result yet says nothing on Home, so it isn't listed.
+export function hasSomethingToShow(match: EventScheduleItem, nowMs: number): boolean {
+  return resolveHomeMatchState(match, nowMs) !== 'ended'
+    || hasResolvedMatchScores(match) || Boolean(match.winner_alliance) || Boolean(match.is_completed);
+}
+
+// The few matches an event shows before "Show all": what's live, what's next, then the latest
+// results. Upcoming and results share the room, and either takes what the other leaves.
+// `sorted` is in sortHomeFeedMatches order, so each group already runs the right way.
+export function previewHomeMatches(sorted: EventScheduleItem[], nowMs: number, limit: number): EventScheduleItem[] {
+  if (sorted.length <= limit) return sorted;
+  const live: EventScheduleItem[] = [];
+  const next: EventScheduleItem[] = [];
+  const ended: EventScheduleItem[] = [];
+  for (const match of sorted) {
+    const state = resolveHomeMatchState(match, nowMs);
+    (state === 'live' ? live : state === 'ended' ? ended : next).push(match);
+  }
+  const shownLive = live.slice(0, limit);
+  const room = limit - shownLive.length;
+  const shownNext = next.slice(0, Math.max(Math.ceil(room / 2), room - ended.length));
+  return [...shownLive, ...shownNext, ...ended.slice(0, room - shownNext.length)];
+}
+
 export function buildHomeFilterCounts(
   feedEventKeys: string[],
   scheduleByEvent: Record<string, { matches?: EventScheduleItem[] | null }>,
@@ -246,22 +270,23 @@ function dateTokenDayNumber(token: string): number | null {
   return Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])) / 86_400_000;
 }
 
-// An empty day on Home is a dead end unless it points somewhere. Returns the
-// closest day (YYYY-MM-DD) that has an event running, looking both ways;
-// a tie goes to the future because that's the day a fan can still watch.
-// `skipEventKeys` holds events whose schedule came back empty (off-season
-// events often have no match list): pointing at them just lands on another
-// empty day.
-export function nearestEventDayToken(
-  events: Pick<EventSearchItem, 'start_date' | 'end_date' | 'event_key'>[],
+type DatedEvent = Pick<EventSearchItem, 'start_date' | 'end_date' | 'event_key'>;
+
+// Every event not running on the day, nearest first. A tie goes to the future because that's
+// the day a fan can still watch. `skipEventKeys` holds events whose schedule is already
+// loaded: their real match days are known, so their calendar dates have nothing to add (and an
+// off-season event with no match list would only lead to another empty day).
+function eventsByDistance(
+  events: DatedEvent[],
   dayToken: string,
-  skipEventKeys: ReadonlySet<string> = new Set(),
-): string | null {
+  skipEventKeys: ReadonlySet<string>,
+): Array<{ key: string; token: string; distance: number; future: boolean }> {
   const target = dateTokenDayNumber(dayToken);
-  if (target === null) return null;
-  let best: { token: string; distance: number; future: boolean } | null = null;
+  if (target === null) return [];
+  const rows = [];
   for (const event of events) {
-    if (skipEventKeys.has(String(event.event_key || '').toLowerCase())) continue;
+    const key = normalizeHomeEventKey(event.event_key);
+    if (skipEventKeys.has(key)) continue;
     const start = String(event.start_date || '').slice(0, 10);
     const end = String(event.end_date || '').slice(0, 10) || start;
     const startDay = dateTokenDayNumber(start);
@@ -269,13 +294,45 @@ export function nearestEventDayToken(
     if (startDay === null || endDay === null) continue;
     if (startDay <= target && target <= endDay) continue;
     const future = startDay > target;
-    const token = future ? start : end;
-    const distance = future ? startDay - target : target - endDay;
-    if (!best || distance < best.distance || (distance === best.distance && future && !best.future)) {
-      best = { token, distance, future };
-    }
+    rows.push({ key, token: future ? start : end, distance: future ? startDay - target : target - endDay, future });
   }
-  return best ? best.token : null;
+  return rows.sort((a, b) => a.distance - b.distance || Number(b.future) - Number(a.future));
+}
+
+// The closest day (YYYY-MM-DD) with an event on the calendar, looking both ways.
+export function nearestEventDayToken(
+  events: DatedEvent[],
+  dayToken: string,
+  skipEventKeys: ReadonlySet<string> = new Set(),
+): string | null {
+  return eventsByDistance(events, dayToken, skipEventKeys)[0]?.token ?? null;
+}
+
+// Which schedules to load next when looking for the closest day with matches. An event can't
+// have a match nearer than its own dates, so once a loaded match is at least as near as
+// `withinDays`, nothing further out can beat it and the search is over.
+export function nearestUnloadedEventKeys(
+  events: DatedEvent[],
+  dayToken: string,
+  loadedEventKeys: ReadonlySet<string>,
+  limit: number,
+  withinDays = Number.POSITIVE_INFINITY,
+): string[] {
+  return eventsByDistance(events, dayToken, loadedEventKeys)
+    .filter((row) => row.distance < withinDays)
+    .slice(0, limit)
+    .map((row) => row.key);
+}
+
+export type UpcomingEvent = { event: EventSearchItem; startToken: string };
+
+// What's next on the calendar after a day, soonest first.
+export function upcomingEvents(events: EventSearchItem[], dayToken: string, limit: number): UpcomingEvent[] {
+  return events
+    .map((event) => ({ event, startToken: String(event.start_date || '').slice(0, 10) }))
+    .filter((row) => dateTokenDayNumber(row.startToken) !== null && row.startToken > dayToken)
+    .sort((a, b) => a.startToken.localeCompare(b.startToken) || a.event.name.localeCompare(b.event.name))
+    .slice(0, limit);
 }
 
 function localDayStart(ms: number): number {

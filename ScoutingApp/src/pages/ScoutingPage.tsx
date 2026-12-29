@@ -1,5 +1,5 @@
 import { setItemMakingRoom } from '../utils/apiCacheSpace';
-import { storageGet, storageRemove } from '../platform/safeStorage';
+import { storageGet, storageRemove, storageSet } from '../platform/safeStorage';
 import { TEAM_NUMBER_PLACEHOLDER } from './centerUtils';
 import { exportTextFile } from '../platform/exportFile';
 import { useCallback, useEffect, useMemo, useRef, useState, useEffectEvent } from 'react';
@@ -114,7 +114,6 @@ import {
   buildSavedScoutingEntry,
   compLevelLabel,
   copyToClipboard,
-  defaultFloatingTimerPosition,
   driverCompetency,
   EMPTY_FORM,
   ENDGAME_LABELS,
@@ -123,6 +122,7 @@ import {
   entryFileName,
   entryHeadUp,
   floatingTimerBounds,
+  SCOUTING_TIMER_FLOAT_STORAGE,
   inferMatchCompleted,
   inferWinnerAlliance,
   manualScoutingRating,
@@ -177,7 +177,6 @@ const ROOM_JOIN_SUPERSEDED = 'superseded';
 const SAVED_ON_PHONE_NOTICE = "Saved on this phone; it will sync to your team when you're back online.";
 const TEAM_ROOM_JOIN_MAX_RETRIES = 6;
 const SCOUT_MY_TEAM_STORAGE = MY_TEAM_STORAGE_KEY;
-const SCOUTING_TIMER_FLOAT_STORAGE = 'scouting_timer_float_pos_v1';
 const SCOUTING_MOBILE_COMPACT_STORAGE = 'scouting_mobile_compact_mode_v1';
 const SCOUTING_MOBILE_PANEL_PREFS_STORAGE = 'scouting_mobile_panel_prefs_v1';
 const MATCH_DURATION_SEC = SEASON.matchSec;
@@ -402,12 +401,8 @@ export function ScoutingPage() {
   // written under the old team's key even after the session has switched.
   const entriesWorkspaceRef = useRef<number | null>(getWorkspaceSession()?.workspace.id ?? null);
   const { seconds: timerSec, running: timerRunning, setCountdown, toggle: toggleTimer } = useScoutCountdown(MATCH_DURATION_SEC, pageVisible);
-  const [floatingTimerPosition, setFloatingTimerPosition] = useState<FloatingTimerPosition>(() => {
-    const stored = readStoredFloatingTimerPosition();
-    if (stored) return stored;
-    if (typeof window !== 'undefined') return defaultFloatingTimerPosition(window.innerWidth);
-    return { x: 10, y: 74 };
-  });
+  // Null: docked in the scouting header, where it covers nothing. Dragging it out floats it.
+  const [floatingTimerPosition, setFloatingTimerPosition] = useState<FloatingTimerPosition | null>(readStoredFloatingTimerPosition);
   const [floatingTimerDragging, setFloatingTimerDragging] = useState(false);
   const [loadingSuggested, setLoadingSuggested] = useState(false);
   const [loadingSchedule, setLoadingSchedule] = useState(false);
@@ -884,13 +879,9 @@ export function ScoutingPage() {
   const showScoreSavedCard = !isMobileLayout;
   const showHistorySummariesCard = showTeamSummaries;
   const supportsPointerEvents = typeof window !== 'undefined' && typeof window.PointerEvent !== 'undefined';
-  const floatingTimerStyle = useMemo(
-    () => ({
-      left: `${Math.round(floatingTimerPosition.x)}px`,
-      top: `${Math.round(floatingTimerPosition.y)}px`,
-    }),
-    [floatingTimerPosition.x, floatingTimerPosition.y],
-  );
+  const floatingTimerStyle = floatingTimerPosition
+    ? { left: `${Math.round(floatingTimerPosition.x)}px`, top: `${Math.round(floatingTimerPosition.y)}px` }
+    : undefined;
 
   function clampFloatingTimerToViewport(next: FloatingTimerPosition): FloatingTimerPosition {
     if (typeof window === 'undefined') return next;
@@ -906,7 +897,8 @@ export function ScoutingPage() {
     startClientY: number,
     options: { mode: 'pointer'; pointerId: number } | { mode: 'touch'; touchId: number },
   ) {
-    const start = clampFloatingTimerToViewport(floatingTimerPosition);
+    const docked = floatingTimerRef.current?.getBoundingClientRect();
+    const start = clampFloatingTimerToViewport(floatingTimerPosition ?? { x: docked?.left ?? 0, y: docked?.top ?? 0 });
     floatingTimerDragRef.current = {
       mode: options.mode,
       pointerId: options.mode === 'pointer' ? options.pointerId : null,
@@ -917,7 +909,6 @@ export function ScoutingPage() {
       startY: start.y,
     };
     setFloatingTimerDragging(true);
-    setFloatingTimerPosition(start);
   }
 
   function handleFloatingTimerDragStart(event: React.PointerEvent<HTMLDivElement>) {
@@ -1461,9 +1452,12 @@ export function ScoutingPage() {
 
   useEffect(() => {
     if (!floatingTimerDragging) return;
+    // A press on the docked clock isn't a drag until it moves.
+    const movedEnough = (dx: number, dy: number) => floatingTimerPosition !== null || Math.hypot(dx, dy) > 4;
     const onPointerMove = (event: PointerEvent) => {
       const drag = floatingTimerDragRef.current;
       if (!drag || drag.mode !== 'pointer' || drag.pointerId !== event.pointerId) return;
+      if (!movedEnough(event.clientX - drag.startClientX, event.clientY - drag.startClientY)) return;
       const next = clampFloatingTimerToViewport({
         x: drag.startX + (event.clientX - drag.startClientX),
         y: drag.startY + (event.clientY - drag.startClientY),
@@ -1484,6 +1478,7 @@ export function ScoutingPage() {
       if (!drag || drag.mode !== 'touch') return;
       const touch = Array.from(event.changedTouches).find((item) => item.identifier === drag.touchId);
       if (!touch) return;
+      if (!movedEnough(touch.clientX - drag.startClientX, touch.clientY - drag.startClientY)) return;
       const next = clampFloatingTimerToViewport({
         x: drag.startX + (touch.clientX - drag.startClientX),
         y: drag.startY + (touch.clientY - drag.startClientY),
@@ -1517,16 +1512,15 @@ export function ScoutingPage() {
         window.removeEventListener('touchcancel', onTouchEnd);
       }
     };
-  }, [floatingTimerDragging, supportsPointerEvents]);
+  }, [floatingTimerDragging, floatingTimerPosition, supportsPointerEvents]);
 
   useEffect(() => {
-    try { window.localStorage.setItem(SCOUTING_TIMER_FLOAT_STORAGE, JSON.stringify(floatingTimerPosition)); }
-    catch { /* Timer position can remain in memory. */ }
+    storageSet(SCOUTING_TIMER_FLOAT_STORAGE, JSON.stringify(floatingTimerPosition));
   }, [floatingTimerPosition]);
 
   useEffect(() => {
     const onResize = () => {
-      setFloatingTimerPosition((current) => clampFloatingTimerToViewport(current));
+      setFloatingTimerPosition((current) => (current ? clampFloatingTimerToViewport(current) : current));
     };
     onResize();
     window.addEventListener('resize', onResize, { passive: true });
@@ -4224,6 +4218,55 @@ export function ScoutingPage() {
           </SurfaceCard>
   );
 
+  const miniTimer = (
+    <div
+      ref={floatingTimerRef}
+      className={`${floatingTimerPosition ? 'scout-mini-timer-float' : `scout-mini-timer-docked ${scoutingSidebarSideCollapsed ? 'rail' : ''}`} ${floatingTimerDragging ? 'dragging' : ''}`.trim()}
+      style={floatingTimerStyle}
+      aria-live="polite"
+      aria-atomic="true"
+      title={selectedMatch?.display_name || 'No selected match'}
+    >
+      <div
+        className="scout-mini-timer-top scout-mini-timer-drag-handle"
+        onPointerDown={handleFloatingTimerDragStart}
+        onTouchStart={handleFloatingTimerTouchStart}
+      >
+        <strong className="scout-mini-timer-clock">{timerClockLabel}</strong>
+        <span className={`center-chip timer ${timerPhaseState}`.trim()}>{timerPhase}</span>
+      </div>
+      <div className="scout-mini-timer-bottom">
+        <span className={`scout-mini-timer-dot ${timerRunning ? 'live' : 'idle'}`.trim()} aria-hidden="true" />
+        <small>{liveTimer.label}: {liveTimer.value}</small>
+      </div>
+      <div className="scout-mini-timer-controls" role="group" aria-label="Mini timer controls">
+        <button
+          type="button"
+          className="scout-mini-timer-btn"
+          aria-label={timerRunning ? 'Pause timer' : 'Start timer'}
+          onClick={() => toggleTimer()}
+        >
+          {timerRunning ? <PauseIcon size={12} /> : <PlayIcon size={12} />}
+        </button>
+        <button
+          type="button"
+          className="scout-mini-timer-btn"
+          aria-label="Reset timer"
+          onClick={() => {
+            setCountdown(MATCH_DURATION_SEC);
+          }}
+        >
+          <ResetIcon size={12} />
+        </button>
+        {floatingTimerPosition ? (
+          <button type="button" className="scout-mini-timer-btn" aria-label="Put the timer back in the scouting header" title="Put back in the header" onClick={() => setFloatingTimerPosition(null)}>
+            <ChevronUpIcon size={12} />
+          </button>
+        ) : null}
+      </div>
+    </div>
+  );
+
   return (
     <>
     {/* Related scouting pages stay on Robot and Saved so Scout opens directly on capture. */}
@@ -4239,49 +4282,7 @@ export function ScoutingPage() {
     <div
       className={`center-layout center-layout-team scouting-layout-grid mobile-finder-layout ${isMobileLayout ? styles.phoneLayout : ''} ${isMobileLayout && mobileFinderOpen ? 'mobile-finder-open' : ''} ${isMobileLayout && mobileCompactMode ? 'scouting-mobile-compact' : ''} ${scoutingSidebarSideCollapsed ? 'scouting-sidebar-side-collapsed' : ''}`.trim()}
     >
-      {!isMobileLayout ? (
-        <div
-          ref={floatingTimerRef}
-          className={`scout-mini-timer-float ${floatingTimerDragging ? 'dragging' : ''}`.trim()}
-          style={floatingTimerStyle}
-          aria-live="polite"
-          aria-atomic="true"
-          title={selectedMatch?.display_name || 'No selected match'}
-        >
-          <div
-            className="scout-mini-timer-top scout-mini-timer-drag-handle"
-            onPointerDown={handleFloatingTimerDragStart}
-            onTouchStart={handleFloatingTimerTouchStart}
-          >
-            <strong className="scout-mini-timer-clock">{timerClockLabel}</strong>
-            <span className={`center-chip timer ${timerPhaseState}`.trim()}>{timerPhase}</span>
-          </div>
-          <div className="scout-mini-timer-bottom">
-            <span className={`scout-mini-timer-dot ${timerRunning ? 'live' : 'idle'}`.trim()} aria-hidden="true" />
-            <small>{liveTimer.label}: {liveTimer.value}</small>
-          </div>
-          <div className="scout-mini-timer-controls" role="group" aria-label="Mini timer controls">
-            <button
-              type="button"
-              className="scout-mini-timer-btn"
-              aria-label={timerRunning ? 'Pause timer' : 'Start timer'}
-              onClick={() => toggleTimer()}
-            >
-              {timerRunning ? <PauseIcon size={12} /> : <PlayIcon size={12} />}
-            </button>
-            <button
-              type="button"
-              className="scout-mini-timer-btn"
-              aria-label="Reset timer"
-              onClick={() => {
-                setCountdown(MATCH_DURATION_SEC);
-              }}
-            >
-              <ResetIcon size={12} />
-            </button>
-          </div>
-        </div>
-      ) : null}
+      {!isMobileLayout && floatingTimerPosition ? miniTimer : null}
       {isMobileLayout ? (
         <div ref={phoneNavRef} data-tour="scouting-sections" className={`mobile-view-toggle ${styles.phoneNav}`}>
           <SegmentedTabs
@@ -4333,6 +4334,7 @@ export function ScoutingPage() {
               </div>
             </div>
           ) : null}
+          {floatingTimerPosition ? null : miniTimer}
 
           <button
             type="button"

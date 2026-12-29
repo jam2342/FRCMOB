@@ -11,14 +11,4 @@ describe('ProductShell mobile regressions', () => {
       /@media\s*\(max-width:\s*1120px\)\s*\{[\s\S]*?\.center-input-row-event-search\s+\.center-btn\s*\{[\s\S]*?justify-self:\s*end;[\s\S]*?width:\s*auto;[\s\S]*?min-width:\s*116px;[\s\S]*?\}/m,
     );
   });
-
-  it('forces home layout into a single mobile column', () => {
-    expect(css).toMatch(
-      /@media\s*\(max-width:\s*1120px\)\s*\{[\s\S]*?\.home-board-layout\s*\{[\s\S]*?grid-template-columns:\s*1fr;[\s\S]*?\}/m,
-    );
-  });
-
-  it('preserves shrink-safe desktop home grid to reduce overflow', () => {
-    expect(css).toContain('grid-template-columns: minmax(240px, 300px) minmax(0, 1fr) minmax(250px, 320px);');
-  });
 });

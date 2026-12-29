@@ -54,11 +54,11 @@ it('shows phone-only steps on a phone and desktop-only steps on a desktop', () =
   Object.defineProperty(window, 'innerWidth', { configurable: true, value: 390 });
   render(<TabTutorialOverlay scope="home" onClose={vi.fn()} />);
   fireEvent.click(screen.getByRole('button', { name: 'Go to step 3' }));
-  expect(screen.getByText('Event info opens the rankings and the live stream for the event you picked.')).toBeInTheDocument();
+  expect(screen.getByText('Event info opens that event\'s rankings and stream.')).toBeInTheDocument();
   cleanup();
   Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1366 });
   render(<TabTutorialOverlay scope="home" onClose={vi.fn()} />);
   fireEvent.click(screen.getByRole('button', { name: 'Go to step 3' }));
-  expect(screen.getByText(/The cards beside the matches show the rankings/)).toBeInTheDocument();
+  expect(screen.getByText(/Beside the matches are one event/)).toBeInTheDocument();
   Object.defineProperty(window, 'innerWidth', { configurable: true, value: width });
 });

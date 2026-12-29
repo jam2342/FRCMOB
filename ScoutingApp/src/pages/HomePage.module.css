@@ -1,9 +1,152 @@
-/* "Nothing on today, so this is …" with its way back beside it, wrapping under on a phone. */
-.autoDay {
-  display: flex;
-  flex-wrap: wrap;
+/* Home: the day, what's on now, then each event's matches. Built for a phone in a venue; a wide
+   screen adds a second column of events and puts the event's rankings and stream beside them. */
+.layout { display: grid; gap: var(--card-stack-gap); min-width: 0; }
+.main { display: grid; gap: var(--space-3); align-content: start; min-width: 0; }
+
+/* ── The day ──────────────────────────────────────────────────────── */
+.top { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
+.day { display: flex; align-items: center; gap: var(--space-2); flex: 1; min-width: 0; position: relative; }
+.dayStep { flex: none; width: var(--touch-target-min); height: var(--touch-target-min); min-height: 0; padding: 0; border-radius: var(--control-radius); }
+
+:global(.product-shell) .dayPick {
+  flex: 1;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: var(--space-2);
-  text-align: center;
+  min-width: 0;
+  height: var(--touch-target-min);
+  min-height: 0;
+  padding-inline: var(--space-3);
+  border-radius: var(--control-radius);
+  white-space: nowrap;
+}
+
+.dayPick strong { font-size: var(--font-size-lg); font-weight: var(--font-weight-semibold); }
+.dayPick span { font-size: var(--font-size-base); color: var(--color-text-muted); }
+.updated { flex: none; font-size: var(--font-size-sm); color: var(--color-text-muted); font-variant-numeric: tabular-nums; }
+
+/* ── On now, or next ──────────────────────────────────────────────── */
+.hero {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-4);
+  margin: 0;
+  padding: var(--space-3);
+  border: 1px solid var(--edge-card);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+  color: var(--color-text);
+  text-decoration: none;
+}
+
+.heroLive { background: color-mix(in srgb, var(--color-accent) 12%, var(--color-surface)); }
+.heroMatch { display: grid; gap: 2px; min-width: 0; }
+.heroMatch strong { font-size: var(--font-size-md); font-weight: var(--font-weight-semibold); }
+.heroMatch span { font-size: var(--font-size-sm); color: var(--color-text-muted); overflow-wrap: anywhere; }
+
+/* ── Events ───────────────────────────────────────────────────────── */
+.feed { display: grid; gap: var(--space-3); align-items: start; min-width: 0; }
+.feed:empty { display: none; }
+
+.event {
+  --card-pad-inline: var(--space-3);
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--edge-card);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+}
+
+.eventHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--card-pad-inline);
+}
+
+.eventHead > div { min-width: 0; }
+.eventHead h3, .side h3, .eventLinks h3 { margin: 0; font-size: var(--font-size-lg); font-weight: var(--font-weight-semibold); line-height: var(--line-height-tight); color: var(--color-text); overflow-wrap: anywhere; }
+.eventHead p { margin: 2px 0 0; font-size: var(--font-size-2xs); color: var(--color-text-muted); }
+.eventHead > :last-child:not(:first-child) { flex: none; }
+
+.showAll {
+  display: block;
+  width: 100%;
+  min-height: var(--touch-target-min);
+  border: 0;
+  border-top: 1px solid var(--color-border);
+  background: transparent;
+  color: var(--color-accent-text);
+  font: inherit;
+  font-size: var(--font-size-base);
+  font-weight: var(--font-weight-semibold);
+  cursor: pointer;
+}
+
+.showAll:focus-visible, .eventLink:focus-visible { outline: var(--focus-ring-width) solid var(--focus-ring-color); outline-offset: -2px; }
+.loading { padding: var(--space-4) var(--card-pad-inline); }
+
+/* "No matches today. Showing Tue, Dec 8…" with its way back beside it. */
+.closest { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); font-size: var(--font-size-base); color: var(--color-text-muted); }
+.closest button { flex: none; }
+
+/* ── Events without matches to list: later ones, and today's still unscheduled ── */
+.eventLinks { display: grid; min-width: 0; padding-top: var(--space-3); }
+.eventLinks h3 { padding-bottom: var(--space-2); }
+
+.eventLink {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: var(--space-3);
+  padding-block: var(--space-2);
+  min-height: var(--touch-target-min);
+  border-top: 1px solid var(--color-border);
+  color: var(--color-text);
+  text-decoration: none;
+}
+
+.eventLink strong { font-size: var(--font-size-base); font-weight: var(--font-weight-semibold); }
+.eventLink span { grid-row: 2; font-size: var(--font-size-sm); color: var(--color-text-muted); }
+.eventLink :global(.icon-inline) { grid-column: 2; grid-row: 1 / span 2; }
+
+/* The phone's Event info drawer. */
+.drawerBody { padding: var(--space-4) var(--space-3) var(--space-6); }
+
+/* ── Wide screens ─────────────────────────────────────────────────── */
+.side {
+  align-self: start;
+  display: grid;
+  gap: var(--space-4);
+  min-width: 0;
+  padding: var(--card-pad, var(--space-4));
+  border: 1px solid var(--edge-card);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+}
+
+@media (min-width: 700px) {
+  .feed { grid-template-columns: repeat(auto-fit, minmax(min(100%, 21rem), 1fr)); }
+  :global(.product-shell) .dayPick { flex: none; min-width: 15rem; }
+}
+
+@media (min-width: 1121px) {
+  .layout { grid-template-columns: minmax(0, 1fr) 19rem; }
+  .main { gap: var(--space-4); }
+  .event { --card-pad-inline: var(--space-4); }
+}
+
+@media (hover: hover) {
+  .hero:hover { background: var(--control-bg-hover); }
+  .showAll:hover, .eventLink:hover { background: var(--row-bg-hover); }
+}
+
+/* The smallest phones. */
+@media (max-width: 320px) {
+  :global(.product-shell) .dayPick { gap: var(--space-1); padding-inline: var(--space-2); }
+  .dayPick span { display: none; }
+  .closest { align-items: flex-start; flex-direction: column; }
 }

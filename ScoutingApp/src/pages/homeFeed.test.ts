@@ -3,6 +3,9 @@ import type { EventScheduleItem, EventSearchItem } from '../api';
 import {
   pickDefaultMatchKey,
   nearestEventDayToken,
+  nearestUnloadedEventKeys,
+  previewHomeMatches,
+  upcomingEvents,
   nearestLoadedMatchDayMs,
   closerDay,
   buildHomeFilterCounts,
@@ -300,5 +303,95 @@ describe('closerDay', () => {
     expect(closerDay(null, oct19 + 2 * day, oct19)).toEqual({ ms: oct19 + 2 * day, hasMatches: false });
     expect(closerDay(oct19 - day, null, oct19)).toEqual({ ms: oct19 - day, hasMatches: true });
     expect(closerDay(null, null, oct19)).toBeNull();
+  });
+});
+
+// Checked against brute force over random calendars, not hand-picked cases.
+describe('finding the closest day with matches', () => {
+  const DAY = 86_400_000;
+  const token = (offset: number) => new Date(Date.UTC(2026, 11, 29) + offset * DAY).toISOString().slice(0, 10);
+  const rng = (seed: number) => () => {
+    seed = (seed * 1664525 + 1013904223) % 4294967296;
+    return seed / 4294967296;
+  };
+
+  it('never stops before the true closest match day, for any batch size', () => {
+    for (let seed = 1; seed <= 300; seed += 1) {
+      const random = rng(seed);
+      const events = Array.from({ length: 1 + Math.floor(random() * 25) }, (_, i) => {
+        const start = Math.floor(random() * 80) - 40;
+        const end = start + Math.floor(random() * 4);
+        // Match days fall inside the event's dates; a third of events never publish any.
+        const matchDays = random() < 1 / 3 ? [] : Array.from({ length: end - start + 1 }, (_, d) => start + d).filter(() => random() < 0.6);
+        return { event_key: `e${i}`, start_date: token(start), end_date: token(end), start, end, matchDays };
+      });
+      const elsewhere = events.filter((event) => !(event.start <= 0 && 0 <= event.end));
+      const distances = elsewhere.flatMap((event) => event.matchDays.map(Math.abs));
+      const truth = distances.length ? Math.min(...distances) : Infinity;
+
+      const loaded = new Set<string>();
+      const batch = 1 + Math.floor(random() * 6);
+      let best = Infinity;
+      for (;;) {
+        const next = nearestUnloadedEventKeys(events, token(0), loaded, batch, best);
+        if (next.length === 0) break;
+        expect(next.length).toBeLessThanOrEqual(batch);
+        for (const key of next) {
+          expect(loaded.has(key)).toBe(false);
+          loaded.add(key);
+          best = Math.min(best, ...events.find((event) => event.event_key === key)!.matchDays.map(Math.abs));
+        }
+      }
+      expect(best).toBe(truth);
+    }
+  });
+
+  it('lists what comes next soonest first and nothing already started', () => {
+    for (let seed = 1; seed <= 100; seed += 1) {
+      const random = rng(seed);
+      const starts = Array.from({ length: 20 }, () => Math.floor(random() * 60) - 30);
+      const events = starts.map((start, i) => ({ event_key: `e${i}`, name: `E${i}`, start_date: token(start), end_date: token(start + 1) }) as never);
+      const expected = starts.filter((start) => start > 0).sort((a, b) => a - b).slice(0, 4).map(token);
+      expect(upcomingEvents(events, token(0), 4).map((row) => row.startToken)).toEqual(expected);
+    }
+  });
+});
+
+describe('the matches an event shows before "Show all"', () => {
+  const nowMs = Date.UTC(2026, 3, 30, 17) as number;
+  const match = (kind: 'live' | 'next' | 'done', i: number) => ({
+    match_key: `${kind}${i}`, comp_level: 'qm', set_number: 1, match_number: i,
+    scheduled_time: nowMs / 1000 + (kind === 'live' ? -30 : kind === 'next' ? 600 * i : -600 * i),
+    ...(kind === 'done' ? { red_score: 100, blue_score: 90, winner_alliance: 'red', is_completed: true } : { red_score: null, blue_score: null }),
+  }) as unknown as EventScheduleItem;
+
+  it('fills the room, keeps what is live, and splits the rest for every mix', () => {
+    for (let live = 0; live <= 3; live += 1) {
+      for (let next = 0; next <= 9; next += 1) {
+        for (let done = 0; done <= 9; done += 1) {
+          for (let limit = 1; limit <= 8; limit += 1) {
+            const all = [
+              ...Array.from({ length: live }, (_, i) => match('live', i + 1)),
+              ...Array.from({ length: next }, (_, i) => match('next', i + 1)),
+              ...Array.from({ length: done }, (_, i) => match('done', i + 1)),
+            ];
+            const shown = previewHomeMatches(sortHomeFeedMatches(all, nowMs), nowMs, limit);
+            const count = (kind: string) => shown.filter((row) => row.match_key.startsWith(kind)).length;
+            expect(shown.length).toBe(Math.min(limit, all.length));
+            expect(new Set(shown.map((row) => row.match_key)).size).toBe(shown.length);
+            expect(count('live')).toBe(Math.min(live, limit));
+            const room = limit - count('live');
+            // Neither side is squeezed below half the room while it has matches to fill it.
+            expect(count('next')).toBeGreaterThanOrEqual(Math.min(next, Math.floor(room / 2)));
+            expect(count('done')).toBeGreaterThanOrEqual(Math.min(done, Math.floor(room / 2)));
+            // Nearest first: the soonest upcoming and the newest results, never a gap.
+            for (const [kind, total] of [['next', next], ['done', done]] as const) {
+              const kept = shown.filter((row) => row.match_key.startsWith(kind)).map((row) => row.match_number).sort((a, b) => a - b);
+              expect(kept).toEqual(Array.from({ length: Math.min(total, kept.length) }, (_, i) => i + 1));
+            }
+          }
+        }
+      }
+    }
   });
 });

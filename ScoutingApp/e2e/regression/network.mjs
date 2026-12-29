@@ -3,10 +3,9 @@
 import { BASE, bodyText, check, desktop, phone, sleep, storedJson, until } from './lib.mjs';
 
 const HTML_502 = '<!DOCTYPE html><html><body><h1>502 Bad Gateway</h1></body></html>';
-// Home always shows its selected event's card once it has events, and each card has its
-// own Minimize/Expand button (not the toolbar's "Minimize All"). It used to be the card's
-// "View Event" button, which #212 replaced with a link on the event name.
-const HOME_LOADED = /\b(?:Minimize|Expand)\b(?! All)/;
+// An event with more matches than its preview ends in this button, so it only appears once
+// Home has real matches on the page.
+const HOME_LOADED = /Show all \d+ matches/;
 // Home checks run on a day with six events, so Home always has cards to show: on a real
 // day without matches it rightly shows "No matches on this day" and they could never pass
 // (mirror CI, Monday 2026-10-19). 22:00 UTC is still Oct 18 from Hawaii to Europe; past

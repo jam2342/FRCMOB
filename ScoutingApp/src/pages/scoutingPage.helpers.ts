@@ -46,7 +46,8 @@ export { inferMatchCompleted };
 
 const SCOUTING_ENTRIES_STORAGE = 'scouting_manual_entries_v2';
 const SCOUTING_ENTRIES_STORAGE_LEGACY = 'scouting_manual_entries_v1';
-const SCOUTING_TIMER_FLOAT_STORAGE = 'scouting_timer_float_pos_v1';
+// v2: v1 also saved the old default spot, which covered the match picker.
+export const SCOUTING_TIMER_FLOAT_STORAGE = 'scouting_timer_float_pos_v2';
 const SCOUTING_MOBILE_COMPACT_STORAGE = 'scouting_mobile_compact_mode_v1';
 
 const MATCH_DURATION_SEC = SEASON.matchSec;
@@ -57,8 +58,6 @@ const FLOAT_TIMER_VIEWPORT_PADDING = 6;
 const FLOAT_TIMER_MIN_VISIBLE_X = 36;
 const FLOAT_TIMER_MIN_VISIBLE_Y = 28;
 const FLOAT_TIMER_HEADER_OVERLAP_Y = 132;
-// Roughly the timer's own height plus a margin, so it lands above the fold edge.
-const FLOAT_TIMER_DEFAULT_BOTTOM_OFFSET = 150;
 
 export const ENDGAME_LABELS: Record<EndgameMode, string> = {
   none: 'No endgame action',
@@ -1348,27 +1347,6 @@ export function contentAreaTop(): number {
   if (!content) return 74;
   const top = content.getBoundingClientRect().top;
   return Number.isFinite(top) && top > 0 ? Math.round(top) : 74;
-}
-
-export function defaultFloatingTimerPosition(viewportWidth: number): FloatingTimerPosition {
-  if (viewportWidth <= 900) return { x: 8, y: 64 };
-  if (viewportWidth <= 1120) return { x: 10, y: 68 };
-  // Two things this default has already got wrong: x:10 put it on top of the
-  // sidebar, covering the COLLAPSE control and the Home link, and y:74 then put
-  // it on top of the context strip's chips. Anchoring to the top means every
-  // change to the chrome above moves it back onto something.
-  //
-  // Bottom-left of the content area instead: clear of the rail, clear of the
-  // chrome however tall it grows, and clear of the counter columns a scout is
-  // actually tapping. Still draggable from there.
-  const viewportHeight = typeof window === 'undefined' ? 900 : window.innerHeight;
-  return {
-    x: currentSidebarWidth(viewportWidth) + FLOAT_TIMER_VIEWPORT_PADDING,
-    y: Math.max(
-      contentAreaTop() + FLOAT_TIMER_VIEWPORT_PADDING,
-      viewportHeight - FLOAT_TIMER_DEFAULT_BOTTOM_OFFSET,
-    ),
-  };
 }
 
 function normalizeFloatingTimerPosition(raw: unknown): FloatingTimerPosition | null {
