@@ -32,7 +32,7 @@ describe('durable scouting queue', () => {
       request.addEventListener('success', () => this.transaction.abort());
       return request;
     });
-    await expect(queue.enqueue({ ...change, body: '{"notes":"new"}' })).rejects.toThrow(/could not be saved/);
+    await expect(queue.enqueue({ ...change, body: '{"notes":"new"}' })).rejects.toThrow(/Not saved on this phone/);
     vi.restoreAllMocks();
     vi.resetModules();
     const reopened = await import('./offlineQueue');

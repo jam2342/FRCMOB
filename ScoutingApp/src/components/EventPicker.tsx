@@ -332,10 +332,10 @@ export function EventPicker({
             <p className="event-picker-dropdown-hint">Keep typing to search.</p>
           ) : null}
           {!isSearching && hasQuery && displayList.length === 0 && inputValue.trim().length >= 2 ? (
-            <p className="event-picker-dropdown-hint">No events match that. Try the city, the event name or a code like 2026txhou.</p>
+            <p className="event-picker-dropdown-hint">No matches. Try a city, name or code like 2026txhou.</p>
           ) : null}
           {!hasQuery && displayList.length === 0 && !isSearching ? (
-            <p className="event-picker-dropdown-hint">No suggested events available.</p>
+            <p className="event-picker-dropdown-hint">No suggestions.</p>
           ) : null}
           {displayList.map((event) => (
             <button

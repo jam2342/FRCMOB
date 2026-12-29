@@ -486,7 +486,7 @@ export function HomePage() {
         }
         setSuggestedEvents([]);
         setScheduleByEvent({});
-        setErrorText((error as Error).message || 'Unable to load suggested events.');
+        setErrorText((error as Error).message || 'Couldn\'t load events.');
       } finally {
         if (!cancelled) setLoadingHome(false);
       }
@@ -1351,7 +1351,7 @@ export function HomePage() {
 
         {!errorText && contextErrorText ? (
           <p className="center-callout muted" role="status">
-            Rankings or the stream link didn't load just now; matches are still up to date.
+            Rankings or the stream didn't load. Matches are up to date.
           </p>
         ) : null}
         {errorText ? (
@@ -1359,7 +1359,7 @@ export function HomePage() {
             className="es--top"
             type="offline"
             title="Couldn't load matches"
-            description="Check your connection and try again."
+            description="Check your connection."
             action={(
               <button type="button" className="center-btn" onClick={() => setHomeReloadToken((n) => n + 1)}>
                 Try again
@@ -1376,7 +1376,7 @@ export function HomePage() {
             className="es--top"
             type="offline"
             title="Couldn't load this day's matches"
-            description="Check your connection and try again."
+            description="Check your connection."
             action={(
               <button type="button" className="center-btn" onClick={retryFailedSchedules}>
                 Try again
@@ -1389,8 +1389,8 @@ export function HomePage() {
             title="No matches on this day"
             description={
               nearestEventDay !== null
-                ? `Nothing is scheduled for ${selectedDayDateLabel}. The closest ${nearestEventDay.hasMatches ? 'day with matches' : 'event day'} is ${new Date(nearestEventDay.ms).toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' })}.`
-                : `Nothing is scheduled for ${selectedDayDateLabel}.`
+                ? `The closest ${nearestEventDay.hasMatches ? 'day with matches' : 'event day'} is ${new Date(nearestEventDay.ms).toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' })}.`
+                : undefined
             }
             action={nearestEventDay !== null ? (
               <button type="button" className="center-btn" onClick={() => setSelectedDayMs(nearestEventDay.ms)}>
@@ -1402,7 +1402,7 @@ export function HomePage() {
         {showsClosestDay ? (
           <div className={styles.closest} role="status">
             <span>
-              {todaysEvents.length > 0 ? "Today's events have no match schedule yet" : 'No matches today'}. Showing {homeDayHeading(selectedDayMs, nowMs)}, the closest day with matches.
+              {todaysEvents.length > 0 ? "Today's schedules aren't out yet" : 'No matches today'}. Showing {homeDayHeading(selectedDayMs, nowMs)}, the closest day with matches.
             </span>
             <Button size="sm" variant="quiet" onClick={() => setSelectedDayMs(startOfLocalDay(Date.now()))}>
               Back to today

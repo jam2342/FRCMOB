@@ -5,6 +5,7 @@
 // holding the last good pose when flow drops out. The pure carry core (StabilizedPose)
 // is unit-tested; the OpenCV.js flow estimate runs only in a real browser (WASM).
 
+import { CalibrationError } from './calibrationError';
 import { carryPose, type Mat3 } from './homography';
 import { estimateInterframeMotionCore, grayscaleFromRgba, type GrayImage } from './opticalFlowCore';
 
@@ -200,21 +201,21 @@ export function registerCalibrationFrame(
   current: GrayImage,
 ): Mat3 {
   if (reference.width !== current.width || reference.height !== current.height) {
-    throw new Error(
+    throw new CalibrationError(
       `Recording frame is ${current.width}×${current.height}, but calibration was ` +
-      `${reference.width}×${reference.height}. Please re-calibrate for this camera size.`,
+      `${reference.width}×${reference.height}. Calibrate again for this camera.`,
     );
   }
   const motion = estimateInterframeMotionCore(reference, current);
   if (!motion) {
-    throw new Error('Could not register the recording view to the calibration frame. Please re-calibrate.');
+    throw new CalibrationError('The view doesn\'t match the calibration. Calibrate again.');
   }
   return carryPose(baseHomography, motion);
 }
 
 export function grayFromCanvas(canvas: HTMLCanvasElement): GrayImage {
   const ctx = canvas.getContext('2d');
-  if (!ctx) throw new Error('Could not read the recording frame. Please re-calibrate.');
+  if (!ctx) throw new CalibrationError('Couldn\'t read the recording. Calibrate again.');
   const { data } = ctx.getImageData(0, 0, canvas.width, canvas.height);
   return grayscaleFromRgba(data, canvas.width, canvas.height);
 }

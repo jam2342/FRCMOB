@@ -35,7 +35,7 @@ it('confirms a replacement after Back, preserves a canceled capture, and clears 
   fireEvent.click(screen.getByRole('button', { name: 'Back' }));
   const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
   fireEvent.click(screen.getByText('Start capture'));
-  expect(confirm).toHaveBeenCalledWith('Discard the previous capture and start a new one?');
+  expect(confirm).toHaveBeenCalledWith('Discard the last capture and start over?');
   expect(screen.getByText('Identify robots (1 frames)')).toBeEnabled();
   confirm.mockReturnValue(true);
   fireEvent.click(screen.getByText('Start capture'));
@@ -52,5 +52,5 @@ it('explains a missing saved calibration', async () => {
   fireEvent.change(await screen.findByLabelText('Match'), { target: { value: '2026test_qm1' } });
   fireEvent.click(await screen.findByText('Continue to calibration'));
   fireEvent.click(screen.getByText('Use saved calibration'));
-  await screen.findByText('No calibration saved on this device. Capture or upload a field photo first.');
+  await screen.findByText('No calibration saved. Add a field photo first.');
 });

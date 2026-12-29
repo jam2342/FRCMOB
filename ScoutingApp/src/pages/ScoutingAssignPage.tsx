@@ -119,8 +119,8 @@ function SlotSelect({
 }
 
 function emptyFilterText(filter: AssignFilter, total: number): string {
-  if (total === 0) return 'No schedule published for this event yet.';
-  if (filter === 'mine') return 'Nothing is assigned to you. Pick Unassigned to hand out the open slots.';
+  if (total === 0) return 'No schedule yet.';
+  if (filter === 'mine') return 'Nothing for you. See Unassigned for open slots.';
   if (filter === 'unassigned') return 'Every upcoming slot has a scout.';
   if (filter === 'next5') return 'Every match here has been played.';
   return 'No matches to show.';
@@ -247,7 +247,6 @@ function ScoutingAssignWorkspacePage() {
   const eventCard = (
     <SurfaceCard tourId="assign-head"
       title={scoutingViewTitle('/scouting/assignments')}
-      subtitle="Who scouts which robot in each match. Your team sees changes as you make them."
       mobileCollapsible={false}
     >
       <EventPicker
@@ -264,12 +263,12 @@ function ScoutingAssignWorkspacePage() {
           <strong>{room.eventName}</strong> {room.schedule !== null ? <>— {schedule.length} match{schedule.length === 1 ? '' : 'es'}</> : null}
         </p>
       ) : null}
-      {!eventKey ? <p className="center-callout muted">Pick your event to see and hand out matches.</p> : null}
+      {!eventKey ? <p className="center-callout muted">Pick your event.</p> : null}
       {room.scheduleError ? <ScheduleStatus error={room.scheduleError} loading={room.scheduleLoading} retry={room.retry} /> : null}
       {room.error ? <p className="center-callout warning" role="alert">{room.error}</p> : null}
       {!room.online ? (
         <p className="center-callout warning">
-          You're offline. {room.isLeader ? 'Assignments can be changed once you reconnect; ' : ''}this is the last copy this device saw.
+          Offline. {room.isLeader ? 'Reconnect to change assignments. ' : ''}This is the last saved copy.
         </p>
       ) : null}
       {notice ? (
@@ -290,7 +289,7 @@ function ScoutingAssignWorkspacePage() {
     return (
       <>
         {eventCard}
-        <SurfaceCard title="Your assignments" subtitle="Your team lead hands these out. They update on their own.">
+        <SurfaceCard title="Your assignments">
           <NextAssignment eventKey={eventKey} list={mine} />
         </SurfaceCard>
       </>
@@ -304,7 +303,7 @@ function ScoutingAssignWorkspacePage() {
 
       <SurfaceCard tourId="assign-scouts"
         title={`Scouts (${members.length})`}
-        subtitle="Everyone on your team. Tap a name to leave them out of auto-assign."
+        subtitle="Tap a name to leave them out of auto-assign."
       >
         <div className={styles.scoutLegend}>
           {members.map((member) => {
@@ -334,7 +333,7 @@ function ScoutingAssignWorkspacePage() {
         </div>
         {members.length < 2 ? (
           <p className="center-callout muted">
-            Only you so far. Share your join code on My Team so scouts can join; they show up here on their own.
+            Only you so far. Share your join code from My Team.
           </p>
         ) : null}
       </SurfaceCard>
@@ -373,7 +372,6 @@ function ScoutingAssignWorkspacePage() {
       <SurfaceCard tourId="assign-matches"
         expandable
         title="Match Assignments"
-        subtitle="Each change saves straight away."
       >
         <SegmentedTabs<AssignFilter>
           className={styles.filterTabs}
@@ -486,8 +484,8 @@ function ScoutingAssignWorkspacePage() {
           <>
             <p>
               {pendingChanges.length === 0
-                ? 'Nothing to change: every upcoming slot already has a scout.'
-                : `${pendingChanges.length} slot${pendingChanges.length === 1 ? '' : 's'} will be filled from ${autoMembers.length} scout${autoMembers.length === 1 ? '' : 's'}, spreading the work evenly. Nobody gets two teams in the same match.`}
+                ? 'Every upcoming slot has a scout.'
+                : `${pendingChanges.length} slot${pendingChanges.length === 1 ? '' : 's'} will be filled from ${autoMembers.length} scout${autoMembers.length === 1 ? '' : 's'}, evenly.`}
             </p>
             {autoMembers.length < 6 ? (
               <p className="center-callout muted">
@@ -495,7 +493,7 @@ function ScoutingAssignWorkspacePage() {
               </p>
             ) : null}
             <FieldCheckbox
-              label="Redo everything, not just the empty slots"
+              label="Redo everything, not just empty slots"
               checked={pending?.kind === 'auto' && pending.mode === 'redo'}
               onChange={(event) => setPending({ kind: 'auto', mode: event.target.checked ? 'redo' : 'fill' })}
             />

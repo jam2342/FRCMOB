@@ -50,7 +50,7 @@ export function WhatWeNeedCard({ eventKey, teamKey }: Props) {
   // The last answer for this team stays up while a new one is on its way.
   const data = loaded?.scope === scope ? loaded.data : null;
   if (!data || data.unavailable || !data.matches.length || !data.model || !data.what_if) {
-    return failed && data ? <SurfaceCard title="What do we need?"><p className="center-callout warning">Couldn't run the what-if. It tries again on your next change.</p></SurfaceCard> : null;
+    return failed && data ? <SurfaceCard title="What do we need?"><p className="center-callout warning">Couldn't run this. Change a match to retry.</p></SurfaceCard> : null;
   }
 
   const choose = (matchKey: string, choice: Choice) => {
@@ -70,7 +70,7 @@ export function WhatWeNeedCard({ eventKey, teamKey }: Props) {
   return (
     <SurfaceCard
       title="What do we need?"
-      subtitle={`Set the rest of #${num(teamKey)}'s quals and see where they'd finish.`}
+      subtitle={`Set #${num(teamKey)}'s remaining quals to see where they'd finish.`}
       compactable
     >
       <div className={styles.summary} aria-live="polite" aria-busy={stale || undefined}>
@@ -87,7 +87,7 @@ export function WhatWeNeedCard({ eventKey, teamKey }: Props) {
       </div>
       {stale && failed ? (
         // Otherwise the figure above reads as the answer for the picks now on screen.
-        <p className="center-callout warning" role="status">Couldn't update this for your latest picks. It tries again on your next change.</p>
+        <p className="center-callout warning" role="status">Couldn't update. Change a match to retry.</p>
       ) : null}
       <p className={styles.note}>
         Average rank out of {data.field_size} teams{data.runs ? `, from ${data.runs.toLocaleString()} runs of the remaining quals` : ''}.

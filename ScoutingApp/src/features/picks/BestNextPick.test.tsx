@@ -30,5 +30,5 @@ it('explains why a past season has no pick values', async () => {
   });
   render(<BestNextPick eventKey="2025arc" partners={['frc254']} onOpenTeam={() => {}} />);
   expect(await screen.findByText('No pick values for a past season')).toBeInTheDocument();
-  expect(screen.getByText(/FRCMOB ratings start in 2026/)).toBeInTheDocument();
+  expect(screen.getByText(/No pick values before 2026/)).toBeInTheDocument();
 });

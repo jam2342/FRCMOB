@@ -132,11 +132,11 @@ function ExportPageContent() {
 
     const failedCount = results.filter((r) => r.status === 'rejected').length;
     if (failedCount === results.length) {
-      setErrorText('Failed to load event data. Check the event key.');
+      setErrorText('Couldn\'t load that event.');
     } else if (failedCount > 0) {
       setStatusText(`${results.length - failedCount} of ${results.length} data sources loaded.`);
     } else {
-      setStatusText('All data loaded and ready for export.');
+      setStatusText('Ready to export.');
     }
 
     setLoading(false);
@@ -199,7 +199,7 @@ function ExportPageContent() {
       setStatusText(`Exported ${rows.length} team ratings.`);
     } catch (error) {
       setStatusText('');
-      setErrorText(error instanceof Error ? error.message : 'The file could not be exported. Please try again.');
+      setErrorText(error instanceof Error ? error.message : 'Export failed. Try again.');
     }
   }
 
@@ -232,7 +232,7 @@ function ExportPageContent() {
       setStatusText(`Exported ${rows.length} match${rows.length === 1 ? '' : 'es'}.`);
     } catch (error) {
       setStatusText('');
-      setErrorText(error instanceof Error ? error.message : 'The file could not be exported. Please try again.');
+      setErrorText(error instanceof Error ? error.message : 'Export failed. Try again.');
     }
   }
 
@@ -269,7 +269,7 @@ function ExportPageContent() {
       setStatusText(`Exported ${rows.length} rankings.`);
     } catch (error) {
       setStatusText('');
-      setErrorText(error instanceof Error ? error.message : 'The file could not be exported. Please try again.');
+      setErrorText(error instanceof Error ? error.message : 'Export failed. Try again.');
     }
   }
 
@@ -283,7 +283,7 @@ function ExportPageContent() {
       if (generation !== requestGeneration.current) return;
       const entries = result.entries ?? [];
       if (entries.length === 0) {
-        setStatusText('No scouting entries found for this event.');
+        setStatusText('No scouting entries here.');
         return;
       }
       // Union of all form field keys across entries so every metric gets a column.
@@ -335,7 +335,7 @@ function ExportPageContent() {
       setStatusText(`Exported ${rows.length} raw scouting entries.`);
     } catch (error) {
       setStatusText('');
-      setErrorText(error instanceof Error ? error.message : 'Failed to export scouting entries.');
+      setErrorText(error instanceof Error ? error.message : 'Export failed.');
     }
   }
 
@@ -349,7 +349,7 @@ function ExportPageContent() {
       if (generation !== requestGeneration.current) return;
       const entries = result.entries ?? [];
       if (entries.length === 0) {
-        setStatusText('No pit scouting entries found for this event.');
+        setStatusText('No pit notes here.');
         return;
       }
       const payloadKeys = new Set<string>();
@@ -372,7 +372,7 @@ function ExportPageContent() {
       setStatusText(`Exported ${rows.length} pit scouting entries.`);
     } catch (error) {
       setStatusText('');
-      setErrorText(error instanceof Error ? error.message : 'Failed to export pit scouting data.');
+      setErrorText(error instanceof Error ? error.message : 'Export failed.');
     }
   }
 
@@ -386,7 +386,7 @@ function ExportPageContent() {
         {/* ---- Event Selection ---- */}
         <SurfaceCard
           title={viewTitle(EVENTS_VIEWS, '/events/export')}
-          subtitle="Download this event's data as spreadsheets (CSV)."
+          subtitle="Spreadsheets (CSV)."
           mobileCollapsible={false}
         >
           <EventPicker
@@ -412,14 +412,14 @@ function ExportPageContent() {
         {/* ---- Export Actions ---- */}
         {hasAnyData || Boolean(eventKey && workspace) ? (
           <SurfaceCard
-            title="Available Exports"
+            title="Downloads"
           >
             <div className="export-card-grid">
               {hasAnyData ? <>
               {/* Team Ratings */}
               <ExportCard
                 title="Team Ratings"
-                description={`${ratings?.length ?? 0} team${ratings?.length === 1 ? '' : 's'} with rating data, subscores, and scouting signals.`}
+                description={`${ratings?.length ?? 0} team${ratings?.length === 1 ? '' : 's'}`}
                 available={Boolean(ratings?.length)}
                 onExport={exportRatings}
               />
@@ -427,7 +427,7 @@ function ExportPageContent() {
               {/* Match Schedule */}
               <ExportCard
                 title="Match Schedule"
-                description={`${schedule?.length ?? 0} match${schedule?.length === 1 ? '' : 'es'} with scores, alliances, and results.`}
+                description={`${schedule?.length ?? 0} match${schedule?.length === 1 ? '' : 'es'}`}
                 available={Boolean(schedule?.length)}
                 onExport={exportSchedule}
               />
@@ -435,7 +435,7 @@ function ExportPageContent() {
               {/* Rankings */}
               <ExportCard
                 title="Rankings"
-                description={`${rankings?.length ?? 0} team ranking${rankings?.length === 1 ? '' : 's'} from TBA / FIRST.`}
+                description={`${rankings?.length ?? 0} team ranking${rankings?.length === 1 ? '' : 's'} `}
                 available={Boolean(rankings?.length)}
                 onExport={exportRankings}
               />
@@ -443,11 +443,11 @@ function ExportPageContent() {
 
               {/* Raw scouting entries */}
               <ExportCard
-                title="Scouting Entries (raw)"
+                title="Scouting Reports"
                 description={
                   workspace
-                    ? "Every entry from your team's scouting rooms, with all form metrics flattened into columns."
-                    : 'Your team\'s own scouting data. Join your team on My Team to export it.'
+                    ? "Every report from your team."
+                    : 'Join your team on My Team first.'
                 }
                 available={Boolean(eventKey && workspace)}
                 onExport={() => { void exportRawScoutingEntries(); }}
@@ -458,8 +458,8 @@ function ExportPageContent() {
                 title="Pit Scouting"
                 description={
                   workspace
-                    ? "Your team's pit form answers per robot (drivetrain, capabilities, photos count)."
-                    : 'Your team\'s own pit notes. Join your team on My Team to export them.'
+                    ? "One row per robot."
+                    : 'Join your team on My Team first.'
                 }
                 available={Boolean(eventKey && workspace)}
                 onExport={() => { void exportPitScoutingCsv(); }}
@@ -473,7 +473,6 @@ function ExportPageContent() {
           <SurfaceCard
             expandable
             title="Ratings Preview"
-            subtitle={`Top teams by rating at ${eventName || 'the selected event'}.`}
             collapsible
           >
             <Table

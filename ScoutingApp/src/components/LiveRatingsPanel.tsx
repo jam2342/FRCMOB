@@ -110,7 +110,7 @@ export function LiveRatingsPanel({
         <p className="live-ratings-panel__empty">Loading live ratings…</p>
       ) : null}
       {rows.length === 0 && !loading && !error ? (
-        <p className="live-ratings-panel__empty">No ratings for this event yet. They appear once matches are played.</p>
+        <p className="live-ratings-panel__empty">No ratings until matches are played.</p>
       ) : null}
 
       <ol className="live-ratings-panel__list">

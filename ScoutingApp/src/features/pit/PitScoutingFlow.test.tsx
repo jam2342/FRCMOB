@@ -111,7 +111,7 @@ it('Save & next on a queued save still moves on and says it will sync', async ()
   fireEvent.click(screen.getByRole('button', { name: 'Save & next' }));
   await act(async () => {});
   expect(screen.getByRole('heading', { name: 'Team 300' })).toBeInTheDocument();
-  expect(screen.getByRole('status')).toHaveTextContent('Saved #100 on this phone, will sync. Now on #300.');
+  expect(screen.getByRole('status')).toHaveTextContent('Saved #100 on this phone. Now on #300.');
 });
 
 it('answers yes and no with toggle buttons that clear on a second tap', async () => {

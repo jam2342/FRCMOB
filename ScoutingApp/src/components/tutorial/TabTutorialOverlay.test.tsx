@@ -59,6 +59,6 @@ it('shows phone-only steps on a phone and desktop-only steps on a desktop', () =
   Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1366 });
   render(<TabTutorialOverlay scope="home" onClose={vi.fn()} />);
   fireEvent.click(screen.getByRole('button', { name: 'Go to step 3' }));
-  expect(screen.getByText(/Beside the matches are one event/)).toBeInTheDocument();
+  expect(screen.getByText(/Press Event info on another/)).toBeInTheDocument();
   Object.defineProperty(window, 'innerWidth', { configurable: true, value: width });
 });

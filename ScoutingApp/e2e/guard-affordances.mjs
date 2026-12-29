@@ -22,7 +22,7 @@ import { ROUTES, SEED_EVENT_KEY, assertServerUp, gotoRoute, newThemedContext, se
 const HERE = dirname(fileURLToPath(import.meta.url));
 
 // Seeding an event changes what legitimately renders — a selected match
-// replaces "No Match Selected", tables gain rows. That is a different contract,
+// replaces "No match selected", tables gain rows. That is a different contract,
 // not a regression, so each mode keeps its own baseline. Comparing a seeded run
 // against the empty-state baseline would report dozens of phantom losses.
 const SEEDED = Boolean(SEED_EVENT_KEY);

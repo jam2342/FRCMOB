@@ -33,7 +33,7 @@ it('shows a reset instruction after invalid corners and returns to the first cor
   await calibrate();
   expect(screen.getByText('Reset taps and try again.')).toBeInTheDocument();
   expect(screen.queryByText(/corner 5|undefined|singular matrix/)).not.toBeInTheDocument();
-  expect(screen.getByRole('alert')).toHaveTextContent('Tap four different field corners');
+  expect(screen.getByRole('alert')).toHaveTextContent('Tap four different ones');
   fireEvent.click(screen.getByText('Reset taps'));
   expect(screen.getByText(/Tap corner 1 of 4/)).toBeInTheDocument();
   expect(screen.queryByRole('alert')).not.toBeInTheDocument();

@@ -157,7 +157,7 @@ export async function prepareRecorderOffline(onProgress: (p: Progress) => void):
       report(a.label);
     });
   }
-  if (!(await recorderReadyOffline())) throw new Error('The detector did not finish saving on this device. Try again on Wi-Fi.');
+  if (!(await recorderReadyOffline())) throw new Error('The detector didn\'t finish saving. Try again on Wi-Fi.');
 }
 
 // The requests the event-day pages make, with the options they make them with: the API
@@ -219,13 +219,13 @@ export async function prepareEventOffline(eventKey: string, onProgress: (p: Prog
   let saved = 0;
   try {
     for (let i = 0; i < steps.length; i++) {
-      if ((getWorkspaceSession()?.workspace.id ?? 0) !== workspaceId) throw new Error('Team changed during the download. Start it again for your current team.');
+      if ((getWorkspaceSession()?.workspace.id ?? 0) !== workspaceId) throw new Error('Your team changed mid-download. Start again.');
       const [label, required, load] = steps[i];
       onProgress({ done: i, total: steps.length, label });
       const start = audit.calls.length;
       let loaded = false;
       try { await load(); loaded = true; } catch { /* record the failed request below */ }
-      if ((getWorkspaceSession()?.workspace.id ?? 0) !== workspaceId) throw new Error('Team changed during the download. Start it again for your current team.');
+      if ((getWorkspaceSession()?.workspace.id ?? 0) !== workspaceId) throw new Error('Your team changed mid-download. Start again.');
       const calls = audit.calls.slice(start);
       const savedCount = calls.filter((call) => call.saved).length;
       const complete = loaded && calls.length > 0 && savedCount === calls.length;

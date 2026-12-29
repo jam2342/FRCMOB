@@ -34,12 +34,12 @@ describe('parseOfficialStats', () => {
 describe('officialMetricsNote', () => {
   it('names the source and how much data it rests on', () => {
     expect(officialMetricsNote(parseOfficialStats(PAYLOAD_254))).toBe(
-      'From official results · 67 matches at 2 events this season',
+      'From official results · 67 matches at 2 events',
     );
   });
 
   it('says so when there is nothing to fall back on', () => {
-    expect(officialMetricsNote(null)).toMatch(/no official results/);
+    expect(officialMetricsNote(null)).toMatch(/No official results/);
   });
 });
 

@@ -27,7 +27,7 @@ it('drops old team loads and selection results after model inputs change', async
   expect(vi.mocked(getSelectionModel).mock.calls.at(-1)?.[0]).toBe('2026new');
   fireEvent.click(screen.getByRole('button', { name: /Increase simulations/i }));
   await act(async () => { finishModel({ selection_model: null } as never); });
-  expect(screen.queryByText('The selection model was not returned. The event may not have enough data.')).not.toBeInTheDocument();
+  expect(screen.queryByText('Not enough data for this event yet.')).not.toBeInTheDocument();
 });
 it('drops alliance analysis after a slot changes', async () => {
   let finish!: (payload: never) => void;

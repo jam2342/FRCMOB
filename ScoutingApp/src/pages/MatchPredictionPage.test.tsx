@@ -15,10 +15,10 @@ it('uses unknown match status when schedule fails and offers retry', async () =>
   vi.mocked(getEventPredictionSchedule).mockResolvedValue({ matches: [{ match_key: '2026old_qm1', comp_level: 'qm', match_number: 1, set_number: 1, red: alliance, blue: alliance }] } as never);
   vi.mocked(getEventSchedule).mockRejectedValueOnce(new Error('offline')).mockResolvedValue({ matches: [{ match_key: '2026old_qm1', is_completed: true, red_score: 10, blue_score: 5, winner_alliance: 'red' }] } as never);
   render(<MemoryRouter initialEntries={['/?event=2026old']}><MatchPredictionPage /></MemoryRouter>);
-  await screen.findByText(/Schedule unavailable\./);
+  await screen.findByText(/Couldn't check match results/);
   expect(screen.getAllByLabelText('Result unknown').length).toBeGreaterThan(0);
   fireEvent.click(screen.getByRole('button', { name: 'Retry schedule' }));
-  await waitFor(() => expect(screen.queryByText(/Schedule unavailable\./)).not.toBeInTheDocument());
+  await waitFor(() => expect(screen.queryByText(/Couldn't check match results/)).not.toBeInTheDocument());
   expect(screen.getByText('10–5')).toBeInTheDocument();
 });
 it.each([false, true])('shows predictions before accuracy and defaults to Upcoming (phone=%s)', async phone => {
@@ -82,7 +82,7 @@ it('uses plain copy when predictions fail', async () => {
   vi.mocked(getEventPredictionSchedule).mockRejectedValue(new Error('internal server detail'));
   vi.mocked(getEventSchedule).mockResolvedValue({ matches: [] } as never);
   render(<MemoryRouter initialEntries={['/?event=2026old']}><MatchPredictionPage /></MemoryRouter>);
-  expect(await screen.findByText("Predictions didn't load. Try again in a moment.")).toHaveAttribute('title', 'internal server detail');
+  expect(await screen.findByText("Predictions didn't load.")).toHaveAttribute('title', 'internal server detail');
   expect(screen.queryByText('internal server detail')).not.toBeInTheDocument();
 });
 

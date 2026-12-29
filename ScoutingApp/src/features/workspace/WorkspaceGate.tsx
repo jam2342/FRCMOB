@@ -32,8 +32,8 @@ export function WorkspaceGate({
           title={revoked ? 'You were signed out of your team' : `${feature} are private to your team`}
           description={
             revoked
-              ? 'Your access to the team workspace ended. Ask your team lead for the current code to rejoin.'
-              : "Create your team's workspace, or join one with the code your team lead shares. Everything you add stays visible only to your team."
+              ? 'Ask your team lead for the current code to rejoin.'
+              : "Join with your team lead's code, or create a workspace."
           }
           action={
             <Button as="a" href="#/my-team" variant="primary">

@@ -100,7 +100,7 @@ export function usePitAssignments({ eventKey, me, enabled }: { eventKey: string;
   };
 
   const offlineNotice = (what: string): false => {
-    setNotice({ tone: 'warn', text: `You're offline, so ${what} has to wait. Nothing was changed.` });
+    setNotice({ tone: 'warn', text: `You're offline, so ${what} has to wait.` });
     return false;
   };
 

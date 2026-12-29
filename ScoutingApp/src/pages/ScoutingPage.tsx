@@ -182,7 +182,7 @@ function isRoomAccessAuthError(detail: string): boolean {
 
 function roomRequestErrorMessage(detail: string, action: string): string {
   if (isTransientAbortLikeError(detail)) {
-    return `${action} timed out on a slow connection. Try again in a moment.`;
+    return `${action} timed out. Try again.`;
   }
   return detail;
 }
@@ -523,7 +523,7 @@ export function ScoutingPage() {
         );
       } catch (error) {
         if (!options?.silent) {
-          const detail = (error as Error).message || 'Unable to refresh room access.';
+          const detail = (error as Error).message || 'Couldn\'t refresh room access.';
           setRoomErrorText(roomRequestErrorMessage(detail, 'Refreshing the room session'));
         }
         return '';
@@ -1166,7 +1166,7 @@ export function ScoutingPage() {
       } catch (error) {
         if (cancelled || generation !== roomJoinGenRef.current) return;
         const detail = roomRequestErrorMessage(
-          (error as Error).message || 'Unable to restore scouting room.',
+          (error as Error).message || 'Couldn\'t reopen the room.',
           'Restoring the scouting room',
         );
         if (detail.toLowerCase().includes('not found')) {
@@ -1524,7 +1524,7 @@ export function ScoutingPage() {
         roomReconnectAttemptsRef.current = 0;
         setRoomHttpFallbackActive(true);
         setRoomConnectionState('error');
-        setRoomErrorText('Live updates blocked here. Syncing every few seconds instead.');
+        setRoomErrorText('Live updates blocked. Syncing every few seconds.');
         return;
       }
       if (event.code === 4401) {
@@ -1650,7 +1650,7 @@ export function ScoutingPage() {
         setStatusText('Syncing every few seconds.');
       } catch (error) {
         if (cancelled) return;
-        const detail = error instanceof Error ? error.message : 'Failed to refresh room state.';
+        const detail = error instanceof Error ? error.message : 'Couldn\'t refresh the room.';
         if (isRoomAccessAuthError(detail)) {
           setRoomConnectionState('connecting');
           const refreshedToken = await refreshRoomAccessSession(roomKey, { silent: true });
@@ -1900,7 +1900,7 @@ export function ScoutingPage() {
         && resolvedRoomKey
         && rawDetail.toLowerCase().includes('not found')
       )
-        ? `Room ${resolvedRoomKey} was not found. Check the key/QR from your leader. Leave key blank only when creating a new room.`
+        ? `Room ${resolvedRoomKey} wasn't found. Check the key from your leader.`
         : roomRequestErrorMessage(rawDetail, createIfMissing ? 'Creating the scouting room' : 'Joining the scouting room');
       setRoomErrorText(detail);
       return { ok: false, error: detail };
@@ -2098,7 +2098,7 @@ export function ScoutingPage() {
       const token = await ensureSharingAccessRef.current(roomKey).catch(() => '');
       if (cancelled) return;
       if (!token) {
-        setRoomErrorText("Couldn't share your reports. They're still on this phone. Reconnect to try again.");
+        setRoomErrorText("Couldn't share. Your reports are still on this phone. Reconnect to try again.");
         return;
       }
       let shared = 0;
@@ -2137,7 +2137,7 @@ export function ScoutingPage() {
             });
             queued += 1;
           } else {
-            setRoomErrorText("Couldn't share your reports. They're still on this phone. Retrying soon.");
+            setRoomErrorText("Couldn't share. Your reports are still on this phone. Retrying soon.");
             if (!retryTimer) retryTimer = setTimeout(() => setShareRetryNonce((value) => value + 1), 30_000);
           }
         } finally {

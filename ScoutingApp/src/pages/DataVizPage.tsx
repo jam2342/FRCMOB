@@ -367,7 +367,7 @@ function DataVizPageContent() {
         setRatings(resp.ratings.sort((a, b) => b.rating_0_100 - a.rating_0_100));
       }
     } catch {
-      if (generation === ratingsGeneration.current) setError('Could not load ratings. Try loading the event again.');
+      if (generation === ratingsGeneration.current) setError('Couldn\'t load ratings.');
     } finally {
       if (generation === ratingsGeneration.current) setLoadingRatings(false);
     }
@@ -387,7 +387,7 @@ function DataVizPageContent() {
       const resp = await getTeamBreakdown(teamKey, eventKey);
       if (generation === breakdownGeneration.current && resp.ok) setBreakdown(resp);
     } catch {
-      if (generation === breakdownGeneration.current) setError('Could not load team data. Try loading the event again.');
+      if (generation === breakdownGeneration.current) setError('Couldn\'t load team data.');
     } finally {
       if (generation === breakdownGeneration.current) setLoadingBreakdown(false);
     }
@@ -471,7 +471,6 @@ function DataVizPageContent() {
 
       <SurfaceCard
         title={viewTitle(EVENTS_VIEWS, '/events/dashboard')}
-        subtitle="Charts of how the teams at this event rate, and one team up close."
         mobileCollapsible={false}
       >
         <EventPicker
@@ -514,7 +513,7 @@ function DataVizPageContent() {
             {/* Rating Distribution */}
             <SurfaceCard
               expandable
-              title="Team Rating Distribution"
+              title="Rating Distribution"
               subtitle={`Top ${topTeams.length} of ${ratings.length} team${ratings.length === 1 ? '' : 's'}`}
             >
               <div className="dviz-chart-container">
@@ -522,7 +521,7 @@ function DataVizPageContent() {
                   <HBarChart items={topTeams} maxVal={maxRating} width={500} />
                 ) : (
                   <p className="dviz-empty">
-                    {!eventKey ? 'Select an event to view ratings' : loadingRatings ? 'Loading ratings…' : 'No ratings for this event yet.'}
+                    {!eventKey ? 'Pick an event' : loadingRatings ? 'Loading ratings…' : 'No ratings yet.'}
                   </p>
                 )}
               </div>
@@ -555,7 +554,7 @@ function DataVizPageContent() {
                 </div>
               ) : (
                 <p className="center-callout muted">
-                  {!eventKey ? 'Load an event to see how its field compares.' : loadingRatings ? 'Loading ratings…' : 'Nothing to compare yet.'}
+                  {!eventKey ? 'Pick an event.' : loadingRatings ? 'Loading ratings…' : 'Nothing to compare yet.'}
                 </p>
               )}
             </SurfaceCard>

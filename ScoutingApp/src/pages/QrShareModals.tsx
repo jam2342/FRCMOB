@@ -87,7 +87,7 @@ export function QrShareModal({
           });
         }
       } catch (err) {
-        if (!cancelled) setErrorText((err as Error).message || 'Failed to generate QR code.');
+        if (!cancelled) setErrorText((err as Error).message || 'Couldn\'t make the QR code.');
       }
     })();
     return () => { cancelled = true; };
@@ -128,10 +128,10 @@ export function QrShareModal({
         </div>
       )}
 
-      {copyFailed ? <><p role="alert">Copying was blocked. Select the text below and copy it.</p><FieldTextarea label="Shared entry text" readOnly value={encodedRef.current} onFocus={(event) => event.target.select()} /></> : null}
+      {copyFailed ? <><p role="alert">Couldn't copy. Select the text below.</p><FieldTextarea label="Shared entry text" readOnly value={encodedRef.current} onFocus={(event) => event.target.select()} /></> : null}
 
       <p className={styles.hint}>
-        Point another device's camera at this QR code, or use the "Import via QR" button.
+        Scan it from another phone, or tap "Import via QR" there.
       </p>
     </Modal>
   );
@@ -174,7 +174,7 @@ export function RoomQrModal({
           });
         }
       } catch (err) {
-        if (!cancelled) setErrorText((err as Error).message || 'Failed to generate room QR code.');
+        if (!cancelled) setErrorText((err as Error).message || 'Couldn\'t make the QR code.');
       }
     })();
     return () => { cancelled = true; };
@@ -210,7 +210,7 @@ export function RoomQrModal({
         </div>
       )}
 
-      {copyFailed ? <><p role="alert">Copying was blocked. Select the text below and copy it.</p><FieldTextarea label="Room code text" readOnly value={payloadText} onFocus={(event) => event.target.select()} /></> : null}
+      {copyFailed ? <><p role="alert">Couldn't copy. Select the text below.</p><FieldTextarea label="Room code text" readOnly value={payloadText} onFocus={(event) => event.target.select()} /></> : null}
 
       <p className={styles.hint}>
         Teammates can use <strong>Scan QR Code</strong> in Scouting Room to join this room.
@@ -268,7 +268,7 @@ export function QrImportModal({
     if (isQrEntryString(text)) {
       const raw = await decodeEntryFromQr(text);
       if (!raw) {
-        setErrorText('Failed to decode entry data. The QR code may be corrupted.');
+        setErrorText('Couldn\'t read that code.');
         return;
       }
       const entry = normalizeEntry(raw);
@@ -298,11 +298,11 @@ export function QrImportModal({
           stopCamera();
           await onRoomJoin(roomKey);
         } catch (err) {
-          setErrorText((err as Error).message || `Failed to join room ${roomKey}.`);
+          setErrorText((err as Error).message || `Couldn't join room ${roomKey}.`);
         }
         return;
       }
-      setErrorText('Not a valid scouting entry or scouting room QR code.');
+      setErrorText('Not a scouting report or room code.');
       return;
     }
 
@@ -342,7 +342,7 @@ export function QrImportModal({
         }, 350);
       } else {
         // No BarcodeDetector — show camera but user must use paste
-        setErrorText('Camera scanning not supported in this browser. Use "Paste Code" instead, or try Chrome/Edge.');
+        setErrorText('Can\'t scan in this browser. Use "Paste Code", or try Chrome.');
       }
     } catch (err) {
       setScanning(false);

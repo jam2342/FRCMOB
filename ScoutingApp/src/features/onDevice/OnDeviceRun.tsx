@@ -251,7 +251,7 @@ export function OnDeviceRun() {
 
   const beforeCapture = useCallback(() => {
     if (!capturedRef.current.length) return true;
-    if (!window.confirm('Discard the previous capture and start a new one?')) return false;
+    if (!window.confirm('Discard the last capture and start over?')) return false;
     resetRunState();
     setTimingAnchorSec(timingAnchorSec);
     return true;
@@ -289,21 +289,21 @@ export function OnDeviceRun() {
         throw new Error('Enter a match key such as 2026txhou_qm1.');
       }
       if (normalizedMatchKey.split('_')[0] !== normalizedEventKey) {
-        throw new Error('The event key must match the event at the start of the match key.');
+        throw new Error('The match isn\'t from this event.');
       }
       const sched = await getEventSchedule(normalizedEventKey, false, { includeTeams: true });
       if (sequence !== setupSequence.current || currentSetupContext.current !== context) return;
       const match = sched.matches.find((m) => m.match_key === normalizedMatchKey);
       if (!match) throw new Error('Match not found in this event schedule.');
       const loaded = teamsOf(match);
-      if (loaded.length === 0) throw new Error('No teams listed for this match yet.');
+      if (loaded.length === 0) throw new Error('No teams listed yet.');
       resetRunState();
       setShift1ActiveAlliance('');
       setTeams(loaded);
       setLoadedContext(context);
     } catch (err) {
       if (sequence === setupSequence.current && currentSetupContext.current === context) {
-        setSetupError(err instanceof Error ? err.message : 'Could not load the match.');
+        setSetupError(err instanceof Error ? err.message : 'Couldn\'t load the match.');
       }
     } finally {
       if (sequence === setupSequence.current) setSetupBusy(false);
@@ -384,7 +384,7 @@ export function OnDeviceRun() {
           !saved.imageWidth || !saved.imageHeight || !saved.referenceGray ||
           saved.referenceGray.length !== saved.imageWidth * saved.imageHeight
         ) {
-          setCalibrationError('Saved calibration has no matching camera frame. Please re-calibrate.');
+          setCalibrationError('The saved calibration is missing its photo. Calibrate again.');
           return;
         }
         baseHomographyRef.current = saved.homography;
@@ -402,10 +402,10 @@ export function OnDeviceRun() {
         };
         setStage('capture');
       } else {
-        setCalibrationError('No calibration saved on this device. Capture or upload a field photo first.');
+        setCalibrationError('No calibration saved. Add a field photo first.');
       }
     } catch {
-      setCalibrationError('Could not load the saved calibration. Please re-calibrate.');
+      setCalibrationError('Couldn\'t load the calibration. Calibrate again.');
     } finally {
       db?.close();
     }
@@ -672,21 +672,21 @@ export function OnDeviceRun() {
 
     if (!mountedRef.current) return;
     if (!storedLocally) {
-      setResultNote('This recording could not be saved on this phone. Keep this page open and try saving again after checking browser storage.');
+      setResultNote('Not saved. Keep this page open, free some storage, then save again.');
       setResultBusy(false);
       return;
     }
     setSavedSession(session);
     setStage('result');
     if (typeof navigator !== 'undefined' && !navigator.onLine) {
-      setResultNote('Saved offline. It will sync automatically when you reconnect.');
+      setResultNote('Saved offline. Syncs when you reconnect.');
       setResultBusy(false);
       return;
     }
     if (!getWorkspaceToken()) {
       // The server only accepts runs from a team member; the run stays pending
       // here and goes up with the next sync after the scout joins their team.
-      setResultNote('Saved on this device. Join your team on My Team to sync runs to your team.');
+      setResultNote('Saved on this device. Join your team on My Team to sync.');
       setResultBusy(false);
       return;
     }
@@ -783,8 +783,7 @@ export function OnDeviceRun() {
       {stage === 'setup' ? (
         <div className="odr-section">
           <p className="odr-hint">
-            Pick the match you&apos;re filming. Its six teams are used to label the robots and
-            to tell attack from defense.
+            Pick the match you're filming.
           </p>
           <RecorderOfflineStatus />
           {typingMatchKey ? null : (
@@ -895,9 +894,7 @@ export function OnDeviceRun() {
                   <option value="blue">Blue</option>
                 </select>
                 <span className="odr-hint">
-                  Leave this alone: the server reads it from the match's official results,
-                  even if you sync before they're posted. Pick a colour only if you saw the
-                  field display and the match won't get official results.
+                  Only pick a colour if the match won't get official results.
                 </span>
               </label>
               <div className="odr-actions">
@@ -972,16 +969,15 @@ export function OnDeviceRun() {
             />
             <span className="odr-hint">
               {captureMode === 'video'
-                ? 'Pregame frames before this timestamp are dropped; remaining timestamps start at match second 0.'
-                : 'Use 0 when recording begins with the match, or enter the elapsed match seconds if recording starts late.'}
+                ? 'When the match starts in the video.'
+                : '0 if you start with the match. If you start late, how many seconds in.'}
             </span>
           </label>
 
           {captureMode === 'camera' ? (
             <>
               <p className="odr-hint">
-                Point the phone at the field and record the match. Frames are sampled and robots
-                detected on-device — nothing leaves the phone until you sync.
+                Point the phone at the field and record. Nothing leaves it until you sync.
               </p>
               <label className="odr-switch">
                 <input
@@ -1007,9 +1003,7 @@ export function OnDeviceRun() {
           ) : (
             <>
               <p className="odr-hint">
-                Choose a phone recording of the match (a fixed wide field view works best). Frames are sampled and
-                robots detected on-device, then identified and synced — no camera or second screen
-                needed.
+                Choose a recording of the match. A fixed, wide view works best.
               </p>
               <VideoFileProcessor
                 {...captureStateProps}
@@ -1036,8 +1030,7 @@ export function OnDeviceRun() {
       {stage === 'identify' ? (
         <div className="odr-section">
           <p className="odr-hint">
-            Found {summaries.length} robot path{summaries.length === 1 ? '' : 's'}. Pick the team
-            for each one; any you leave blank are left out.
+            Found {summaries.length} robot path{summaries.length === 1 ? '' : 's'}. Pick a team for each; blanks are left out.
           </p>
           {breakdownTelemetry ? (
             <p className="muted">
@@ -1047,8 +1040,7 @@ export function OnDeviceRun() {
           ) : null}
           {coveredUntilSec !== null ? (
             <p className="field-calibration__error">
-              The video stopped playing {formatMatchClock(coveredUntilSec)} into the match, so these
-              paths only cover up to there. Upload it again, or trim the clip to just the match.
+              The video stopped playing {formatMatchClock(coveredUntilSec)} into the match, so paths end there. Upload it again, or trim it to the match.
             </p>
           ) : null}
           {resultNote ? <p className="odr-error" role="alert">{resultNote}</p> : null}

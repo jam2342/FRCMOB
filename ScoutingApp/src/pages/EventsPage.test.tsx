@@ -40,7 +40,7 @@ it('distinguishes a failed schedule from an unpublished one', async () => {
   vi.mocked(getEventSchedule).mockRejectedValue(new Error('offline'));
   renderEvent('schedule');
   await screen.findByText("Couldn't load the schedule");
-  expect(screen.getByText('It retries on its own.')).toBeInTheDocument();
+  expect(screen.getAllByText('Retrying.').length).toBeGreaterThan(0);
   expect(screen.queryByText('Schedule not posted yet')).not.toBeInTheDocument();
 });
 
@@ -54,14 +54,13 @@ it.each(['overview', 'rankings'])('uses neutral rankings copy for a finished eve
   vi.stubGlobal('matchMedia', () => ({ matches: tab === 'overview', addEventListener: vi.fn(), removeEventListener: vi.fn() }));
   renderEvent(tab);
   await screen.findByText('No qualification rankings');
-  expect(screen.getByText("This event didn't publish qualification rankings.")).toBeInTheDocument();
   expect(screen.queryByText('No rankings yet')).not.toBeInTheDocument();
 });
 
 it('keeps pre-qualification rankings copy before matches are played', async () => {
   renderEvent('rankings');
   await screen.findByText('No rankings yet');
-  expect(screen.getByText('Rankings appear once qualification matches are played.')).toBeInTheDocument();
+  expect(screen.getByText('They start with the first qual.')).toBeInTheDocument();
 });
 
 it.each([false, true])('formats ranking stats to one decimal and missing stats as a dash (phone=%s)', async phone => {

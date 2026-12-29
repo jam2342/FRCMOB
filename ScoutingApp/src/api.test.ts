@@ -73,7 +73,7 @@ describe('scoutingRoomWebSocketUrl', () => {
         room_key: 'room-test',
         scout_profile: 'Scout A',
       }),
-    ).rejects.toThrow('The server had a problem. Try again in a minute.');
+    ).rejects.toThrow('Server problem. Try again in a minute.');
   });
 
   it('keeps long recovery instructions and ordinary words, hides stack traces', async () => {
@@ -94,7 +94,7 @@ describe('scoutingRoomWebSocketUrl', () => {
     expect(recovery.length).toBeGreaterThan(200);
     await expect(api.createOrJoinScoutingRoom({ room_key: 'room-a', scout_profile: 'Sam Stack' })).rejects.toThrow(recovery);
     await expect(api.createOrJoinScoutingRoom({ room_key: 'room-b', scout_profile: 'Sam' })).rejects.toThrow(
-      'The server had a problem. Try again in a minute.',
+      'Server problem. Try again in a minute.',
     );
   });
 
@@ -133,7 +133,7 @@ describe('scoutingRoomWebSocketUrl', () => {
         room_key: 'room-test',
         scout_profile: 'Scout A',
       }),
-    ).rejects.toThrow('The server had a problem. Try again in a minute.');
+    ).rejects.toThrow('Server problem. Try again in a minute.');
   });
 
   it('turns room request timeouts into readable errors', async () => {

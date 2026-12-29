@@ -365,8 +365,7 @@ function OwnRecordingsNote({ matches }: { matches?: number }) {
   if (!matches) return null;
   return (
     <p className="muted">
-      Includes {matches} match{matches === 1 ? '' : 'es'} from your team's own recordings. Only your team sees
-      these until they're reviewed.
+      Includes {matches} match{matches === 1 ? '' : 'es'} your team recorded. Only your team sees these until they're reviewed.
     </p>
   );
 }
@@ -1219,8 +1218,8 @@ export function TeamCenterPage() {
 
   const ratingBasisLabel = useMemo(() => {
     if (teamRating?.basis === 'earlier_events') return 'From earlier events (not played here yet)';
-    if (teamRating?.basis === 'last_season') return 'No matches this season yet: starts from last season';
-    if (teamRating?.basis === 'rookie') return 'Rookie team: starts a little below a typical robot';
+    if (teamRating?.basis === 'last_season') return 'Not played yet: from last season';
+    if (teamRating?.basis === 'rookie') return 'Rookie: a little below a typical robot';
     if (teamRating?.basis === 'season_typical') return 'No official matches yet: a typical robot';
     return null;
   }, [teamRating?.basis]);
@@ -1398,7 +1397,7 @@ export function TeamCenterPage() {
           {/* The per-request messages ("Schedule: …", "Event teams: …") stay in the tooltip. */}
           {errorMessages.length > 0 ? (
             <p className="center-callout warning" title={errorMessages.join('\n')}>
-              Some of this team's data didn't load. It retries on its own.
+              Some data didn't load. Retrying.
             </p>
           ) : null}
 
@@ -1425,11 +1424,10 @@ export function TeamCenterPage() {
 
       <section className="center-main">
         {!selectedTeamKey ? (
-          <SurfaceCard title="No Team Selected" subtitle="Enter a team in the Finder.">
+          <SurfaceCard title="No Team Selected">
             <EmptyState
               compact
               title="Which team?"
-              description="Type a number or a name to see its rating, fuel rate, matches and scouting."
               action={(
                 <button
                   type="button"
@@ -1448,7 +1446,7 @@ export function TeamCenterPage() {
           <>
             {intelFailedFor === selectedTeamKey && !teamRating && !teamBreakdown ? (
               <p className="center-callout warning" role="status">
-                This team's numbers didn't load, so the empty values below aren't real. It retries on its own.
+                The numbers didn't load, so ignore the blanks below. Retrying.
               </p>
             ) : null}
             <TeamStickyBar
@@ -1521,7 +1519,7 @@ export function TeamCenterPage() {
                         <span>Events</span>
                       </div>
                     )}
-                    <div className="fm-team-hero-stat" title="Official matches this rating has seen at this event">
+                    <div className="fm-team-hero-stat" title="Official matches here">
                       <strong>{teamRating?.matches_here ?? '—'}</strong>
                       <span>Matches</span>
                     </div>
@@ -1647,7 +1645,7 @@ export function TeamCenterPage() {
                       metricsAreEstimates
                         ? officialMetricsNote(officialStats)
                         : loadingTeamData && !teamBreakdown
-                          ? "Loading this team's numbers…"
+                          ? "Loading…"
                           : undefined
                     }
                     compactable
@@ -1672,7 +1670,7 @@ export function TeamCenterPage() {
                         <strong>{pct(teamBreakdown?.averages?.climb_success_prob ?? null, 1)}</strong>
                         {climbRecord ? (
                           <>
-                            <Chip size="sm" tone="neutral" className="kpi-tag" title="Official tower result for this robot in each match">Official</Chip>
+                            <Chip size="sm" tone="neutral" className="kpi-tag" title="Official tower results">Official</Chip>
                             <small>
                               {climbRecord.official_climbs ?? 0} of {climbRecord.official_matches ?? 0} matches
                             </small>
@@ -1780,8 +1778,7 @@ export function TeamCenterPage() {
                   {!isMobileLayout ? (
                   <SurfaceCard title="What the Rating Uses" compactable>
                     <p className="center-callout muted">
-                      Official match results only: the points this team adds to its alliance, recent matches counting
-                      most. Until it has played a few matches here, earlier events this season count too.
+                      Points this team adds to its alliance, from official results. Recent matches count most.
                     </p>
                     <div className="center-kpi-grid">
                       <article className="center-kpi-card">
@@ -2007,15 +2004,15 @@ export function TeamCenterPage() {
 
                   <SurfaceCard
                     expandable
-                    title="Event Schedule Difficulty"
-                    subtitle="How strong each match's opponents are, against every alliance this season."
+                    title="Schedule Difficulty"
+                    subtitle="Opponents' strength, against every alliance this season."
                     compactable
                   >
                     {!selectedEventKey ? (
-                      <p className="center-callout muted">Select an event to view difficulty.</p>
+                      <p className="center-callout muted">Pick an event.</p>
                     ) : null}
                     {selectedEventKey && scheduleRowsWithDifficulty.length === 0 ? (
-                      <p className="center-callout muted">No schedule rows for this team.</p>
+                      <p className="center-callout muted">No matches for this team.</p>
                     ) : null}
                     {scheduleRowsWithDifficulty.length > 0 ? (
                       <>
@@ -2117,10 +2114,10 @@ export function TeamCenterPage() {
                         loading="lazy"
                         decoding="async"
                         fetchPriority="low"
-                        fallback={<p className="center-callout muted">The team logo couldn&apos;t be loaded from its source.</p>}
+                        fallback={<p className="center-callout muted">The logo didn't load.</p>}
                       />
                     ) : (
-                      <p className="center-callout muted">{teamLogo?.reason || 'No team logo available.'}</p>
+                      <p className="center-callout muted">{teamLogo?.reason || 'No team logo.'}</p>
                     )}
                     {teamLogo?.view_url ? (
                       <a href={teamLogo.view_url} target="_blank" rel="noreferrer" className="center-btn ghost">
@@ -2143,7 +2140,7 @@ export function TeamCenterPage() {
                           loading="lazy"
                           decoding="async"
                           fetchPriority="low"
-                          fallback={<p className="center-callout muted">This robot picture is no longer available at its source.</p>}
+                          fallback={<p className="center-callout muted">The picture is gone from its source.</p>}
                         />
                         {teamRobotImage.year !== null && teamRobotImage.year !== CURRENT_SEASON_YEAR ? (
                           <p className="center-callout warning">
@@ -2152,7 +2149,7 @@ export function TeamCenterPage() {
                         ) : null}
                       </>
                     ) : (
-                      <p className="center-callout muted">{teamRobotImage?.reason || 'No robot image available.'}</p>
+                      <p className="center-callout muted">{teamRobotImage?.reason || 'No robot picture.'}</p>
                     )}
                     {teamRobotImage?.view_url ? (
                       <a href={teamRobotImage.view_url} target="_blank" rel="noreferrer" className="center-btn ghost">
@@ -2167,7 +2164,7 @@ export function TeamCenterPage() {
             {activeTab === 'advanced' ? (
                 <div className={isMobileLayout ? 'fm-content-stack' : 'center-content-grid'}>
                   <SurfaceCard title="Model Details">
-                    {!teamRating ? <p className="center-callout muted">No rating payload available for this team.</p> : null}
+                    {!teamRating ? <p className="center-callout muted">No rating.</p> : null}
                     {teamRating ? (
                       <pre className="center-code-block">{JSON.stringify(teamRating, null, 2)}</pre>
                     ) : null}

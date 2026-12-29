@@ -37,6 +37,6 @@ it('confirms a saved standalone calibration and offers the recorder', async () =
 it('shows a failed standalone save and keeps calibration available for retry', async () => {
   vi.mocked(saveCalibration).mockRejectedValue(new Error('full'));
   await calibrate();
-  await screen.findByText('Could not save this calibration on your device. Keep this page open and try again.');
+  await screen.findByText('Couldn\'t save. Keep this page open and try again.');
   expect(screen.getByText('Use this calibration')).toBeEnabled();
 });

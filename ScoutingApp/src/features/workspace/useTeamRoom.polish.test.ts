@@ -62,7 +62,7 @@ it('keeps an unavailable schedule separate from room success and retries it', as
   api.ensureTeamRoom.mockResolvedValue(snapshot(1, 2));
   api.getTeamRoom.mockResolvedValue(snapshot(1, 2));
   const { result } = renderHook(() => useTeamRoom('2026week0'));
-  await waitFor(() => expect(result.current.scheduleError).toBe('Could not load the match schedule.'));
+  await waitFor(() => expect(result.current.scheduleError).toBe('Couldn\'t load the schedule.'));
   expect(result.current.schedule).toBeNull();
   expect(result.current.status).toBe('ready');
   await act(async () => window.dispatchEvent(new Event('focus')));

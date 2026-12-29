@@ -28,13 +28,13 @@ export function recordingSyncState(session: StoredSession, workspaceId: number |
 
 export const RECORDING_SYNC_LABELS: Record<RecordingSyncState, string> = {
   'join-team': 'Join your team to upload this recording.',
-  'other-team': 'Saved for another team. Switch back to that workspace to upload it.',
-  rejected: 'The server did not accept this recording. It is still saved here. Retry after resolving the issue, or export a copy for recovery.',
-  access: 'Team access needs attention. Rejoin the workspace this recording belongs to, then retry.',
+  'other-team': 'Saved for another team. Switch back to upload it.',
+  rejected: 'The server refused this recording. It\'s still saved here: retry, or export a copy.',
+  access: 'Rejoin this recording\'s team, then retry.',
   offline: 'Saved offline. It will upload when you reconnect.',
-  server: 'The server is unavailable or busy. This recording is saved here and will retry automatically.',
-  connection: 'The last upload lost its connection. This recording is saved here and will retry automatically.',
-  waiting: 'Saved on this phone, waiting for the server to confirm the upload.',
+  server: 'Server busy. Saved here; retrying on its own.',
+  connection: 'Connection lost. Saved here; retrying on its own.',
+  waiting: 'Saved here, waiting to upload.',
 };
 
 export function recordingRecovery(session: StoredSession) {

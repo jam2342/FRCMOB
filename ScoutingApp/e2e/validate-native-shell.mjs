@@ -71,7 +71,7 @@ try {
   await page.locator('a[target="_blank"]').first().click();
   await page.waitForFunction(() => window.__nativeCalls.some(call => call.plugin === 'Browser' && call.method === 'open'));
   await page.evaluate(() => location.hash = '/settings');
-  await page.getByText('Match alerts are not available in this app build yet.', { exact: true }).waitFor({ state: 'attached' });
+  await page.getByText('Not in this app build yet.', { exact: true }).waitFor({ state: 'attached' });
   assert.equal(await page.getByRole('button', { name: 'Enable match alerts', exact: true }).count(), 0);
   await page.goto(`${base}/#/scouting/record`);
   await page.getByText('On-Device Breakdown', { exact: true }).waitFor();

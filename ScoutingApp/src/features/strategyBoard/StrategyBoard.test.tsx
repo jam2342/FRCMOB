@@ -42,7 +42,7 @@ describe('StrategyBoard', () => {
     vi.mocked(saveStrategyBoard).mockImplementation(async (_key, _version, strokes) => ({ ok: true, board: { ...empty, strokes, version: 1, updated_by: 'Ava' } }));
     render(<StrategyBoard matchKey="2026mndu_qm12" ourAlliance="red" />);
     await settle();
-    expect(screen.getByRole('status')).toHaveTextContent('Draw to start the plan');
+    expect(screen.getByRole('status')).toHaveTextContent('Draw to start.');
     fireEvent.click(screen.getByRole('radio', { name: 'Arrow' }));
     fireEvent.click(screen.getByRole('radio', { name: 'Them' }));
     drag(canvas(), [80, 200], [400, 100]);
@@ -50,7 +50,7 @@ describe('StrategyBoard', () => {
     await settle(800);
     expect(saveStrategyBoard).toHaveBeenCalledTimes(1);
     expect(saveStrategyBoard).toHaveBeenCalledWith('2026mndu_qm12', 0, [{ tool: 'arrow', color: 'theirs', points: [[0.1, 0.5], [0.5, 0.25]] }]);
-    expect(screen.getByRole('status')).toHaveTextContent('last saved by Ava');
+    expect(screen.getByRole('status')).toHaveTextContent('Last saved by Ava');
     expect(canvas()).toHaveAccessibleName(/1 drawing\./);
   });
 
@@ -74,7 +74,7 @@ describe('StrategyBoard', () => {
     await settle(800);
     expect(saveStrategyBoard).toHaveBeenCalledWith('2026mndu_qm12', 3, expect.any(Array));
     expect(toast.showToast).toHaveBeenCalledWith(expect.objectContaining({ message: expect.stringMatching(/teammate changed this plan/) }));
-    expect(screen.getByRole('status')).toHaveTextContent('last saved by Ben');
+    expect(screen.getByRole('status')).toHaveTextContent('Last saved by Ben');
   });
 
   it('undo takes the last drawing back off, and a failed save tries again', async () => {
@@ -86,7 +86,7 @@ describe('StrategyBoard', () => {
     await settle();
     fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
     await settle(800);
-    expect(screen.getByRole('status')).toHaveTextContent('Couldn’t reach the server');
+    expect(screen.getByRole('status')).toHaveTextContent('Your drawing is kept here');
     await settle(5800);
     expect(saveStrategyBoard).toHaveBeenCalledTimes(2);
     expect(saveStrategyBoard).toHaveBeenLastCalledWith('2026mndu_qm12', 1, []);

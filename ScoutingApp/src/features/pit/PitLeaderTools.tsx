@@ -82,11 +82,11 @@ export function PitAutoSplit({ open, onClose, unassigned, notDone, scouts, scout
         <div className={styles.sheetBody}>
           <p className={styles.sheetLead}>
             {nothingToSplit
-              ? 'Every team that is left already has a scout.'
+              ? 'Every team left has a scout.'
               : `Split ${plural(unassigned.length, 'team')} across ${plural(chosen.length, 'scout')}?`}
           </p>
-          <p className={styles.sheetNote}>Teams that are scouted or already taken stay as they are.</p>
-          {scoutsFailed ? <p className={styles.sheetNote} role="alert">Couldn't load your team's members. Check your connection and try again.</p> : null}
+          <p className={styles.sheetNote}>Scouted and taken teams don't change.</p>
+          {scoutsFailed ? <p className={styles.sheetNote} role="alert">Couldn't load your team's members.</p> : null}
           <div className={styles.scoutPick} role="group" aria-label="Scouts to split between">
             {scouts.map((scout) => (
               <FieldCheckbox
@@ -160,7 +160,7 @@ export function PitReassign({ row, onClose, scouts, assignments, meId }: Reassig
           </>
         }
       >
-        <p className={styles.sheetLead}>{row.assigneeName} has this team. It becomes yours and they'll see it gone.</p>
+        <p className={styles.sheetLead}>{row.assigneeName} has this team. Take it from them?</p>
       </Modal>
     );
   }

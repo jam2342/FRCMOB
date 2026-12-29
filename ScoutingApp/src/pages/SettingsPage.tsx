@@ -123,9 +123,9 @@ export function SettingsPage() {
   const [adminAuthBusy, setAdminAuthBusy] = useState<boolean>(false);
   const [adminAuthStatus, setAdminAuthStatus] = useState<string>(() =>
     getStoredClientAdminSessionToken()
-      ? 'Admin session is active for this browser tab.'
+      ? 'Admin session active in this tab.'
       : isClientAdminModeEnabled()
-        ? 'Admin mode enabled, but no active session token.'
+        ? 'Admin mode on, but no session.'
         : 'Admin mode disabled.',
   );
   const [adminAuthStatusTone, setAdminAuthStatusTone] = useState<AdminAuthStatusTone>(() =>
@@ -146,12 +146,12 @@ export function SettingsPage() {
     setAdminSessionExpiresAtUnix(expiresAtUnix);
     setAdminModeEnabled(isClientAdminModeEnabled());
     if (token) {
-      setAdminAuthStatus('Admin session is active for this browser tab.');
+      setAdminAuthStatus('Admin session active in this tab.');
       setAdminAuthStatusTone('success');
       return;
     }
     if (isClientAdminModeEnabled()) {
-      setAdminAuthStatus('Admin mode enabled, but no active admin session token.');
+      setAdminAuthStatus('Admin mode on, but no session.');
       setAdminAuthStatusTone('warning');
       return;
     }
@@ -167,7 +167,7 @@ export function SettingsPage() {
       setOpsDashboard(payload);
     } catch (error) {
       setOpsDashboard(null);
-      setOpsErrorText((error as Error).message || 'Unable to load ops dashboard.');
+      setOpsErrorText((error as Error).message || 'Couldn\'t load the ops dashboard.');
     } finally {
       setOpsLoading(false);
     }
@@ -242,7 +242,7 @@ export function SettingsPage() {
       .catch((error) => {
         if (cancelled) return;
         setOpsDashboard(null);
-        setOpsErrorText((error as Error).message || 'Unable to load ops dashboard.');
+        setOpsErrorText((error as Error).message || 'Couldn\'t load the ops dashboard.');
       })
       .finally(() => {
         if (!cancelled) setOpsLoading(false);
@@ -322,9 +322,9 @@ export function SettingsPage() {
         setAdminModeEnabled(true);
         setAdminSessionExpiresAtUnix(result.expires_at_unix || null);
         setAdminApiKeyInput('');
-        setAdminAuthStatus('Admin session created successfully.');
+        setAdminAuthStatus('Admin session started.');
         setAdminAuthStatusTone('success');
-        setStatusText('Admin mode enabled with short-lived session token.');
+        setStatusText('Admin mode on.');
         emitSettingsUpdated();
         refreshAdminSessionState();
       } else {
@@ -332,14 +332,14 @@ export function SettingsPage() {
         setClientAdminModeEnabled(false);
         setAdminModeEnabled(false);
         if (result.status === 401 || result.status === 403) {
-          setAdminAuthStatus('Admin mode failed: invalid admin API key or expired credentials.');
+          setAdminAuthStatus('Wrong or expired admin key.');
         } else if (result.status >= 500) {
           setAdminAuthStatus(`Admin mode failed: backend error (${result.status}).`);
         } else {
           setAdminAuthStatus(result.detail || `Admin mode failed (status ${result.status}).`);
         }
         setAdminAuthStatusTone('danger');
-        setStatusText('Admin mode remains disabled.');
+        setStatusText('Admin mode stays off.');
       }
     } catch (error) {
       const detail = (error as Error).message || 'Admin key validation failed.';
@@ -348,10 +348,10 @@ export function SettingsPage() {
       setClientAdminModeEnabled(false);
       setAdminModeEnabled(false);
       setAdminAuthStatus(
-        connectionIssue ? 'Admin mode failed: could not connect to backend for session creation.' : detail,
+        connectionIssue ? 'Couldn\'t reach the server.' : detail,
       );
       setAdminAuthStatusTone('danger');
-      setStatusText('Admin mode remains disabled.');
+      setStatusText('Admin mode stays off.');
     } finally {
       setAdminAuthBusy(false);
     }
@@ -364,7 +364,7 @@ export function SettingsPage() {
     setAdminSessionExpiresAtUnix(null);
     setAdminAuthStatus('Admin mode disabled.');
     setAdminAuthStatusTone('muted');
-    setStatusText('Admin mode disabled for this browser.');
+    setStatusText('Admin mode off.');
     emitSettingsUpdated();
   }
 
@@ -374,14 +374,14 @@ export function SettingsPage() {
     setAdminApiKeyInput('');
     setAdminModeEnabled(false);
     setAdminSessionExpiresAtUnix(null);
-    setAdminAuthStatus('Saved admin session token removed.');
+    setAdminAuthStatus('Admin session removed.');
     setAdminAuthStatusTone('muted');
-    setStatusText('Saved admin session token removed from this browser.');
+    setStatusText('Admin session removed.');
     emitSettingsUpdated();
   }
 
   function clearFavorites() {
-    if (!window.confirm('Remove all your favorite teams and events from this device?')) return;
+    if (!window.confirm('Remove all your favorites from this device?')) return;
     storageRemove(FAVORITES_KEYS.events);
     storageRemove(FAVORITES_KEYS.teams);
     refreshDiagnostics();
@@ -390,7 +390,7 @@ export function SettingsPage() {
   }
 
   function clearCompareCache() {
-    if (!window.confirm('Clear the teams saved in Compare on this device?')) return;
+    if (!window.confirm('Clear the teams saved in Compare?')) return;
     storageRemove(COMPARE_KEYS.event);
     storageRemove(COMPARE_KEYS.teams);
     refreshDiagnostics();
@@ -402,11 +402,11 @@ export function SettingsPage() {
     clearTutorialSeen();
     clearTutorialChecklist();
     refreshTutorialProgress();
-    setStatusText('Tutorial progress cleared. Tutorials can autoplay again.');
+    setStatusText('Tours will play again.');
   }
 
   function resetDefaults() {
-    if (!window.confirm('Put every setting on this page back to its default?')) return;
+    if (!window.confirm('Reset every setting on this page?')) return;
     const defaults = saveStoredSettings({
       theme: 'dark',
       density: 'comfortable',
@@ -666,7 +666,7 @@ export function SettingsPage() {
           <FieldStepper
             label="Live Refresh Interval"
             name="live refresh interval"
-            hint="How often live data refreshes, in seconds. Slower refreshes cope better with venue wifi."
+            hint="In seconds. Slower is better on venue Wi-Fi."
             value={liveRefreshSec}
             onValueChange={updateLiveRefreshSec}
             min={5}
@@ -716,7 +716,7 @@ export function SettingsPage() {
       <SurfaceCard title="About">
         <CardBody>
           <p className={styles.note}>
-            Recorded video is processed on your device and never uploaded.
+            Video is processed on your device and never uploaded.
           </p>
           <p className={styles.credit}>
             Built by{' '}

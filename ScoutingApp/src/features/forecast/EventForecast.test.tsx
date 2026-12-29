@@ -39,5 +39,5 @@ it('shows how a finished event ended instead of a simulation', async () => {
 it('says a season without ratings has no forecast', async () => {
   vi.mocked(getEventForecast).mockResolvedValue({ ok: true, event_key: '2025mndu', simulated: false, unavailable: 'season_not_rated', teams: [] });
   render(<EventForecast eventKey="2025mndu" onOpenTeam={() => {}} />);
-  expect(await screen.findByText('No forecast for this season')).toBeInTheDocument();
+  expect(await screen.findByText('No forecast before 2026')).toBeInTheDocument();
 });

@@ -32,7 +32,7 @@ function loadTurnstile(): Promise<Turnstile> {
     const fail = () => {
       window.clearTimeout(timeout);
       script.remove();
-      reject(new Error('Security check could not load.'));
+      reject(new Error('The security check didn\'t load.'));
     };
     const timeout = window.setTimeout(fail, 15000);
     script.onload = () => {
@@ -93,7 +93,7 @@ export function TurnstileChallenge({ siteKey, onToken }: {
       <div ref={container} role="group" aria-label="Workspace security check" />
       {error ? (
         <p className="my-team__note" role="status">
-          The security check could not finish. Check your connection and{' '}
+          The security check didn't finish. Check your connection and{' '}
           <button type="button" onClick={() => { setError(false); setAttempt((value) => value + 1); }}>try again</button>.
         </p>
       ) : null}

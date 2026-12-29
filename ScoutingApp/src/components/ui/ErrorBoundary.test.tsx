@@ -11,7 +11,7 @@ it('keeps exception details out of the fallback and lets the page retry', () => 
     return <p>Page ready</p>;
   }
   render(<ErrorBoundary><Page /></ErrorBoundary>);
-  expect(screen.getByText('This page could not load. Try again, or reload the app if it keeps happening.')).toBeInTheDocument();
+  expect(screen.getByText('This page didn\'t load. Try again, or reload the app.')).toBeInTheDocument();
   expect(screen.queryByText(/private_property_name/)).not.toBeInTheDocument();
   expect(log).toHaveBeenCalled();
   broken = false;

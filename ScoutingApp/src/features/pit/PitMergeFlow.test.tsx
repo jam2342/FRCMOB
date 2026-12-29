@@ -74,7 +74,7 @@ it("a teammate's answers fill the fields I haven't touched, and Save sends only 
   await poll();
   expect(screen.getByDisplayValue('Alex: swerve, climbs L2')).toBeInTheDocument();
   expect(screen.getAllByRole('spinbutton')[0]).toHaveValue(5);
-  expect(bar().getByRole('status')).toHaveTextContent("Alex just saved notes for #100. Their answers are in; yours are still here.");
+  expect(bar().getByRole('status')).toHaveTextContent("Alex just updated #100. Your answers are still here.");
   fireEvent.click(bar().getByRole('button', { name: 'Save' }));
   await act(async () => {});
   expect(Object.keys(sent().changes!)).toHaveLength(1);
@@ -89,7 +89,7 @@ it('a draft from earlier picks up what teammates saved since, keeping its own ed
   await screen.findByRole('heading', { name: 'Team 100' });
   expect(await screen.findByDisplayValue('Alex was here')).toBeInTheDocument();
   expect(screen.getAllByRole('spinbutton')[0]).toHaveValue(99);
-  expect(bar().getByRole('status')).toHaveTextContent('Their answers are in; yours are still here.');
+  expect(bar().getByRole('status')).toHaveTextContent('Your answers are still here.');
 });
 
 it('answers that differ are shown with both values and settled with one tap', async () => {
@@ -126,6 +126,6 @@ it("a save the server merged with someone else's different answer says so", asyn
   fireEvent.click(screen.getByRole('button', { name: /^Team 200/ }));
   fireEvent.click(screen.getByRole('radio', { name: 'Mecanum' }));
   await act(async () => { fireEvent.click(bar().getByRole('button', { name: 'Save' })); });
-  expect(bar().getByRole('status')).toHaveTextContent('Saved #200. Sam had a different answer for Drivetrain; pick one above.');
+  expect(bar().getByRole('status')).toHaveTextContent('Saved #200. Sam answered differently on Drivetrain; pick one above.');
   expect(screen.getByRole('status', { name: 'Answers that differ' })).toBeInTheDocument();
 });

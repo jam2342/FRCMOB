@@ -114,7 +114,7 @@ export function useLiveRatings(
       } catch (err) {
         // Aborted requests (navigation/teardown) are not real errors.
         if (err instanceof DOMException && err.name === 'AbortError') return false;
-        setError(err instanceof Error ? err.message : 'Failed to load live ratings');
+        setError(err instanceof Error ? err.message : 'Couldn\'t load live ratings');
         return false;
       } finally {
         if (reason === 'initial') setLoading(false);

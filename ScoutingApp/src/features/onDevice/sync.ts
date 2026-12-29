@@ -39,7 +39,7 @@ async function flushSessions(retryRejected: boolean): Promise<{ synced: number; 
   try {
     db = await openDb();
   } catch {
-    throw new Error('Saved recordings could not be read on this phone. Try again.');
+    throw new Error('Couldn\'t read saved recordings. Try again.');
   }
   try {
     // A run recorded in one team never uploads as another. Runs from before the

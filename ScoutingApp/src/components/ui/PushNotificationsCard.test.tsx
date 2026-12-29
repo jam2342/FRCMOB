@@ -17,9 +17,9 @@ it('distinguishes unreachable configuration from a server with alerts disabled a
   vi.mocked(getPushPublicKey).mockRejectedValueOnce(new Error('offline')).mockResolvedValue({configured:false,public_key:''} as never);
   render(<PushNotificationsCard />);
   await screen.findByText(/Couldn't reach the server/);
-  expect(screen.queryByText(/aren't switched on/)).not.toBeInTheDocument();
+  expect(screen.queryByText(/Not available yet/)).not.toBeInTheDocument();
   fireEvent.click(screen.getByText('Retry'));
-  await screen.findByText(/aren't switched on/);
+  await screen.findByText(/Not available yet/);
   expect(getPushPublicKey).toHaveBeenCalledTimes(2);
 });
 it('updates and displays subscribed event and favorite teams', async () => {

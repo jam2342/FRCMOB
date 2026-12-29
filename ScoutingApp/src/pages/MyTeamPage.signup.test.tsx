@@ -79,7 +79,7 @@ describe('workspace signup policy', () => {
     if (failure === 'missing-key') vi.mocked(getWorkspaceSignupPolicy).mockResolvedValue({ required: true, site_key: null });
     else vi.mocked(getWorkspaceSignupPolicy).mockRejectedValue(new Error('Offline'));
     page();
-    await screen.findByText(/Workspace creation is temporarily unavailable/);
+    await screen.findByText(/Can't create workspaces right now/);
     expect(createButton()).toBeDisabled();
     expect(renderWidget).not.toHaveBeenCalled();
     fireEvent.change(screen.getByLabelText(/Join code/), { target: { value: 'ABCDE12345' } });

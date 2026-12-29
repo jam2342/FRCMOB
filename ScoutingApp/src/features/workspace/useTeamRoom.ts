@@ -177,7 +177,7 @@ export function useTeamRoom(eventKey: string | null | undefined) {
         setSchedule(result.matches);
       } catch {
         if (cancelled || scopeRef.current !== scope) return;
-        setScheduleError('Could not load the match schedule.');
+        setScheduleError('Couldn\'t load the schedule.');
       } finally {
         scheduleInFlight = false;
         if (!cancelled && scopeRef.current === scope) setScheduleLoading(false);
@@ -274,7 +274,7 @@ export function useTeamRoom(eventKey: string | null | undefined) {
   const saveChanges = useCallback(async (changes: TeamRoomAssignmentChange[]): Promise<SaveResult> => {
     if (!changes.length) return { ok: true };
     if (!event || !scope) return { ok: false, error: 'Choose an event first.' };
-    if (!online) return { ok: false, error: "You're offline. Assignments can be changed once you're back online." };
+    if (!online) return { ok: false, error: "You're offline. Reconnect to change assignments." };
     savesInFlightRef.current += 1;
     const attempt = saveChainRef.current.then(async (): Promise<SaveResult> => {
       const seq = nextSeq();

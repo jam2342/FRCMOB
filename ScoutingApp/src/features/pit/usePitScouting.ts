@@ -112,8 +112,8 @@ export function usePitScouting() {
       const lastTeam = readPitSelection(workspaceId, eventKey);
       if (lastTeam && readPitDraft(workspaceId, eventKey, lastTeam)) {
         setTeams([{ team_key: lastTeam, team_number: parseInt(lastTeam.slice(3), 10) || 0, nickname: 'Saved draft' }]); setSelectedTeam(lastTeam);
-        setErrorText('Server notes could not be loaded. Your local draft is open. Reload the event after reconnecting before sharing it.');
-      } else setErrorText('Could not load teams and saved pit notes. Try loading the event again. ' + ((err as Error).message || ''));
+        setErrorText('Couldn\'t load your team\'s notes. This is your draft: reload once you\'re online, before sharing it.');
+      } else setErrorText('Couldn\'t load the pit notes. ' + ((err as Error).message || ''));
     }).finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
   }, [eventKey, fetchTrigger, workspaceId]);
@@ -189,7 +189,7 @@ export function usePitScouting() {
           formRef.current = { ...after.payload };
           baseRef.current = { ...after.payload };
           setForm(formRef.current);
-          setNote({ tone: 'saved', text: `A teammate just saved notes for #${teamNumber(team)}. You're seeing them now.` });
+          setNote({ tone: 'saved', text: `A teammate just updated #${teamNumber(team)}.` });
         } else {
           // Edits open: their answers fill every field this scout hasn't touched.
           const merged = mergeTeammate(baseRef.current, formRef.current, after.payload);
@@ -217,8 +217,8 @@ export function usePitScouting() {
 
   function teammateNote(team: string, clashes: string[], by: string | null): StatusNote {
     const who = by?.trim() || 'A teammate';
-    if (clashes.length === 0) return { tone: 'saved', text: `${who} just saved notes for #${teamNumber(team)}. Their answers are in; yours are still here.` };
-    return { tone: 'warn', text: `${who} also changed ${clashes.map(fieldLabel).join(', ')}. Saving keeps yours and keeps theirs for your team to pick.` };
+    if (clashes.length === 0) return { tone: 'saved', text: `${who} just updated #${teamNumber(team)}. Your answers are still here.` };
+    return { tone: 'warn', text: `${who} also changed ${clashes.map(fieldLabel).join(', ')}. Save yours and your team can pick.` };
   }
 
   /* ---- Stats ------------------------------------------------------ */
@@ -236,7 +236,7 @@ export function usePitScouting() {
     formRef.current = next; setForm(next);
     const stored = savePitDraft(workspaceId, eventKey, selectedTeam, next, baseRef.current);
     setDraftStored(stored);
-    if (!stored) setErrorText('This device could not save your draft. Keep this page open and use Save before leaving.');
+    if (!stored) setErrorText('Draft not kept on this device. Save before leaving.');
     setFormDirty(true);
     editVersionRef.current += 1;
     // "Saved" no longer describes the form once it changes.
@@ -250,7 +250,7 @@ export function usePitScouting() {
 
   function selectTeamForEditing(teamKey: string) {
     if (teamKey === selectedTeam) return;
-    if (formDirty && !draftStored && !window.confirm('This draft could not be saved on your device. Discard it and switch teams?')) return;
+    if (formDirty && !draftStored && !window.confirm('This draft isn\'t saved. Discard it and switch teams?')) return;
     openTeam(teamKey);
   }
 
@@ -289,13 +289,13 @@ export function usePitScouting() {
       hapticSuccess();
       const clashed = (result.entry.conflicts ?? []).filter((conflict) => !conflictsBefore.has(conflict.field));
       setNote(clashed.length
-        ? { tone: 'warn', text: `Saved #${teamNumber(selectedTeam)}. ${clashed[0].other_by?.trim() || 'A teammate'} had a different answer for ${clashed.map((conflict) => fieldLabel(conflict.field)).join(', ')}; pick one above.` }
+        ? { tone: 'warn', text: `Saved #${teamNumber(selectedTeam)}. ${clashed[0].other_by?.trim() || 'A teammate'} answered differently on ${clashed.map((conflict) => fieldLabel(conflict.field)).join(', ')}; pick one above.` }
         : { tone: 'saved', text: `Saved pit entry for #${teamNumber(selectedTeam)}.` });
       return 'saved';
     } catch (err) {
       if (err instanceof QueuedForSyncError) {
         // Not an error: kept on this phone and replayed on reconnect.
-        setNote({ tone: 'queued', text: `Saved #${teamNumber(selectedTeam)} on this phone. It will sync to your team when you're back online.` });
+        setNote({ tone: 'queued', text: `Saved #${teamNumber(selectedTeam)} on this phone. Syncs when you're back online.` });
         const queued = (await listQueuedMutations()).filter(item => {
           if (!item.url.endsWith('/pit-scouting') || Date.parse(item.queuedAt) < saveStarted) return false;
           try {
@@ -313,7 +313,7 @@ export function usePitScouting() {
         setWaitingForSync(true);
         return 'queued';
       }
-      setErrorText((err as Error).message || 'Failed to save pit entry.');
+      setErrorText((err as Error).message || 'Couldn\'t save.');
       return 'failed';
     } finally {
       setSavingForm(false);
@@ -339,7 +339,7 @@ export function usePitScouting() {
     }
     carriedNoteRef.current = {
       tone: outcome === 'queued' ? 'queued' : 'saved',
-      text: outcome === 'queued' ? `Saved #${teamNumber(team)} on this phone, will sync. Now on #${teamNumber(next)}.` : `Saved #${teamNumber(team)}. Now on #${teamNumber(next)}.`,
+      text: outcome === 'queued' ? `Saved #${teamNumber(team)} on this phone. Now on #${teamNumber(next)}.` : `Saved #${teamNumber(team)}. Now on #${teamNumber(next)}.`,
     };
     openTeam(next);
   }
@@ -395,13 +395,13 @@ export function usePitScouting() {
 
   async function addPhoto(file: File | null) {
     if (!file || !eventKey || !selectedTeam) return;
-    if (!file.type.startsWith('image/')) { setErrorText('Choose an image file, such as a JPG or PNG.'); return; }
+    if (!file.type.startsWith('image/')) { setErrorText('Choose a JPG or PNG.'); return; }
     const team = selectedTeam;
     setUploadingPhoto(true);
     setErrorText('');
     try {
       let blob: Blob;
-      try { blob = await compressPhoto(file); } catch { throw new Error('Could not read this photo. Choose another JPG or PNG and try again.'); }
+      try { blob = await compressPhoto(file); } catch { throw new Error('Couldn\'t read this photo. Try another JPG or PNG.'); }
       // No signal: keep the shot on this phone and upload it when the connection is back.
       const keepOnPhone = async () => {
         const queued = await enqueuePitPhoto({ blob, workspaceId, eventKey, teamKey: team, scoutProfile: scoutName });
@@ -421,7 +421,7 @@ export function usePitScouting() {
         await keepOnPhone();
       }
     } catch (err) {
-      setErrorText((err as Error).message || 'Failed to upload photo.');
+      setErrorText((err as Error).message || 'Couldn\'t upload the photo.');
     } finally {
       setUploadingPhoto(false);
     }
@@ -429,13 +429,13 @@ export function usePitScouting() {
 
   async function deleteWaitingPhoto(id: string) {
     if (!window.confirm('Delete this photo? It has not uploaded yet.')) return;
-    if (!(await deleteQueuedPitPhoto(id))) setErrorText('Could not remove this photo from the phone. Try again.');
+    if (!(await deleteQueuedPitPhoto(id))) setErrorText('Couldn\'t remove the photo. Try again.');
   }
 
   async function retryWaitingPhotos(ids: string[]) {
     setErrorText('');
     const results = await Promise.all(ids.map((id) => retryRefusedPitPhoto(id)));
-    if (results.some((ok) => !ok)) setErrorText('Could not retry this photo. Try again.');
+    if (results.some((ok) => !ok)) setErrorText('Couldn\'t upload the photo. Try again.');
   }
 
   // A queued photo that uploads (this page open or not) joins the team's saved photos.
@@ -464,7 +464,7 @@ export function usePitScouting() {
       });
       putEntry(result.entry);
     } catch (err) {
-      setErrorText((err as Error).message || 'Failed to delete photo.');
+      setErrorText((err as Error).message || 'Couldn\'t delete the photo.');
     }
   }
 
@@ -480,8 +480,8 @@ export function usePitScouting() {
     if (note && !(note.photo && teamRefused > 0)) return { tone: note.tone, text: note.text };
     if (formDirty) {
       return draftStored
-        ? { tone: 'dirty', text: 'Draft kept on this phone. Save shares it with your team.' }
-        : { tone: 'dirty', text: 'Unsaved changes. Keep this page open until you save.' };
+        ? { tone: 'dirty', text: 'Draft kept on this phone. Save to share it.' }
+        : { tone: 'dirty', text: 'Unsaved. Keep this page open.' };
     }
     return hasPitEntry(selectedEntry) ? { tone: 'idle', text: 'Saved. No changes since.' } : { tone: 'idle', text: 'Not saved yet.' };
   })();

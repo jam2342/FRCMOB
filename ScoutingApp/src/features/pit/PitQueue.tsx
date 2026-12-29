@@ -12,7 +12,7 @@ import styles from './PitQueue.module.css';
 const OFFLINE_REASON = "Offline: reconnect to change who's on a team";
 
 const EMPTY: Record<PitTab, string> = {
-  mine: 'Nothing assigned to you. Take a team from Left.',
+  mine: 'Nothing for you yet. Take a team from Left.',
   left: 'Every team has notes.',
   done: 'No team has notes yet.',
 };
@@ -164,7 +164,7 @@ export function PitQueue({ rows, selectedTeam, disabled, assignments, isLeader, 
       {!assignments.online ? (
         <p id={offlineId} className={styles.banner} role="status">
           <WifiOffIcon className={styles.bannerIcon} />
-          <span>Offline. Showing the last assignments. Taking or letting go of a team waits until you're back.</span>
+          <span>Offline. Showing the last assignments; reconnect to change them.</span>
         </p>
       ) : null}
       {assignments.notice ? (

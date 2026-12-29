@@ -81,7 +81,7 @@ describe('Scouting assignments', () => {
     api.ensureTeamRoom.mockResolvedValue({ ...snapshot(), created: false });
     renderPage();
 
-    expect(await screen.findByText(/You're offline/)).toBeInTheDocument();
+    expect(await screen.findByText(/Reconnect to change assignments/)).toBeInTheDocument();
     expect(screen.getByLabelText('Scout for team 254 in QM 1')).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Auto-assign' })).toBeDisabled();
   });
@@ -187,7 +187,7 @@ describe('Scouting assignments', () => {
     renderPage();
 
     fireEvent.click(await screen.findByRole('button', { name: 'Auto-assign' }));
-    expect(await screen.findByText(/Nobody gets two teams in the same match/)).toBeInTheDocument();
+    expect(await screen.findByText(/scouts?, evenly/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Save 2' }));
     await waitFor(() => expect(api.saveTeamRoomAssignments).toHaveBeenCalledTimes(1));
     const [, changes] = api.saveTeamRoomAssignments.mock.calls[0];

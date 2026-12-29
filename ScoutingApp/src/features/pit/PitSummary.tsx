@@ -156,7 +156,7 @@ export function PitSummary({ teamKey, eventKey, variant = 'full' }: PitSummaryPr
           </dl>
         </section>
       ))}
-      {sections.length === 0 ? <p className={styles.meta}>Visited, but no answers recorded yet.</p> : null}
+      {sections.length === 0 ? <p className={styles.meta}>Visited, no answers yet.</p> : null}
       <PhotoStrip entry={entry} />
       {meta ? <p className={styles.meta}>{meta}</p> : null}
     </div>

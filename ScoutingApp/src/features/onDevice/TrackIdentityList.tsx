@@ -43,7 +43,7 @@ export function TrackIdentityList({ summaries, identities, photoUrls, teams, onA
           <option value="all">All colours</option><option value="red">Red</option><option value="blue">Blue</option><option value="unknown">Unknown</option>
         </select></label>
       </div>
-      <p className="odr-hint">Longest paths first. Colour helps narrow the list; check the robot photo before assigning a team.</p>
+      <p className="odr-hint">Longest paths first. Check the photo before picking a team.</p>
       {suggestion && suggestion.trackIds.length > 0 ? (
         <div className="odr-suggestion" role="region" aria-label="Suggested paths for the same robot">
           <p className="odr-suggestion__title">
@@ -108,11 +108,11 @@ export function TrackIdentityList({ summaries, identities, photoUrls, teams, onA
             ))}
             {summaries.length === 0 ? (
               <p className="odr-error">
-                No tracks met the minimum length. Re-record with a steadier, closer view.
+                No paths long enough. Record again, steadier and closer.
               </p>
             ) : null}
           </div>
-      {summaries.length > 0 && visible.length === 0 ? <p className="odr-hint">No paths match these filters. Show assigned paths or choose another bumper colour to review them.</p> : null}
+      {summaries.length > 0 && visible.length === 0 ? <p className="odr-hint">No paths match. Show assigned paths or change the colour.</p> : null}
     </>
   );
 }

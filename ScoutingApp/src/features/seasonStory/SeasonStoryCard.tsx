@@ -51,7 +51,7 @@ export function SeasonStoryCard({ teamKey, season, title = 'Season story', onOpe
       compactable
     >
       {!story && !failed ? <SkeletonBlock rows={3} compact /> : null}
-      {failed && !story ? <EmptyState compact type="offline" title="Couldn't load the season" description="It retries when you come back." /> : null}
+      {failed && !story ? <EmptyState compact type="offline" title="Couldn't load the season" /> : null}
       {story && totals ? (
         <>
           <ol className={styles.timeline}>

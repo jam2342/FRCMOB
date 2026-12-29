@@ -125,7 +125,7 @@ try {
     await typeNumber(A.page, 222);
     await A.page.getByRole('button', { name: 'Save', exact: true }).click();
     const { ms } = await waitFor("the leader's value on the scout's form", async () =>
-      (await B.page.getByRole('spinbutton').first().inputValue()) === '222' && /teammate just saved notes/.test(await statusOf(B.page)));
+      (await B.page.getByRole('spinbutton').first().inputValue()) === '222' && /teammate just updated/.test(await statusOf(B.page)));
     return `after ${(ms / 1000).toFixed(1)}s`;
   });
 
@@ -229,7 +229,7 @@ try {
     await A.page.getByRole('button', { name: 'Save', exact: true }).click();
     await waitFor('the save', async () => /Saved pit entry/.test(await statusOf(A.page)));
     await B.page.getByRole('button', { name: 'Save', exact: true }).click();
-    await waitFor("the phone's note", async () => /Lead had a different answer for Weight/.test(await statusOf(B.page)));
+    await waitFor("the phone's note", async () => /Lead answered differently on Weight/.test(await statusOf(B.page)));
     const [conflict] = (await entryOf(n)).conflicts;
     if (!conflict || conflict.field !== 'weight_lbs' || conflict.kept !== 112 || conflict.other !== 120) throw new Error(`conflicts ${JSON.stringify((await entryOf(n)).conflicts)}`);
     // The laptop learns of it on its next poll and settles it.

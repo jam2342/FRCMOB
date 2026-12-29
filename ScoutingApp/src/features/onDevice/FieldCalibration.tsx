@@ -64,7 +64,7 @@ export function FieldCalibration({ onCalibrated }: Props) {
     img.onerror = () => {
       finishObjectUrl();
       if (!mountedRef.current || imageLoadRef.current !== loadId) return;
-      setError('Could not load that image.');
+      setError('Couldn\'t load that image.');
     };
     img.src = src;
   }, [revokePendingObjectUrl]);
@@ -95,7 +95,7 @@ export function FieldCalibration({ onCalibrated }: Props) {
           setError('');
         } catch (err) {
           console.warn('Field calibration failed', err);
-          setError('Those corners could not be matched. Tap four different field corners in the order shown.');
+          setError('Those corners don\'t match. Tap four different ones in the order shown.');
         }
       }
     },
@@ -173,7 +173,7 @@ export function FieldCalibration({ onCalibrated }: Props) {
     referenceCanvas.height = image.naturalHeight;
     const referenceContext = referenceCanvas.getContext('2d');
     if (!referenceContext) {
-      setError('Could not save the calibration frame. Please re-calibrate.');
+      setError('Couldn\'t save. Calibrate again.');
       return;
     }
     referenceContext.drawImage(image, 0, 0, referenceCanvas.width, referenceCanvas.height);
@@ -200,7 +200,7 @@ export function FieldCalibration({ onCalibrated }: Props) {
       }
       setSaveStatus('Calibration saved on this device.');
     } catch {
-      setSaveStatus('Could not save this calibration on your device. Keep this page open and try again.');
+      setSaveStatus('Couldn\'t save. Keep this page open and try again.');
       if (!onCalibrated) return;
     }
     onCalibrated?.({ ...calibration, referenceFrame });
@@ -219,8 +219,7 @@ export function FieldCalibration({ onCalibrated }: Props) {
     <div className="field-calibration">
       {saveStatus ? <p role="status">{saveStatus}</p> : null}
       <p className="muted">
-        Take a photo of the field from where you&apos;ll film, then tap its four corners in the
-        order shown. That&apos;s how the app works out where each robot is on the field.
+        Take a photo from where you'll film, then tap the field's four corners in the order shown.
       </p>
 
       <div className="odr-actions">
@@ -240,7 +239,7 @@ export function FieldCalibration({ onCalibrated }: Props) {
         <>
           <p className="field-calibration__prompt">
             {calibration
-              ? '✓ Calibrated — check the grid hugs the field. If it drifts, Reset and re-tap.'
+              ? '✓ Calibrated. If the grid doesn\'t hug the field, reset and tap again.'
               : taps.length === 4 ? 'Reset taps and try again.' : `Tap corner ${taps.length + 1} of 4: ${CORNER_PROMPTS[taps.length]}`}
           </p>
           <canvas
@@ -257,9 +256,7 @@ export function FieldCalibration({ onCalibrated }: Props) {
             </button>
           </div>
         </>
-      ) : (
-        <p className="muted">Upload or capture a field photo to begin.</p>
-      )}
+      ) : null}
 
       {error ? <p className="field-calibration__error" role="alert">{error}</p> : null}
     </div>

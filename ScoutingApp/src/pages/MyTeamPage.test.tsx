@@ -143,7 +143,7 @@ describe('My Team page', () => {
     fireEvent.change(screen.getByLabelText(/FRC team number/),{target:{value:'-254'}});
     await waitFor(() => expect(screen.getByRole('button', {name:'Create workspace'})).toBeEnabled());
     fireEvent.click(screen.getByRole('button',{name:'Create workspace'}));
-    expect(await screen.findByText(/Enter a valid team number using digits only/)).toBeTruthy();expect(createWorkspace).not.toHaveBeenCalled();
+    expect(await screen.findByText(/Enter a number from 1 to 99999/)).toBeTruthy();expect(createWorkspace).not.toHaveBeenCalled();
     fireEvent.change(screen.getByLabelText(/Join code/),{target:{value:'ABCDE12345'}});
     fireEvent.change(screen.getAllByLabelText(/Your name/)[0],{target:{value:'   '}});
     fireEvent.click(screen.getByRole('button',{name:'Join team'}));expect(joinWorkspace).not.toHaveBeenCalled();
@@ -198,7 +198,7 @@ describe('My Team page', () => {
     fireEvent.click(screen.getByRole('button', { name: /Sam, member/ }));
     fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Remove from team' }));
     const confirm = await screen.findByRole('dialog', { name: 'Remove Sam?' });
-    expect(within(confirm).getByLabelText(/Also make a new join code/)).toBeChecked();
+    expect(within(confirm).getByLabelText(/Also change the join code/)).toBeChecked();
   });
 
   it('hides management controls from members', async () => {

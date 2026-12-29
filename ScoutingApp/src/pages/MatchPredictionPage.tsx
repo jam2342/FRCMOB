@@ -289,7 +289,7 @@ export function MatchPredictionPage() {
       setPredictionData(results[0].value);
       setErrorText('');
     } else if (!refresh) {
-      setErrorText((results[0].reason as Error)?.message || 'Failed to load predictions.');
+      setErrorText((results[0].reason as Error)?.message || 'Couldn\'t load predictions.');
     }
 
     if (results[1].status === 'fulfilled') {
@@ -301,7 +301,7 @@ export function MatchPredictionPage() {
       setScheduleError('');
       loadedAtMs.current = Date.now();
     } else {
-      setScheduleError('Schedule unavailable. Match results could not be checked.');
+      setScheduleError('Couldn\'t check match results.');
     }
 
     if (results[2].status === 'fulfilled') {
@@ -457,7 +457,6 @@ export function MatchPredictionPage() {
             buttons. This one is a picker. */}
         <SurfaceCard tourId="predictions-head"
           title={viewTitle(MATCH_HUB_VIEWS, '/match-center/predictions')}
-          subtitle="Who's likely to win each match, from the official results so far."
           mobileCollapsible={false}
         >
           <EventPicker
@@ -474,7 +473,7 @@ export function MatchPredictionPage() {
           {seasonModel ? <p className="center-callout muted">{modelNoteText(seasonModel)}</p> : null}
 
           {scheduleError ? <p className="center-callout warning">{scheduleError} <button type="button" className="center-btn ghost" onClick={() => void fetchData(eventKey, true)}>Retry schedule</button></p> : null}
-          {errorText ? <p className="center-callout warning" title={errorText}>Predictions didn't load. Try again in a moment.</p> : null}
+          {errorText ? <p className="center-callout warning" title={errorText}>Predictions didn't load.</p> : null}
         </SurfaceCard>
 
         {/* ---- Filter + Match List ---- */}
@@ -528,10 +527,10 @@ export function MatchPredictionPage() {
             title={stats.forecast > 0 ? 'Forecast Check' : 'Hindsight Check'}
             subtitle={
               stats.forecast === stats.completed
-                ? 'Each match was predicted only from results before it, so this is how well matches were forecast.'
+                ? 'Each match was predicted only from the results before it.'
                 : stats.forecast > 0
-                  ? `${stats.forecast} of ${stats.completed} played matches were predicted from results before them. The rest use today's ratings, which already include their results.`
-                  : "Today's ratings already include these results, so this measures fit, not how well matches were forecast."
+                  ? `${stats.forecast} of ${stats.completed} were predicted from earlier results. The rest use today's ratings, which already include them.`
+                  : "Today's ratings already include these results, so this isn't a forecast."
             }
           >
             <div className="page-hero">
@@ -563,7 +562,7 @@ export function MatchPredictionPage() {
         {seasonModel && seasonAccuracy?.available && seasonAccuracy.season === seasonYear ? (
           <SurfaceCard
             title="Season Record"
-            subtitle="Every forecast this season as it was shown before its match, locked when the match started."
+            subtitle="Every forecast, locked when its match started."
           >
             <div className="center-kpi-grid">
               <article className="center-kpi-card">

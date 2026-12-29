@@ -44,12 +44,12 @@ export function RecorderOfflineStatus() {
     <div>
       <p className={state === 'ready' ? 'odr-hint odr-offline odr-offline--ready' : 'odr-hint odr-offline'} role="status">
         {state === 'ready'
-          ? 'Detector saved on this phone: works with no signal.'
+          ? 'Detector saved: works with no signal.'
           : state === 'saving'
             ? `Saving the detector for offline use${pct !== null ? ` · ${pct}%` : '…'}`
             : storageFull
-              ? 'Device storage is full. Free up space, then retry saving the detector.'
-              : 'Detector not saved on this phone yet. Open this page once on Wi-Fi before the event.'}
+              ? 'Storage is full. Free some space, then retry.'
+              : 'Detector not saved yet. Open this page on Wi-Fi before the event.'}
       </p>
       {state === 'missing' && online ? (
         <button className="center-btn ghost" type="button" onClick={() => {

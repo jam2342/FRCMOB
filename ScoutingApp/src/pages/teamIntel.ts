@@ -212,7 +212,7 @@ export function previousSeasonText(previous: PreviousSeasonRating): string {
   const label = previous.game ? `${previous.season} · ${previous.game}` : String(previous.season);
   const where = previous.eventName || previous.eventKey;
   const place = previous.rank && previous.fieldSize ? `, ${ordinalNumber(previous.rank)} of ${previous.fieldSize} at ${where}` : ` at ${where}`;
-  return `Last season (${label}): ${previous.rating.toFixed(1)}${place}. A different game, so it doesn't compare with this season.`;
+  return `Last season (${label}): ${previous.rating.toFixed(1)}${place}. Different game, so it doesn't compare.`;
 }
 
 function ordinalNumber(n: number): string {

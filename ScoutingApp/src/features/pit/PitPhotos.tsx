@@ -84,7 +84,7 @@ export function PitPhotos({ teamKey, entry, uploading, disabled, onAdd, onDelete
                   Not uploaded
                 </span>
               ) : (
-                <span className={styles.waitingTag} title={photo.error ? `Saved on this phone. Last try: ${photo.error}` : 'Saved on this phone. Uploads when you have signal.'}>
+                <span className={styles.waitingTag} title={photo.error ? `Saved on this phone. Last try: ${photo.error}` : 'Saved. Uploads when you have signal.'}>
                   <CloudSyncIcon />
                   Waiting to upload
                 </span>

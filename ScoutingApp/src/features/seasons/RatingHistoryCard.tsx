@@ -27,11 +27,11 @@ export function RatingHistoryCard({ teamKey, onOpenEvent }: Props) {
   const history = data?.teamKey === teamKey ? data.history : null;
   const firstRated = history?.first_rated_season ?? null;
   return (
-    <SurfaceCard title="Ratings by season" subtitle="Each season is a different game, so its ratings only compare within that season." compactable>
+    <SurfaceCard title="Ratings by season" subtitle="Different games, so seasons don't compare." compactable>
       {!history && !failed ? <SkeletonBlock rows={3} compact /> : null}
-      {failed ? <EmptyState compact type="offline" title="Couldn't load rating history" description="It retries when you come back to this tab." /> : null}
+      {failed ? <EmptyState compact type="offline" title="Couldn't load rating history" /> : null}
       {history && history.seasons.length === 0 ? (
-        <EmptyState compact title="No rated events yet" description="Ratings appear once the team plays official matches." />
+        <EmptyState compact title="No rated events yet" />
       ) : null}
       {history?.seasons.map((season) => (
         <section key={season.season} className={styles.season} aria-label={`${season.season} ratings`}>

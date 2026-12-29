@@ -4,7 +4,7 @@ import type { SeasonCalibrationBin, SeasonModelNote } from '../api';
    before its first weekly update. */
 export function modelNoteText(note: SeasonModelNote, locale?: string): string {
   if (note.provisional) {
-    return 'Preseason model, tuned on earlier seasons. It starts tuning itself once this season has enough results.';
+    return 'Preseason model, until there are enough results this season.';
   }
   const updated = note.updated_at ? new Date(note.updated_at) : null;
   const when = updated && !Number.isNaN(updated.getTime())

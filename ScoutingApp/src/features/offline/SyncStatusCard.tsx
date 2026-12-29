@@ -46,8 +46,8 @@ export function SyncStatusCard() {
     if (sequence !== refreshSequence.current) return;
     setRecordings(saved.status === 'fulfilled' ? saved.value : null);
     setFailedChanges(failed.status === 'fulfilled' ? failed.value.length : 0);
-    setReadError(saved.status === 'rejected' ? 'Saved recordings could not be read on this phone. Try again before closing this app.'
-      : failed.status === 'rejected' ? 'Saved changes could not be read. Try again before closing this app.' : '');
+    setReadError(saved.status === 'rejected' ? 'Couldn\'t read saved recordings. Retry before closing the app.'
+      : failed.status === 'rejected' ? 'Couldn\'t read saved changes. Retry before closing the app.' : '');
     setWorkspaceId(getWorkspaceSession()?.workspace.id ?? null);
     setLastSync(lastConfirmedSync());
     setIssue(lastSyncIssue());
@@ -79,8 +79,8 @@ export function SyncStatusCard() {
     setError('');
     try {
       const [, result] = await Promise.all([flush(), flushPendingOnDeviceSessions({ retryRejected: true })]);
-      if (result.failed > 0) setError(`${result.failed} recording${result.failed === 1 ? '' : 's'} could not sync. They are still saved on this phone. Check their status below.`);
-    } catch (err) { setError(err instanceof Error ? err.message : 'Sync failed. Try again when connected.'); }
+      if (result.failed > 0) setError(`${result.failed} recording${result.failed === 1 ? '' : 's'} didn't sync. They're still on this phone; see below.`);
+    } catch (err) { setError(err instanceof Error ? err.message : 'Sync failed. Retry when connected.'); }
     finally { await (flushRefreshRef.current?.() ?? refresh()); setBusy(false); }
   };
 
@@ -88,13 +88,13 @@ export function SyncStatusCard() {
     try {
       const changes = await recoveryChanges();
       await exportTextFile('frcmob-unsynced-changes.json', JSON.stringify({ version: 1, changes }, null, 2));
-    } catch { setError('Could not export saved changes. Try again.'); }
+    } catch { setError('Couldn\'t export the changes. Try again.'); }
   };
 
   const exportRecording = async (session: StoredSession) => {
     try {
       await exportTextFile('frcmob-unsynced-recording.json', JSON.stringify({ version: 1, recording: recordingRecovery(session) }, null, 2));
-    } catch { setError('Could not export this recording. Try again.'); }
+    } catch { setError('Couldn\'t export the recording. Try again.'); }
   };
 
   // Someone with no team and nothing saved got "0 changes waiting · 0 recordings waiting · No
@@ -104,11 +104,11 @@ export function SyncStatusCard() {
   if (nothingToShow) return null;
 
   return (
-    <SurfaceCard title="Saved on this phone" subtitle="Changes and recordings stay here until the server confirms them." mobileCollapsible={false}>
-      <p>{queueSize} scouting change{queueSize === 1 ? '' : 's'} waiting · {recordings === null ? (readError ? 'Could not read recordings' : 'Checking recordings…') : `${recordings.length} recording${recordings.length === 1 ? '' : 's'} waiting`}</p>
-      <p>{lastSync ? `Last confirmed sync: ${formatDayTime(lastSync)}` : 'No confirmed sync on this phone yet'}</p>
+    <SurfaceCard title="Saved on this phone" mobileCollapsible={false}>
+      <p>{queueSize} scouting change{queueSize === 1 ? '' : 's'} waiting · {recordings === null ? (readError ? 'Couldn\'t read recordings' : 'Checking recordings…') : `${recordings.length} recording${recordings.length === 1 ? '' : 's'} waiting`}</p>
+      <p>{lastSync ? `Last sync: ${formatDayTime(lastSync)}` : 'Not synced yet'}</p>
       {issue ? <p role="alert">Needs attention: {issue.count} change{issue.count === 1 ? '' : 's'} {issue.reason === 'conflict' ? 'conflicted with a teammate' : issue.reason === 'server-rejected' ? 'were rejected' : 'could not be saved'}. {issue.labels.slice(0, 3).map(recoveryLabel).join(', ')} <button type="button" className="center-btn ghost" onClick={clearSyncIssue}>Dismiss</button></p> : null}
-      {failedChanges > 0 ? <p role="alert">{failedChanges} change{failedChanges === 1 ? '' : 's'} {failedChanges === 1 ? 'needs' : 'need'} attention. The original edits are still saved here. Export a copy, then check the current scouting entry or picklist before saving your correction. <Button onClick={() => void downloadRecovery()}>Export unsynced changes</Button></p> : null}
+      {failedChanges > 0 ? <p role="alert">{failedChanges} change{failedChanges === 1 ? '' : 's'} {failedChanges === 1 ? 'needs' : 'need'} attention. Your edits are safe here. Export a copy, then compare with the current version before fixing it. <Button onClick={() => void downloadRecovery()}>Export unsynced changes</Button></p> : null}
       {recordings?.length ? (
         <ul className="sync-recordings" aria-label="Waiting recordings">
           {recordings.map((session) => {
@@ -132,7 +132,7 @@ export function SyncStatusCard() {
       {queueSize > 0 || (recordings?.length ?? 0) > 0 || readError || busy ? (
         <Button onClick={() => void sync()} disabled={!online || busy} loading={busy}>Sync now</Button>
       ) : null}
-      {!online ? <p>Reconnect to send waiting work. Keep this app installed until waiting work is synced and changes needing attention are recovered.</p> : null}
+      {!online ? <p>Reconnect to send. Don't delete the app before then.</p> : null}
     </SurfaceCard>
   );
 }

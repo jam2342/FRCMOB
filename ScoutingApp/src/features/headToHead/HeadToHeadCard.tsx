@@ -53,7 +53,7 @@ export function HeadToHeadCard({ teamKeys }: Props) {
   const visible = data ? (showAll ? data.matches : data.matches.slice(0, FIRST_PAGE)) : [];
 
   return (
-    <SurfaceCard title="Head to head" subtitle="Every match on record with and against each other." compactable>
+    <SurfaceCard title="Head to head" compactable>
       {pairs.length > 1 ? (
         <FieldRadioGroup
           legend="Which two"
@@ -66,7 +66,7 @@ export function HeadToHeadCard({ teamKeys }: Props) {
         />
       ) : null}
       {!data && failed !== scope ? <SkeletonBlock rows={3} compact /> : null}
-      {failed === scope ? <EmptyState compact type="offline" title="Couldn't load their history" description="Try again in a moment." /> : null}
+      {failed === scope ? <EmptyState compact type="offline" title="Couldn't load their history" /> : null}
       {data && data.match_count === 0 ? (
         <p className="center-callout muted">{num(a)} and {num(b)} have never played in the same match.</p>
       ) : null}

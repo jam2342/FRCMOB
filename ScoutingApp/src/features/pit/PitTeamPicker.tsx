@@ -101,7 +101,7 @@ export function PitTeamPicker({ eventKey, teams, entriesByTeam, selectedTeam, fo
     <SurfaceCard
       tourId="pit-teams"
       title="Teams"
-      subtitle={collapsible ? undefined : "Tap a team to fill out its pit form. Tap I'm on it so two scouts don't walk to the same pit."}
+      subtitle={collapsible ? undefined : "Tap I'm on it so nobody else walks to the same pit."}
       mobileCollapsible={false}
       hideTitleOnPhone
     >

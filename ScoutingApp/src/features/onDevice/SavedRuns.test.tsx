@@ -61,9 +61,9 @@ describe('saved run results', () => {
     render(<SavedRuns />);
     const results = await openResults();
     expect(results).toHaveTextContent('1 robot · 2 saved positions · 100 analyzed frames');
-    expect(results).toHaveTextContent('observed 0:01–0:42 on the match clock; gaps may exist');
+    expect(results).toHaveTextContent('observed 0:01–0:42, gaps possible');
     expect(results).toHaveTextContent('Waiting to sync');
-    expect(results).toHaveTextContent('does not measure fuel scored or cycle times');
+    expect(results).toHaveTextContent("Fuel and cycle times aren't measured");
     expect(screen.getAllByTestId('heatmap')).toHaveLength(1);
     expect(screen.queryByText('4/5')).toBeNull();
   });
@@ -80,8 +80,8 @@ describe('saved run results', () => {
     await openResults();
     expect(screen.getByText('4/5 · 80%')).toBeInTheDocument();
     expect(screen.getByText('n/a')).toBeInTheDocument();
-    expect(screen.getByText(/Awaiting operator review/)).toBeInTheDocument();
-    expect(screen.getByText(/no duplicate was created/)).toBeInTheDocument();
+    expect(screen.getByText(/Awaiting review/)).toBeInTheDocument();
+    expect(screen.getByText(/Already on the server/)).toBeInTheDocument();
     view.unmount();
     render(<SavedRuns />);
     await openResults();
@@ -123,7 +123,7 @@ describe('saved run results', () => {
     await seed({ ...run, synced: true });
     render(<SavedRuns />);
     await openResults();
-    expect(screen.getByText(/No saved offense or defense analysis/)).toBeInTheDocument();
+    expect(screen.getByText(/No offense or defense for this run/)).toBeInTheDocument();
     expect(screen.getByTestId('heatmap')).toHaveTextContent('frc254: 2 observations');
   });
 
@@ -131,7 +131,7 @@ describe('saved run results', () => {
     await seed({ ...run, synced: true, syncResult: { ...analysis, shift_play: null, shift_play_missing_reason: 'missing_shift1_active_alliance' } });
     render(<SavedRuns />);
     await openResults();
-    expect(screen.getByText(/need the match's official results/)).toBeInTheDocument();
+    expect(screen.getByText(/need the official results/)).toBeInTheDocument();
     expect(screen.queryByText('4/5 · 80%')).toBeNull();
   });
 

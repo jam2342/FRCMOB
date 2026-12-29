@@ -18,7 +18,7 @@ it('shows saved figures with update time and retry after a background refresh fa
   await screen.findByText('0 of 6 slots scouted');
   const { act } = await import('@testing-library/react');
   await act(async () => { vi.advanceTimersByTime(30_000); });
-  expect(screen.getByRole('alert')).toHaveTextContent(/Showing saved coverage. Last live update/);
+  expect(screen.getByRole('alert')).toHaveTextContent(/Saved copy from /);
   expect(screen.getByText('0 of 6 slots scouted')).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
   await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
@@ -37,6 +37,6 @@ it('labels an offline cached response without claiming a new live update', async
   connection.isShowingOfflineData=true;
   vi.mocked(getScoutingCoverage).mockResolvedValue(coverage as never);
   render(<MemoryRouter initialEntries={['/?event=2026test']}><ScoutingCoveragePage /></MemoryRouter>);
-  expect(await screen.findByRole('alert')).toHaveTextContent('Showing saved coverage. No live update confirmed yet.');
+  expect(await screen.findByRole('alert')).toHaveTextContent('Saved copy.');
   expect(screen.getByText('0 of 6 slots scouted')).toBeInTheDocument();
 });

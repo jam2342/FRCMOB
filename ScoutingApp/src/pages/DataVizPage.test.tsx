@@ -46,7 +46,7 @@ it('clears old team charts, rejects late breakdowns, and uses percentage axes an
   expect(screen.queryByText('Defense Time (s)')).not.toBeInTheDocument();
   vi.mocked(getTeamBreakdown).mockRejectedValue(new Error('offline'));
   fireEvent.change(team, { target: { value: '3333' } });
-  await screen.findByText('Could not load team data. Try loading the event again.');
+  await screen.findByText('Couldn\'t load team data.');
   expect(screen.queryByText('70.0%')).not.toBeInTheDocument();
 });
 

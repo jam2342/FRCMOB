@@ -177,7 +177,7 @@ function ScoutingCoverageWorkspacePage() {
       setErrorText('');
     } catch {
       if (key !== activeEventKey.current) return;
-      setErrorText('Could not refresh coverage.');
+      setErrorText('Couldn\'t refresh.');
     } finally {
       if (!silent && key === activeEventKey.current) setLoading(false);
     }
@@ -220,7 +220,6 @@ function ScoutingCoverageWorkspacePage() {
 
           <SurfaceCard
             title={scoutingViewTitle('/scouting/coverage')}
-            subtitle="Who has scouted what — find the holes before alliance selection does."
             mobileCollapsible={false}
           >
             <EventPicker
@@ -233,7 +232,7 @@ function ScoutingCoverageWorkspacePage() {
               loading={loading}
             />
             {errorText || (data && (!online || isShowingOfflineData)) ? <p className="center-callout warning" role="alert">
-              {data ? `Showing saved coverage. ${lastUpdated ? `Last live update ${formatDayTime(lastUpdated)}.` : 'No live update confirmed yet.'}` : errorText}
+              {data ? `Saved copy${lastUpdated ? ` from ${formatDayTime(lastUpdated)}` : ''}.` : errorText}
               {' '}<button type="button" className="center-btn ghost" disabled={loading} onClick={() => void fetchCoverage(eventKey)}>Retry</button>
             </p> : null}
 

@@ -23,7 +23,7 @@ it('ignores old requests and exports rows under their loaded event', async () =>
   render(<MemoryRouter initialEntries={['/?event=2026old']}><ExportPage /></MemoryRouter>);
   await waitFor(() => expect(finish).toBeDefined());
   fireEvent.click(screen.getByText('New event'));
-  await screen.findByText('All data loaded and ready for export.');
+  await screen.findByText('Ready to export.');
   await act(async () => { finish({ ratings: [] } as never); });
   fireEvent.click(screen.getAllByRole('button', { name: 'Download CSV' })[1]);
   await waitFor(() => expect(downloadCsv).toHaveBeenCalled());
@@ -37,7 +37,7 @@ it('exports the nested rankings response', async () => {
   vi.mocked(getEventSchedule).mockResolvedValue({ matches: [] } as never);
   vi.mocked(getEventRankings).mockResolvedValue({ rankings: { rankings: rows } } as never);
   render(<MemoryRouter initialEntries={['/?event=2026old']}><ExportPage /></MemoryRouter>);
-  await screen.findByText('1 team ranking from TBA / FIRST.');
+  await screen.findByText('1 team ranking');
   fireEvent.click(screen.getAllByRole('button', { name: 'Download CSV' })[2]);
   await waitFor(() => expect(downloadCsv).toHaveBeenCalledWith(
     '2026old_rankings.csv', ['team_key', 'rank', 'record.wins', 'record.losses', 'record.ties'], [['frc254', 1, 2, 0, 0]],
@@ -57,7 +57,7 @@ it.each(['empty', 'failed'])('keeps workspace exports available when public data
   vi.mocked(exportEventScoutingEntries).mockResolvedValue({ entries: [] } as never);
   vi.mocked(listPitEntries).mockResolvedValue({ entries: [] } as never);
   render(<MemoryRouter initialEntries={['/?event=2026old']}><ExportPage /></MemoryRouter>);
-  await screen.findByText(state === 'failed' ? 'Failed to load event data. Check the event key.' : 'All data loaded and ready for export.');
+  await screen.findByText(state === 'failed' ? 'Couldn\'t load that event.' : 'Ready to export.');
   expect(screen.queryByText('Team Ratings')).not.toBeInTheDocument();
   const buttons = screen.getAllByRole('button', { name: 'Download CSV' });
   expect(buttons).toHaveLength(2);
