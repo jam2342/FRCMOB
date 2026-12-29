@@ -3,11 +3,11 @@
 # rewrites it (prediction_log.py).
 from __future__ import annotations
 
-from collections import defaultdict
 from datetime import datetime, timedelta, timezone
 import math
 
-from sqlalchemy.orm import Session
+from sqlalchemy import and_
+from sqlalchemy.orm import Session, aliased
 
 from app.db import models
 from app.services.ratings.prediction_log import stored_prediction
@@ -31,28 +31,36 @@ def _summary(rows):
 
 
 def season_accuracy(db: Session, season: int) -> dict:
-    matches = {m.match_key: m for m in db.query(models.Match).join(models.Event).filter(models.Event.year == season)}
-    results = defaultdict(dict)
-    for r in db.query(models.MatchAllianceResult).filter_by(season_year=season):
-        if r.total_score is not None and r.total_score >= 0:
-            results[r.match_key][r.alliance] = r
+    # Start from the forecasts that count and read only the columns used. This loaded every match
+    # and result of the season first, raw TBA breakdowns included: 5 s when there were no forecasts.
+    log, match = models.MatchPredictionLog, models.Match
+    red_side, blue_side = aliased(models.MatchAllianceResult), aliased(models.MatchAllianceResult)
+    query = (
+        db.query(log.final, log.first, log.final_at, log.first_shown_at, log.backfilled, match.actual_time, match.comp_level,
+                 red_side.total_score.label("red_total"), blue_side.total_score.label("blue_total"),
+                 red_side.score_without_fouls.label("red_own"), blue_side.score_without_fouls.label("blue_own"))
+        .select_from(log)
+        .join(match, match.match_key == log.match_key)
+        .join(models.Event, and_(models.Event.event_key == match.event_key, models.Event.year == season))
+        .join(red_side, and_(red_side.match_key == log.match_key, red_side.alliance == "red", red_side.season_year == season))
+        .join(blue_side, and_(blue_side.match_key == log.match_key, blue_side.alliance == "blue", blue_side.season_year == season))
+        .filter(log.season == season, log.backfilled.is_(False), log.locked_at.is_not(None), match.actual_time.is_not(None),
+                red_side.total_score >= 0, blue_side.total_score >= 0)
+    )
     rows = []
-    for log in db.query(models.MatchPredictionLog).filter_by(season=season, backfilled=False).filter(models.MatchPredictionLog.locked_at.is_not(None)):
-        match, sides = matches.get(log.match_key), results.get(log.match_key, {})
-        if match is None or match.actual_time is None or {"red", "blue"} - sides.keys():
-            continue
-        shown = stored_prediction(log, match)
+    for played in query:
+        shown = stored_prediction(played, played)
         p = shown.get("red_win_prob") if shown.get("available", True) else None
         if p is None:
             continue
-        red, blue = sides["red"].total_score, sides["blue"].total_score
+        red, blue = played.red_total, played.blue_total
         errors = []
-        for color, side in (("red", sides["red"]), ("blue", sides["blue"])):
-            if shown.get(f"{color}_points") is not None and side.score_without_fouls is not None:
-                errors.append(abs(float(side.score_without_fouls)-float(shown[f"{color}_points"])))
-        week = datetime.fromtimestamp(match.actual_time, timezone.utc)
+        for color, own in (("red", played.red_own), ("blue", played.blue_own)):
+            if shown.get(f"{color}_points") is not None and own is not None:
+                errors.append(abs(float(own)-float(shown[f"{color}_points"])))
+        week = datetime.fromtimestamp(played.actual_time, timezone.utc)
         rows.append({"p": float(p), "y": .5 if red == blue else float(red > blue), "points_errors": errors,
-                     "week": (week-timedelta(days=week.weekday())).date().isoformat(), "playoff": (match.comp_level or "qm") != "qm"})
+                     "week": (week-timedelta(days=week.weekday())).date().isoformat(), "playoff": (played.comp_level or "qm") != "qm"})
     calibration = []
     for lo, hi in zip(BINS, BINS[1:]):
         chosen = [r for r in rows if r["y"] != .5 and lo <= max(r["p"], 1-r["p"]) < hi]

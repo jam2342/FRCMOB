@@ -1,6 +1,8 @@
 from datetime import datetime, timedelta, timezone
+import random
 
 import pytest
+from sqlalchemy import event
 from sqlalchemy.orm import Session
 
 from app.db import models
@@ -58,3 +60,44 @@ def test_season_info_names_the_active_state_version(production):  # noqa: F811
         note = seasons.season_info(db, 2024)["model"]
         assert seasons.season_info(db, 2026)["model"] is None  # legacy seasons have no note
     assert note["version"] == installed["id"] and note["provisional"] is True and note["matches"] > 0
+
+
+def test_accuracy_matches_a_direct_count_and_never_reads_raw_breakdowns(db_session):
+    # A random season with every way a forecast can fail to count; the expected numbers come
+    # from the generator, not from the code under test.
+    rng = random.Random(2026)
+    db = db_session
+    for year in (2024, 2025):
+        db.add(models.Event(event_key=f"{year}a", name="A", year=year))
+    errors, points = [], []
+    for i in range(400):
+        year = rng.choice((2024, 2024, 2024, 2025))
+        key, start = f"{year}a_qm{i}", 1_710_000_000+i*600
+        played, locked, backfilled = rng.random() > .1, rng.random() > .1, rng.random() < .1
+        db.add(models.Match(match_key=key, event_key=f"{year}a", comp_level=rng.choice(("qm", "sf")), set_number=1, match_number=i,
+                            actual_time=start if played else None))
+        scores = {side: rng.choice((None, -1, *range(0, 300, 7))) for side in ("red", "blue") if rng.random() > .05}
+        for side, score in scores.items():
+            db.add(models.MatchAllianceResult(match_key=key, alliance=side, event_key=f"{year}a", season_year=year, total_score=score,
+                                              score_without_fouls=score, raw_breakdown={"big": "x"}))
+        if rng.random() < .2:
+            continue
+        p, shown = round(rng.uniform(.05, .95), 3), datetime.fromtimestamp(start-600, timezone.utc)
+        final = {"red_win_prob": p, "red_points": 100., "blue_points": 90.}
+        db.add(models.MatchPredictionLog(match_key=key, event_key=f"{year}a", season=year, first_shown_at=shown, first=final, final_at=shown,
+                                         final=final, locked_at=shown if locked else None, backfilled=backfilled, features={}))
+        red, blue = scores.get("red"), scores.get("blue")
+        if year == 2024 and played and locked and not backfilled and red is not None and blue is not None and min(red, blue) >= 0:
+            points += [abs(red-100.), abs(blue-90.)]
+            if red != blue:
+                errors.append((p-(red > blue))**2)
+    db.commit()
+    statements = []
+    listener = lambda conn, cursor, statement, *_: statements.append(statement)  # noqa: E731
+    event.listen(db.get_bind(), "before_cursor_execute", listener)
+    out = season_accuracy(db, 2024)["overall"]
+    event.remove(db.get_bind(), "before_cursor_execute", listener)
+    assert out["matches"] == len(points)/2 and out["decided"] == len(errors) > 50
+    assert out["brier"] == pytest.approx(sum(errors)/len(errors), abs=1e-5)
+    assert out["points_mae"] == pytest.approx(sum(points)/len(points), abs=.01)
+    assert len(statements) == 1 and "raw_breakdown" not in statements[0]
