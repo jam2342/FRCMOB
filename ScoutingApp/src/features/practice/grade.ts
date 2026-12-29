@@ -20,7 +20,7 @@ function climbedLevels(points: number): number {
 }
 
 function levelsText(levels: number): string {
-  return levels <= 0 ? 'No climb' : `Climbed ${levels} level${levels === 1 ? '' : 's'}`;
+  return levels <= 0 ? 'No climb' : `Climb L${levels}`;
 }
 
 // A practice report checked against the official result. Climbs are recorded per robot, so

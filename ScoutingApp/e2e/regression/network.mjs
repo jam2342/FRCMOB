@@ -34,7 +34,7 @@ export default [
       const page = await ctx.newPage();
       page.on('dialog', (dialog) => dialog.accept().catch(() => {}));
       await page.goto(`${BASE}/#/scouting?event=2026arc&match=2026arc_qm7&team=frc1261`);
-      const plus = page.getByRole('button', { name: /Increase TELEOP FUEL SCORED/i }).first();
+      const plus = page.getByRole('button', { name: /Increase Fuel scored/i }).first();
       await plus.waitFor({ timeout: 30000 });
       // Fill storage to the browser's limit with saved API copies, as browsing does.
       const filled = await page.evaluate(() => {

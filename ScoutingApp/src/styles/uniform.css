@@ -158,7 +158,6 @@ input[type='search']::-webkit-search-decoration {
   .fm-standings-card,
   .fm-video-card,
   .center-stream-embed-wrap,
-  .scout-sidebar-overview,
   .finder-sidebar-sections
 ) :focus-visible {
   outline-offset: -2px;
@@ -368,7 +367,6 @@ input[type='search']::-webkit-search-decoration {
     .center-tab-btn,
     .page-view-tab,
     .fm-tab,
-    .scout-sidebar-nav-pill,
     .ps-nav-link,
     .ps-sidebar-toggle,
     .ps-finder-toggle,
@@ -385,7 +383,6 @@ input[type='search']::-webkit-search-decoration {
     .scout-team-chip,
     .scout-opponent-chip,
     .scout-profile-chip,
-    .scout-mini-timer-btn,
     .home-day-nav-btn,
     .home-day-picker-btn,
     .home-calendar-nav-btn,
@@ -394,7 +391,6 @@ input[type='search']::-webkit-search-decoration {
     .home-calendar-modal-close,
     .home-drawer-close,
     .live-ratings-panel__more,
-    .scout-sidebar-collapse-btn,
     .events-cal-nav-btn,
     .match-picker-copy-btn,
     .tut-close,

@@ -2,127 +2,14 @@
  * Type definitions for the ScoutingPage component.
  */
 import type { ScoutNoteTag } from '../features/scoutNotes/noteTags';
+import type { MatchStep, ScoutFormState } from '../config/gameFields';
+import type { RecordedSummary } from './scoutRecorded';
 
-export type FloatingTimerPosition = {
-  x: number;
-  y: number;
-};
+export type { CounterField, EndgameMode, Level1To5, ScoutFormState } from '../config/gameFields';
 
-export type FloatingTimerBounds = {
-  minX: number;
-  maxX: number;
-  minY: number;
-  maxY: number;
-};
-
-export type Level1To5 = 1 | 2 | 3 | 4 | 5 | null;
-export type EndgameMode = 'none' | 'kept_scoring' | 'parked' | 'climb_level_1' | 'climb_level_2' | 'climb_level_3';
+// Rapid was a desktop mode; saved reports and QR codes still carry the field.
 export type ScoutingMode = 'match' | 'rapid';
-export type MobileScoutSection = 'capture' | 'score' | 'history';
-export type MobileCapturePanel = 'auto' | 'teleop' | 'endgame' | 'mobility' | 'strategy' | 'notes' | 'auto-paths' | 'review';
-export type MobileScorePanel = 'points' | 'live';
-
-export type ScoutFormState = {
-  auto_mobility: boolean;
-  auto_scored: number;
-  auto_missed: number;
-  auto_pickups: number;
-  auto_cycles: number;
-  auto_path_quality_1_5: Level1To5;
-  teleop_scored: number;
-  teleop_missed: number;
-  teleop_under_defense_scored: number;
-  teleop_under_defense_attempts: number;
-  teleop_cycles: number;
-  teleop_drops: number;
-  intake_failures: number;
-  foul_count: number;
-  offense_level_1_5: Level1To5;
-  defense_level_1_5: Level1To5;
-  field_awareness_1_5: Level1To5;
-  decision_quality_1_5: Level1To5;
-  communication_1_5: Level1To5;
-  anti_defense_level_1_5: Level1To5;
-  escape_level_1_5: Level1To5;
-  reroute_level_1_5: Level1To5;
-  hit_recovery_level_1_5: Level1To5;
-  bump_crosses: number;
-  trench_crosses: number;
-  climbed_under_pressure: boolean;
-  protected_zone_risk: boolean;
-  endgame_mode: EndgameMode;
-};
-
-export type DriverCompetency = {
-  score_0_100: number;
-  level_1_5: number;
-  tier: string;
-  breakdown: {
-    teleop_volume_0_1: number;
-    teleop_accuracy_0_1: number;
-    offense_0_1: number;
-    defense_0_1: number;
-    endgame_0_1: number;
-    discipline_0_1: number;
-  };
-};
-
-export type ManualScoutingRating = {
-  score_0_100: number;
-  tier: string;
-  breakdown: {
-    auto_0_1: number;
-    teleop_0_1: number;
-    endgame_0_1: number;
-    anti_defense_0_1: number;
-    execution_0_1: number;
-    discipline_0_1: number;
-  };
-  pros: string[];
-  cons: string[];
-};
-
-export type OverallScoutRating = {
-  score_0_100: number;
-  tier: string;
-  components: {
-    manual_0_100: number;
-    driver_0_100: number;
-    points_0_100: number;
-    endgame_0_100: number;
-    discipline_0_100: number;
-  };
-};
-
-export type ApiTeamSnapshot = {
-  source_event_key: string | null;
-  fetched_at_ms: number;
-  rating_0_100: number | null;
-  confidence_0_1: number | null;
-  reliability_0_1: number | null;
-  auto_contribution: number | null;
-  climb_success_prob: number | null;
-  cycle_time_sec: number | null;
-  tba_rank: number | null;
-  warnings: string[];
-};
-
-export type ScoutingApiRating = {
-  score_0_100: number;
-  confidence_0_1: number;
-  tier: string;
-  components: {
-    manual_weighted_0_100: number;
-    api_strength_0_100: number;
-    api_reliability_0_100: number;
-    api_auto_0_100: number;
-    api_climb_0_100: number;
-    api_cycle_0_100: number;
-    freshness_penalty_0_100: number;
-  };
-  pros: string[];
-  cons: string[];
-};
+export type CapturePanel = MatchStep;
 
 type AutoScoutFieldProvenance = 'auto' | 'needs_review' | 'manual' | 'blank';
 
@@ -221,11 +108,6 @@ export type SavedScoutingEntry = {
     total: number;
   };
   form: ScoutFormState;
-  driver_competency: DriverCompetency;
-  manual_rating: ManualScoutingRating;
-  overall_scout_rating: OverallScoutRating;
-  scouting_api_rating: ScoutingApiRating | null;
-  api_snapshot: ApiTeamSnapshot | null;
   notes: string;
   // Quick tags beside the notes (features/scoutNotes). Absent on reports saved before tags.
   tags?: ScoutNoteTag[];
@@ -244,74 +126,26 @@ export type MatchTeamOption = {
   station: string | null;
 };
 
-export type EventTeamApiBaseline = {
-  rating_0_100: number | null;
-  reliability_0_1: number | null;
-};
-
-export type TeamRollup = {
+export type TeamRollup = RecordedSummary & {
   team_key: string;
   team_label: string;
-  entries_count: number;
   latest_event_key: string;
   latest_match_key: string;
-  latest_match_display: string;
   latest_saved_at_ms: number;
-  avg_points_total: number;
-  avg_driver_0_100: number;
-  avg_manual_0_100: number;
-  avg_overall_scout_0_100: number;
-  avg_scouting_api_0_100: number | null;
-  head_up: string;
-  notes_count: number;
+  latest_note: string | null;
 };
 
-export type TeamMatchPerformanceRow = {
+export type TeamMatchRow = {
   match_key: string;
   match_display: string;
   comp_level: string;
   scheduled_time: number | null;
   status: 'upcoming' | 'live' | 'completed' | 'unknown';
-  alliance: 'red' | 'blue';
   alliance_score: number | null;
   opponent_score: number | null;
-  winner_alliance: 'red' | 'blue' | 'tie' | null;
-  scout_reports: number;
-  overall_scout_avg_0_100: number | null;
-  manual_avg_0_100: number | null;
-  scouting_api_avg_0_100: number | null;
-  avg_points_total: number | null;
+  reports: number;
+  points: number | null;
   latest_note: string | null;
 };
 
-export type TeamSummaryRow = {
-  team_key: string;
-  team_label: string;
-  reports: number;
-  avg_overall_scout_0_100: number;
-  avg_manual_0_100: number;
-  avg_scouting_api_0_100: number | null;
-  avg_driver_0_100: number;
-  avg_points_total: number;
-  endgame_mode: EndgameMode;
-  summary: string;
-  notes: string[];
-};
-
 export type RoomConnectionState = 'disconnected' | 'connecting' | 'connected' | 'error';
-
-export type CounterField =
-  | 'auto_scored'
-  | 'auto_missed'
-  | 'auto_pickups'
-  | 'auto_cycles'
-  | 'teleop_scored'
-  | 'teleop_missed'
-  | 'teleop_under_defense_scored'
-  | 'teleop_under_defense_attempts'
-  | 'teleop_cycles'
-  | 'teleop_drops'
-  | 'intake_failures'
-  | 'foul_count'
-  | 'bump_crosses'
-  | 'trench_crosses';

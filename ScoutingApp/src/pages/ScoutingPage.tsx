@@ -1,12 +1,11 @@
 import { setItemMakingRoom } from '../utils/apiCacheSpace';
-import { storageGet, storageRemove, storageSet } from '../platform/safeStorage';
+import { storageGet, storageRemove } from '../platform/safeStorage';
 import { TEAM_NUMBER_PLACEHOLDER } from './centerUtils';
-import { exportTextFile } from '../platform/exportFile';
 import { useCallback, useEffect, useMemo, useRef, useState, useEffectEvent } from 'react';
 import { useEventNames } from '../hooks/useEventNames';
 import { ScheduleStatus } from '../features/workspace/ScheduleStatus';
 import type { ReactNode } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { useSearchParams } from 'react-router-dom';
 import {
   QueuedForSyncError,
   addScoutingRoomSecondaryLeader,
@@ -14,10 +13,8 @@ import {
   createOrJoinScoutingRoom,
   getEventSchedule,
   getScoutingRoomState,
-  getEventTeamsIntel,
   getStoredRoomAccessToken,
   getSuggestedEvents,
-  getTeamIntel,
   kickScoutingRoomMember,
   removeScoutingRoomSecondaryLeader,
   saveScoutingRoomEntry,
@@ -45,7 +42,6 @@ import {
   Chip,
   FieldCheckbox,
   FieldRadioGroup,
-  FieldSelect,
   FieldStepper,
   FieldText,
   FieldToggle,
@@ -59,20 +55,16 @@ import { useExternalSearchSync } from '../hooks/useExternalSearchSync';
 import { useMobileLayout } from '../hooks/useMobileLayout';
 import { usePageVisibility } from '../hooks/usePageVisibility';
 import { readStoredCenterContext, writeCenterContext } from '../layout/centerContext';
-import { countersFor, scalesFor } from '../config/gameFields';
+import { MATCH_FIELDS, fieldsForStep, type MatchField } from '../config/gameFields';
 import { downloadCsv } from '../utils/csvExport';
 import { hapticPhase, hapticTap, hapticUndo, hapticSuccess } from '../utils/haptics';
 import { closeToast, showToast } from '../components/ui/toast';
 import {
   PlayIcon, PauseIcon, ResetIcon, SettingsIcon, ClipboardIcon,
-  ClipboardCheckIcon, ZapIcon, ClockIcon,
-  RobotIcon, PenIcon,
-  SaveIcon,
+  ClockIcon, RobotIcon, PenIcon, SaveIcon,
   WifiIcon, WifiOffIcon, CopyIcon, RefreshIcon, LogOutIcon,
   TrashIcon, DownloadIcon, QrCodeIcon,
-  CalendarIcon, ScoreboardIcon,
-  UsersIcon, SearchIcon,
-  BarChartIcon, ChevronDownIcon, ChevronUpIcon,
+  ScoreboardIcon, UsersIcon, SearchIcon,
 } from '../components/ui/Icons';
 import {
   asRecord,
@@ -90,72 +82,49 @@ import {
 } from './centerUtils';
 import { SEASON } from '../config/season';
 import type {
-  ApiTeamSnapshot,
+  CapturePanel,
   CounterField,
-  EndgameMode,
-  EventTeamApiBaseline,
-  FloatingTimerPosition,
   Level1To5,
   MatchTeamOption,
-  MobileCapturePanel,
-  MobileScorePanel,
-  MobileScoutSection,
   RoomConnectionState,
   SavedScoutingEntry,
   ScoutFormState,
-  ScoutingMode,
-  TeamMatchPerformanceRow,
+  TeamMatchRow,
   TeamRollup,
-  TeamSummaryRow,
 } from './scoutingPage.types';
+import { choiceLabel, formIsBlank, pointsFromForm, recordedSummary, shotAccuracy } from './scoutRecorded';
 import {
   scoutingTeamLabel,
-  apiSnapshotFromIntel,
   buildSavedScoutingEntry,
   compLevelLabel,
   copyToClipboard,
-  driverCompetency,
   EMPTY_FORM,
-  ENDGAME_LABELS,
-  ENDGAME_POINTS,
   entriesFromRoomRecords,
   entryFileName,
-  entryHeadUp,
-  floatingTimerBounds,
-  SCOUTING_TIMER_FLOAT_STORAGE,
   inferMatchCompleted,
-  inferWinnerAlliance,
-  manualScoutingRating,
   mergeEntry,
   normalizeEntry,
   normalizeEventKeyInput,
   normalizeRoomKey,
   normalizeScoutingNotes,
   normalizeScoutProfile,
-  overallScoutRating,
   parseTeamOptions,
   phaseLabelForTimer,
-  pointsFromForm,
   preferredMatchKey,
   readScoutDraft,
   readStoredEntries,
   scoutDraftKey,
   scoutingEntriesStorageKey,
   writeScoutDraft,
-  readStoredFloatingTimerPosition,
-  readStoredMobileCompactMode,
-  scoutingApiRating,
-  scoreTierLevel,
   replaceRoomEntries,
   stripEntriesForRoom,
   withReportsFromOtherTabs,
   teamAllianceForMatch,
 } from './scoutingPage.helpers';
-import { EmptyState } from '../components/ui/EmptyState';
 import { useScoutCountdown } from './scoutDraftTimer';
 import { usePhaseCue, usePhaseFollow } from './scoutPhaseFollow';
 import { NoteTagPicker } from '../features/scoutNotes/NoteTagPicker';
-import { normalizeNoteTags, type ScoutNoteTag } from '../features/scoutNotes/noteTags';
+import { noteTagLabel, normalizeNoteTags, type ScoutNoteTag } from '../features/scoutNotes/noteTags';
 import { LIVE_FLAG_TAGS, liveFlagRequest, liveFlagToast, parseLiveFlag } from '../features/scoutNotes/liveFlags';
 import { useScreenWakeLock } from '../hooks/useScreenWakeLock';
 import { useAssignmentBadge } from '../hooks/useAssignmentBadge';
@@ -174,10 +143,9 @@ import { MISSING } from '../utils/formatValue';
 const SCOUT_PROFILE_STORAGE = 'scouting_manual_profile_v1';
 const SCOUTING_ROOM_KEY_STORAGE = 'scouting_room_active_key_v1';
 const ROOM_JOIN_SUPERSEDED = 'superseded';
-const SAVED_ON_PHONE_NOTICE = "Saved on this phone; it will sync to your team when you're back online.";
+const SAVED_ON_PHONE_NOTICE = "Syncs when you're online.";
 const TEAM_ROOM_JOIN_MAX_RETRIES = 6;
 const SCOUT_MY_TEAM_STORAGE = MY_TEAM_STORAGE_KEY;
-const SCOUTING_MOBILE_COMPACT_STORAGE = 'scouting_mobile_compact_mode_v1';
 const SCOUTING_MOBILE_PANEL_PREFS_STORAGE = 'scouting_mobile_panel_prefs_v1';
 const MATCH_DURATION_SEC = SEASON.matchSec;
 const ROOM_WS_HEARTBEAT_MS = 12000;
@@ -219,48 +187,51 @@ function roomRequestErrorMessage(detail: string, action: string): string {
   return detail;
 }
 
-type StoredMobilePanelPrefs = {
-  finderOpen: boolean;
-  section: MobileScoutSection;
-  capture: MobileCapturePanel;
-  score: MobileScorePanel;
-  view?: 'robot' | 'scout' | 'saved';
-};
+type StoredPanelPrefs = { view: 'robot' | 'scout' | 'saved'; capture: CapturePanel };
 
-const DEFAULT_MOBILE_PANEL_PREFS: StoredMobilePanelPrefs = {
-  finderOpen: true,
-  section: 'capture',
-  capture: 'teleop',
-  score: 'live',
-};
+const DEFAULT_PANEL_PREFS: StoredPanelPrefs = { view: 'robot', capture: 'auto' };
+const CAPTURE_PANELS: readonly CapturePanel[] = ['auto', 'teleop', 'endgame', 'review'];
 
-function readStoredMobilePanelPrefs(): StoredMobilePanelPrefs {
+function readStoredPanelPrefs(): StoredPanelPrefs {
   try {
     const raw = storageGet(SCOUTING_MOBILE_PANEL_PREFS_STORAGE);
-    if (!raw) return DEFAULT_MOBILE_PANEL_PREFS;
+    if (!raw) return DEFAULT_PANEL_PREFS;
+    // Older versions named more panels and kept a separate finderOpen flag.
     const parsed = JSON.parse(raw) as Record<string, unknown>;
     const legacyReview = parsed.section === 'score' || ['mobility', 'strategy', 'notes'].includes(String(parsed.capture));
     const view = parsed.view === 'saved' || parsed.section === 'history' ? 'saved'
       : parsed.view === 'robot' ? 'robot'
       : parsed.view === 'scout' || legacyReview || parsed.capture === 'auto-paths' ? 'scout'
       : parsed.finderOpen === false ? 'scout' : 'robot';
-    const capture = legacyReview || parsed.capture === 'review' ? 'review'
+    const capture = legacyReview ? 'review'
       : parsed.capture === 'auto-paths' ? 'auto'
-      : ['auto', 'teleop', 'endgame'].includes(String(parsed.capture)) ? parsed.capture as MobileCapturePanel
-      : DEFAULT_MOBILE_PANEL_PREFS.capture;
-    return {
-      finderOpen: view !== 'scout',
-      section: 'capture',
-      capture,
-      score: 'live',
-      view,
-    };
+      : CAPTURE_PANELS.find((panel) => panel === parsed.capture) ?? DEFAULT_PANEL_PREFS.capture;
+    return { view, capture };
   } catch {
-    return DEFAULT_MOBILE_PANEL_PREFS;
+    return DEFAULT_PANEL_PREFS;
   }
 }
 
+const percent = (value: number | null) => (value === null ? MISSING : `${Math.round(value * 100)}%`);
+const oneDecimal = (value: number | null) => (value === null ? MISSING : value.toFixed(1));
+const ratingsText = (ratings: TeamRollup['ratings']) =>
+  ratings.map((rating) => `${rating.label} ${rating.average.toFixed(1)}`).join(' · ') || MISSING;
 
+// Only what the scout answered; a blank report has no facts at all.
+function reportFacts(entry: SavedScoutingEntry): [string, string | number][] {
+  if (formIsBlank(entry.form)) return [];
+  const accuracy = shotAccuracy([entry.form]);
+  return [
+    ['Points', entry.points.total],
+    ...(accuracy === null ? [] : [['Accuracy', percent(accuracy)] as [string, string]]),
+    ...(entry.form.endgame_mode === EMPTY_FORM.endgame_mode ? [] : [['Endgame', choiceLabel(entry.form, 'endgame_mode') ?? MISSING] as [string, string]]),
+    ...recordedSummary([entry]).ratings.map((rating): [string, string] => [rating.label, `${rating.average}/5`]),
+  ];
+}
+
+function reportNote(entry: SavedScoutingEntry): string {
+  return [...(entry.tags ?? []).map(noteTagLabel), entry.notes].filter(Boolean).join(' · ');
+}
 
 function CounterInput(props: {
   label: string;
@@ -352,9 +323,8 @@ export function ScoutingPage() {
   const defaultMyTeamKey = (searchParams.get('my_team') || storageGet(SCOUT_MY_TEAM_STORAGE) || '')
     .trim()
     .toLowerCase();
-  const mobilePanelPrefs = useMemo(() => readStoredMobilePanelPrefs(), []);
+  const panelPrefs = useMemo(() => readStoredPanelPrefs(), []);
 
-  const [scoutingMode, setScoutingMode] = useState<ScoutingMode>('match');
   const [chooseAnotherRobot, setChooseAnotherRobot] = useState(false);
   const [entryCaptureMode, setEntryCaptureMode] = useState<EntryCaptureMode>('manual');
   // Auto drafts need admin to generate/approve, and current video evidence supports
@@ -401,20 +371,12 @@ export function ScoutingPage() {
   // written under the old team's key even after the session has switched.
   const entriesWorkspaceRef = useRef<number | null>(getWorkspaceSession()?.workspace.id ?? null);
   const { seconds: timerSec, running: timerRunning, setCountdown, toggle: toggleTimer } = useScoutCountdown(MATCH_DURATION_SEC, pageVisible);
-  // Null: docked in the scouting header, where it covers nothing. Dragging it out floats it.
-  const [floatingTimerPosition, setFloatingTimerPosition] = useState<FloatingTimerPosition | null>(readStoredFloatingTimerPosition);
-  const [floatingTimerDragging, setFloatingTimerDragging] = useState(false);
-  const [loadingSuggested, setLoadingSuggested] = useState(false);
   const [loadingSchedule, setLoadingSchedule] = useState(false);
-  const [loadingEventIntel, setLoadingEventIntel] = useState(false);
   const [savingEntry, setSavingEntry] = useState(false);
-  const [statusText, setStatusText] = useState('Select event, match, and team.');
+  const [statusText, setStatusText] = useState('');
   const [errorText, setErrorText] = useState('');
   const [draftStorageFailed, setDraftStorageFailed] = useState(false);
   const [entryStorageFailed, setEntryStorageFailed] = useState(false);
-  const [eventIntelError, setEventIntelError] = useState('');
-  const [lastSavedAt, setLastSavedAt] = useState<number | null>(null);
-  const [lastSavedEntryId, setLastSavedEntryId] = useState<string>('');
   const [qrShareEntry, setQrShareEntry] = useState<SavedScoutingEntry | null>(null);
   const [qrImportOpen, setQrImportOpen] = useState(false);
   const [roomQrOpen, setRoomQrOpen] = useState(false);
@@ -436,7 +398,7 @@ export function ScoutingPage() {
   useEffect(() => {
     const nav = phoneNavRef.current;
     if (!isMobileLayout || !nav) return;
-    const hero = nav.parentElement?.querySelector<HTMLElement>('.fm-scout-hero');
+    const hero = nav.parentElement?.querySelector<HTMLElement>('[data-scout-bar]');
     const update = () => {
       nav.parentElement?.style.setProperty('--scout-phone-nav-height', `${nav.offsetHeight}px`);
       nav.parentElement?.style.setProperty('--scout-phone-chrome-height', `${nav.offsetHeight + (hero?.offsetHeight ?? 0) + 24}px`);
@@ -472,23 +434,15 @@ export function ScoutingPage() {
   const [roomHttpFallbackActive, setRoomHttpFallbackActive] = useState(false);
   const [roomClientId] = useState(() => getOrCreateScoutingRoomClientId());
   const [roomSocketNonce, setRoomSocketNonce] = useState(0);
-  const [eventApiBaselineByTeam, setEventApiBaselineByTeam] = useState<Record<string, EventTeamApiBaseline>>({});
-  const [apiSnapshotCache, setApiSnapshotCache] = useState<Record<string, ApiTeamSnapshot | null>>({});
-  const [showTeamSummaries, setShowTeamSummaries] = useState(false);
-  const [sidebarSection, setSidebarSection] = useState<SidebarSection>(() => mobilePanelPrefs.view === 'saved' ? 'data' : 'setup');
+  const [sidebarSection, setSidebarSection] = useState<SidebarSection>(() =>
+    panelPrefs.view === 'saved' && !(searchParams.get('match') && searchParams.get('team')) ? 'data' : 'setup',
+  );
   // A link to one match and team ("Scout team 254") means scout it now, so a
   // phone opens on the board instead of the setup finder.
   const [mobileFinderOpen, setMobileFinderOpen] = useState<boolean>(() =>
-    searchParams.get('match') && searchParams.get('team') ? false : mobilePanelPrefs.finderOpen,
+    searchParams.get('match') && searchParams.get('team') ? false : panelPrefs.view !== 'scout',
   );
-  const [mobileScoutSection, setMobileScoutSection] = useState<MobileScoutSection>(() => mobilePanelPrefs.section);
-  const [mobileCapturePanel, setMobileCapturePanel] = useState<MobileCapturePanel>(() => mobilePanelPrefs.capture);
-  const [mobileScorePanel] = useState<MobileScorePanel>(() => mobilePanelPrefs.score);
-  const [mobileCompactMode, setMobileCompactMode] = useState<boolean>(() => readStoredMobileCompactMode());
-  const [setupHeaderManuallyCollapsed, setSetupHeaderManuallyCollapsed] = useState(false);
-  const setupSectionRef = useRef<HTMLDivElement | null>(null);
-  const roomSectionRef = useRef<HTMLDivElement | null>(null);
-  const dataSectionRef = useRef<HTMLDivElement | null>(null);
+  const [capturePanel, setCapturePanel] = useState<CapturePanel>(() => panelPrefs.capture);
   const restoredRoomRef = useRef(false);
   const roomJoinGenRef = useRef(0);
   const roomReconnectAttemptsRef = useRef(0);
@@ -498,17 +452,6 @@ export function ScoutingPage() {
   // Leaders hear live flags; scouts with eyes on a robot don't need other people's.
   const hearsLiveFlagsRef = useRef(false);
   const roomAccessRefreshPromiseRef = useRef<Promise<string> | null>(null);
-  const floatingTimerRef = useRef<HTMLDivElement | null>(null);
-  const floatingTimerDragRef = useRef<{
-    mode: 'pointer' | 'touch';
-    pointerId: number | null;
-    touchId: number | null;
-    startClientX: number;
-    startClientY: number;
-    startX: number;
-    startY: number;
-  } | null>(null);
-
   const applyRoomAccess = useCallback((roomKey: string, access: ScoutingRoomAccess | null): void => {
     const normalizedRoomKey = normalizeRoomKey(roomKey);
     if (!normalizedRoomKey) {
@@ -572,7 +515,7 @@ export function ScoutingPage() {
         setEntries((current) => replaceRoomEntries(current, joinedRoomKey, roomEntries));
         setRoomErrorText('');
         if (!options?.silent) {
-          setStatusText(`Room session refreshed for ${joinedRoomKey}.`);
+          setStatusText('Room reconnected.');
         }
         return (
           String(response.access?.room_access_token || '').trim()
@@ -639,12 +582,6 @@ export function ScoutingPage() {
         }
       }
     }
-    for (const key of Object.keys(eventApiBaselineByTeam)) {
-      const normalized = key.trim().toLowerCase();
-      if (!normalized || map.has(normalized)) continue;
-      const teamNumber = teamNumberFromTeamKey(normalized);
-      map.set(normalized, teamNumber !== null ? `#${teamNumber}` : normalized.toUpperCase());
-    }
     return Array.from(map.entries())
       .map(([team_key, team_label]) => ({ team_key, team_label }))
       .sort((a, b) => {
@@ -653,7 +590,7 @@ export function ScoutingPage() {
         if (aNum !== bNum) return aNum - bNum;
         return a.team_key.localeCompare(b.team_key);
       });
-  }, [eventApiBaselineByTeam, scheduleRows]);
+  }, [scheduleRows]);
 
   const upcomingScheduleTargets = useMemo(() => {
     const nowMs = Date.now();
@@ -682,44 +619,6 @@ export function ScoutingPage() {
     }
     return upcomingScheduleTargets[0];
   }, [selectedMatchKey, upcomingScheduleTargets]);
-
-  const nextTeamTarget = useMemo(() => {
-    const normalizedSelectedTeam = selectedTeamKey.trim().toLowerCase();
-    if (teamOptions.length > 0) {
-      const currentIndex = teamOptions.findIndex((team) => team.team_key === normalizedSelectedTeam);
-      if (currentIndex >= 0 && currentIndex < teamOptions.length - 1) {
-        return {
-          match_key: selectedMatchKey.trim().toLowerCase(),
-          match_display: selectedMatch?.display_name || selectedMatchKey.toUpperCase(),
-          team_key: teamOptions[currentIndex + 1]?.team_key || '',
-          team_label: teamOptions[currentIndex + 1]?.team_label || scoutingTeamLabel(teamOptions[currentIndex + 1]?.team_key || ''),
-        };
-      }
-    }
-    if (nextMatchTarget && nextMatchTarget.teams.length > 0) {
-      const candidateTeam = nextMatchTarget.teams[0];
-      return {
-        match_key: nextMatchTarget.match_key,
-        match_display: nextMatchTarget.match_display,
-        team_key: candidateTeam.team_key,
-        team_label: candidateTeam.team_label || scoutingTeamLabel(candidateTeam.team_key),
-      };
-    }
-    if (eventTeamOptions.length > 0) {
-      const currentIndex = eventTeamOptions.findIndex((team) => team.team_key === normalizedSelectedTeam);
-      const fallback = currentIndex >= 0 && currentIndex < eventTeamOptions.length - 1
-        ? eventTeamOptions[currentIndex + 1]
-        : eventTeamOptions[0];
-      if (!fallback) return null;
-      return {
-        match_key: selectedMatchKey.trim().toLowerCase(),
-        match_display: selectedMatch?.display_name || selectedMatchKey.toUpperCase(),
-        team_key: fallback.team_key,
-        team_label: fallback.team_label || scoutingTeamLabel(fallback.team_key),
-      };
-    }
-    return null;
-  }, [eventTeamOptions, nextMatchTarget, selectedMatch?.display_name, selectedMatchKey, selectedTeamKey, teamOptions]);
 
   const upcomingMatchTargets = useMemo(() => {
     if (!myTeamKey) return [] as Array<{
@@ -810,46 +709,24 @@ export function ScoutingPage() {
   const pointsSummary = useMemo(() => pointsFromForm(form), [form]);
   const hasScoutProfile = scoutProfile.trim().length > 0;
 
-  const driverScore = useMemo(() => driverCompetency(form), [form]);
-  const liveManualRating = useMemo(() => manualScoutingRating(form, driverScore), [form, driverScore]);
-  const liveOverallScoutRating = useMemo(
-    () => overallScoutRating(pointsSummary, liveManualRating, driverScore),
-    [driverScore, liveManualRating, pointsSummary],
-  );
-  const liveRobotRankLevel = useMemo(
-    () => scoreTierLevel(liveOverallScoutRating.score_0_100),
-    [liveOverallScoutRating.score_0_100],
-  );
   const timerPhase = phaseLabelForTimer(timerSec);
+  // Desktop keeps the robot picker beside the board; a phone shows one or the other.
+  const showBoard = isMobileLayout ? !mobileFinderOpen : sidebarSection !== 'data';
+  const showReports = sidebarSection === 'data' && (!isMobileLayout || mobileFinderOpen);
   const lastCounterTapAt = useRef(0);
   usePhaseFollow({
-    enabled: isMobileLayout && mobileScoutSection === 'capture',
+    enabled: showBoard,
     running: timerRunning,
     phase: timerPhase,
-    panel: mobileCapturePanel,
+    panel: capturePanel,
     lastTapAt: lastCounterTapAt,
-    onAdvance: setMobileCapturePanel,
+    onAdvance: setCapturePanel,
   });
   // After the board's own effect, so the long phase buzz is the one the phone plays.
   usePhaseCue({ running: timerRunning, phase: timerPhase, onCue: hapticPhase });
   // A match under way, clock running or paused: the screen stays on until it ends.
   useScreenWakeLock(timerRunning || (timerSec > 0 && timerSec < MATCH_DURATION_SEC));
 
-  /* Which capture card the match is actually in right now.
-   *
-   * Emphasis is added, never subtracted: the other cards are not dimmed. A
-   * scout who is behind on teleop counts while the endgame runs still needs to
-   * read them, and reducing contrast on three of four cards to highlight one
-   * would fail AA for the sake of a hint. Only applies while the timer runs —
-   * a stopped clock has no current phase to point at. */
-  const phaseEmphasis = useCallback(
-    (cardPhase: 'Auto' | 'Teleop' | 'Endgame') => {
-      if (!timerRunning) return '';
-      // Anti-defense and mobility are counted through teleop, so they ride with it.
-      return timerPhase === cardPhase ? 'scout-phase-now' : '';
-    },
-    [timerRunning, timerPhase],
-  );
   const timerClockLabel = `${String(Math.floor(timerSec / 60)).padStart(2, '0')}:${String(timerSec % 60).padStart(2, '0')}`;
   const timerPhaseState: 'live' | 'upcoming' | 'ended' | 'unknown' = timerPhase === 'Auto'
     ? 'upcoming'
@@ -858,75 +735,6 @@ export function ScoutingPage() {
       : timerPhase === 'Endgame'
         ? 'ended'
         : 'unknown';
-  const selectedMatchStart = matchStartTime(selectedMatch);
-  const liveTimer = useMemo(
-    () => liveTimerLabel(selectedMatchStart, Date.now()),
-    [selectedMatchStart],
-  );
-  const showCaptureSection = !isMobileLayout || mobileScoutSection === 'capture';
-  const showScoreSection = !isMobileLayout;
-  const showHistorySection = !isMobileLayout;
-  const showCaptureAutoCard = !isMobileLayout || mobileCapturePanel === 'auto';
-  const showCaptureTeleopCard = !isMobileLayout || mobileCapturePanel === 'teleop';
-  const showCaptureEndgameCard = !isMobileLayout || mobileCapturePanel === 'endgame';
-  const showCaptureMobilityCard = !isMobileLayout;
-  const showDesktopStackedAutoEndgame = !isMobileLayout && showCaptureAutoCard && showCaptureEndgameCard;
-  const showCaptureStrategyCards = !isMobileLayout;
-  const showCaptureNotesCard = !isMobileLayout;
-  const showScoreDriverCard = !isMobileLayout;
-  const showScorePointsCard = !isMobileLayout;
-  const showScoreLiveCard = !isMobileLayout;
-  const showScoreSavedCard = !isMobileLayout;
-  const showHistorySummariesCard = showTeamSummaries;
-  const supportsPointerEvents = typeof window !== 'undefined' && typeof window.PointerEvent !== 'undefined';
-  const floatingTimerStyle = floatingTimerPosition
-    ? { left: `${Math.round(floatingTimerPosition.x)}px`, top: `${Math.round(floatingTimerPosition.y)}px` }
-    : undefined;
-
-  function clampFloatingTimerToViewport(next: FloatingTimerPosition): FloatingTimerPosition {
-    if (typeof window === 'undefined') return next;
-    const bounds = floatingTimerBounds();
-    return {
-      x: clampNumber(next.x, bounds.minX, bounds.maxX),
-      y: clampNumber(next.y, bounds.minY, bounds.maxY),
-    };
-  }
-
-  function beginFloatingTimerDrag(
-    startClientX: number,
-    startClientY: number,
-    options: { mode: 'pointer'; pointerId: number } | { mode: 'touch'; touchId: number },
-  ) {
-    const docked = floatingTimerRef.current?.getBoundingClientRect();
-    const start = clampFloatingTimerToViewport(floatingTimerPosition ?? { x: docked?.left ?? 0, y: docked?.top ?? 0 });
-    floatingTimerDragRef.current = {
-      mode: options.mode,
-      pointerId: options.mode === 'pointer' ? options.pointerId : null,
-      touchId: options.mode === 'touch' ? options.touchId : null,
-      startClientX,
-      startClientY,
-      startX: start.x,
-      startY: start.y,
-    };
-    setFloatingTimerDragging(true);
-  }
-
-  function handleFloatingTimerDragStart(event: React.PointerEvent<HTMLDivElement>) {
-    if (event.pointerType === 'mouse' && event.button !== 0) return;
-    beginFloatingTimerDrag(event.clientX, event.clientY, { mode: 'pointer', pointerId: event.pointerId });
-    event.currentTarget.setPointerCapture?.(event.pointerId);
-    event.preventDefault();
-  }
-
-  function handleFloatingTimerTouchStart(event: React.TouchEvent<HTMLDivElement>) {
-    // Modern mobile browsers emit pointer events; avoid dual-start conflicts.
-    if (supportsPointerEvents) return;
-    const touch = event.changedTouches[0];
-    if (!touch) return;
-    beginFloatingTimerDrag(touch.clientX, touch.clientY, { mode: 'touch', touchId: touch.identifier });
-    event.preventDefault();
-  }
-
   const roomLeaderProfile = normalizeScoutProfile(
     String(activeRoom?.leader_scout_profile || activeRoom?.created_by || ''),
   );
@@ -1077,274 +885,65 @@ export function ScoutingPage() {
 
   const visibleEntries = useMemo(() => scopedEntries.slice(0, 100), [scopedEntries]);
 
-  const selectedTeamMatchPerformance = useMemo(() => {
-    if (!selectedTeamKey || !selectedEventKey) return [] as TeamMatchPerformanceRow[];
-    const normalizedTeamKey = selectedTeamKey.trim().toLowerCase();
-    if (!normalizedTeamKey) return [];
-    const byMatch = new Map<string, SavedScoutingEntry[]>();
-    for (const entry of entries) {
-      if (entry.event_key !== selectedEventKey || entry.team_key !== normalizedTeamKey) continue;
-      const key = entry.match_key.trim().toLowerCase();
-      const list = byMatch.get(key) || [];
-      list.push(entry);
-      byMatch.set(key, list);
-    }
+  const latestNoteOf = (list: SavedScoutingEntry[]) => list
+    .slice()
+    .sort((a, b) => b.saved_at_ms - a.saved_at_ms)
+    .map(reportNote)
+    .find(Boolean) ?? null;
+
+  const selectedTeamMatches = useMemo(() => {
+    const teamKey = selectedTeamKey.trim().toLowerCase();
+    if (!teamKey || !selectedEventKey) return [] as TeamMatchRow[];
     const nowMs = Date.now();
     return scheduleRows
-      .map((match) => {
-        const alliance = teamAllianceForMatch(match, normalizedTeamKey);
-        if (!alliance) return null;
+      .flatMap((match): TeamMatchRow[] => {
+        const alliance = teamAllianceForMatch(match, teamKey);
+        if (!alliance) return [];
         const timer = liveTimerLabel(matchStartTime(match), nowMs);
-        const completed = inferMatchCompleted(match, nowMs);
-        const status: TeamMatchPerformanceRow['status'] = completed
-          ? 'completed'
-          : timer.state === 'live'
-            ? 'live'
-            : timer.state === 'upcoming'
-              ? 'upcoming'
-              : 'unknown';
-        const winnerAlliance = inferWinnerAlliance(match, nowMs);
-        const matchEntries = byMatch.get(match.match_key.toLowerCase()) || [];
-        const overallValues = matchEntries.map((entry) => entry.overall_scout_rating.score_0_100);
-        const manualValues = matchEntries.map((entry) => entry.manual_rating.score_0_100);
-        const apiValues = matchEntries
-          .map((entry) => entry.scouting_api_rating?.score_0_100 ?? null)
-          .filter((value): value is number => typeof value === 'number');
-        const pointValues = matchEntries.map((entry) => entry.points.total);
-        const latestNote = matchEntries
-          .slice()
-          .sort((a, b) => b.saved_at_ms - a.saved_at_ms)
-          .map((entry) => entry.notes)
-          .find((value) => value.trim().length > 0) || null;
-        const redScore = parseNumber(match.red_score);
-        const blueScore = parseNumber(match.blue_score);
-        const allianceScore = alliance === 'red' ? redScore : blueScore;
-        const opponentScore = alliance === 'red' ? blueScore : redScore;
-        return {
+        const reports = entries.filter((entry) =>
+          entry.event_key === selectedEventKey && entry.team_key === teamKey && entry.match_key === match.match_key.toLowerCase());
+        const red = parseNumber(match.red_score);
+        const blue = parseNumber(match.blue_score);
+        return [{
           match_key: match.match_key.toLowerCase(),
           match_display: match.display_name,
           comp_level: compLevelLabel(match.comp_level),
           scheduled_time: match.scheduled_time,
-          status,
-          alliance,
-          alliance_score: allianceScore,
-          opponent_score: opponentScore,
-          winner_alliance: winnerAlliance,
-          scout_reports: matchEntries.length,
-          overall_scout_avg_0_100:
-            overallValues.length > 0
-              ? Number((overallValues.reduce((sum, value) => sum + value, 0) / overallValues.length).toFixed(1))
-              : null,
-          manual_avg_0_100:
-            manualValues.length > 0
-              ? Number((manualValues.reduce((sum, value) => sum + value, 0) / manualValues.length).toFixed(1))
-              : null,
-          scouting_api_avg_0_100:
-            apiValues.length > 0
-              ? Number((apiValues.reduce((sum, value) => sum + value, 0) / apiValues.length).toFixed(1))
-              : null,
-          avg_points_total:
-            pointValues.length > 0
-              ? Number((pointValues.reduce((sum, value) => sum + value, 0) / pointValues.length).toFixed(1))
-              : null,
-          latest_note: latestNote,
-        } satisfies TeamMatchPerformanceRow;
+          status: inferMatchCompleted(match, nowMs) ? 'completed' : timer.state === 'live' || timer.state === 'upcoming' ? timer.state : 'unknown',
+          alliance_score: alliance === 'red' ? red : blue,
+          opponent_score: alliance === 'red' ? blue : red,
+          reports: reports.length,
+          points: recordedSummary(reports).points,
+          latest_note: latestNoteOf(reports),
+        }];
       })
-      .filter((value): value is TeamMatchPerformanceRow => Boolean(value))
-      .sort((a, b) => {
-        const aTime = a.scheduled_time || Number.MAX_SAFE_INTEGER;
-        const bTime = b.scheduled_time || Number.MAX_SAFE_INTEGER;
-        if (aTime !== bTime) return aTime - bTime;
-        return a.match_key.localeCompare(b.match_key);
-      });
+      .sort((a, b) =>
+        (a.scheduled_time || Number.MAX_SAFE_INTEGER) - (b.scheduled_time || Number.MAX_SAFE_INTEGER)
+        || a.match_key.localeCompare(b.match_key));
   }, [entries, scheduleRows, selectedEventKey, selectedTeamKey]);
 
-  const latestSavedEntry = useMemo(
-    () => entries.find((entry) => entry.id === lastSavedEntryId) || null,
-    [entries, lastSavedEntryId],
-  );
-
   const teamRollups = useMemo(() => {
-    const rollupMap = new Map<string, {
-      team_key: string;
-      team_label: string;
-      latest_event_key: string;
-      latest_match_key: string;
-      latest_match_display: string;
-      latest_saved_at_ms: number;
-      entries_count: number;
-      sum_total: number;
-      sum_driver: number;
-      sum_manual: number;
-      sum_overall: number;
-      sum_api: number;
-      api_count: number;
-      strong_count: number;
-      risk_count: number;
-      notes_count: number;
-    }>();
-
+    const byTeam = new Map<string, SavedScoutingEntry[]>();
     for (const entry of scopedEntries) {
-      const key = entry.team_key;
-      if (!key) continue;
-      const row = rollupMap.get(key) || {
-        team_key: entry.team_key,
-        team_label: entry.team_label,
-        latest_event_key: entry.event_key,
-        latest_match_key: entry.match_key,
-        latest_match_display: entry.match_display,
-        latest_saved_at_ms: entry.saved_at_ms,
-        entries_count: 0,
-        sum_total: 0,
-        sum_driver: 0,
-        sum_manual: 0,
-        sum_overall: 0,
-        sum_api: 0,
-        api_count: 0,
-        strong_count: 0,
-        risk_count: 0,
-        notes_count: 0,
-      };
-      row.entries_count += 1;
-      row.sum_total += entry.points.total;
-      row.sum_driver += entry.driver_competency.score_0_100;
-      row.sum_manual += entry.manual_rating.score_0_100;
-      row.sum_overall += entry.overall_scout_rating.score_0_100;
-      if (entry.scouting_api_rating) {
-        row.sum_api += entry.scouting_api_rating.score_0_100;
-        row.api_count += 1;
-      }
-      if (entry.manual_rating.score_0_100 >= 75) row.strong_count += 1;
-      if (entry.manual_rating.score_0_100 <= 48) row.risk_count += 1;
-      if (entry.notes.trim()) row.notes_count += 1;
-      if (entry.saved_at_ms >= row.latest_saved_at_ms) {
-        row.latest_saved_at_ms = entry.saved_at_ms;
-        row.latest_event_key = entry.event_key;
-        row.latest_match_key = entry.match_key;
-        row.latest_match_display = entry.match_display;
-        row.team_label = entry.team_label;
-      }
-      rollupMap.set(key, row);
+      if (entry.team_key) byTeam.set(entry.team_key, [...(byTeam.get(entry.team_key) ?? []), entry]);
     }
-
-    const normalized = Array.from(rollupMap.values()).map((row) => {
-      const avgApi = row.api_count > 0 ? row.sum_api / row.api_count : null;
-      const avgOverall = row.sum_overall / row.entries_count;
-      let headUp = 'Balanced so far; one more scout report would firm it up.';
-      if (avgApi !== null && avgApi >= 80) {
-        headUp = "High priority: your scouting and official data agree they're strong.";
-      } else if (avgOverall >= 82) {
-        headUp = 'High priority from your scouts; check how they fit your alliance.';
-      } else if (row.strong_count >= Math.ceil(row.entries_count * 0.6)) {
-        headUp = 'Consistently strong manual reports from scouts.';
-      } else if (row.risk_count >= Math.ceil(row.entries_count * 0.45)) {
-        headUp = 'Frequent risk flags in scouting reports; confirm them with another scout before picking.';
-      }
-      return {
-        team_key: row.team_key,
-        team_label: row.team_label,
-        entries_count: row.entries_count,
-        latest_event_key: row.latest_event_key,
-        latest_match_key: row.latest_match_key,
-        latest_match_display: row.latest_match_display,
-        latest_saved_at_ms: row.latest_saved_at_ms,
-        avg_points_total: Number((row.sum_total / row.entries_count).toFixed(1)),
-        avg_driver_0_100: Number((row.sum_driver / row.entries_count).toFixed(1)),
-        avg_manual_0_100: Number((row.sum_manual / row.entries_count).toFixed(1)),
-        avg_overall_scout_0_100: Number(avgOverall.toFixed(1)),
-        avg_scouting_api_0_100: avgApi === null ? null : Number(avgApi.toFixed(1)),
-        head_up: headUp,
-        notes_count: row.notes_count,
-      } satisfies TeamRollup;
-    });
-
     const query = quickTeamQuery.trim().toLowerCase();
-    const filtered = !query
-      ? normalized
-      : normalized.filter((row) => row.team_key.includes(query) || row.team_label.toLowerCase().includes(query));
-
-    return filtered.sort((a, b) => {
-      const aScore = a.avg_overall_scout_0_100;
-      const bScore = b.avg_overall_scout_0_100;
-      if (aScore !== bScore) return bScore - aScore;
-      return b.latest_saved_at_ms - a.latest_saved_at_ms;
-    });
+    return [...byTeam.values()]
+      .map((list): TeamRollup => {
+        const latest = list.reduce((newest, entry) => (entry.saved_at_ms > newest.saved_at_ms ? entry : newest));
+        return {
+          ...recordedSummary(list),
+          team_key: latest.team_key,
+          team_label: latest.team_label,
+          latest_event_key: latest.event_key,
+          latest_match_key: latest.match_key,
+          latest_saved_at_ms: latest.saved_at_ms,
+          latest_note: latestNoteOf(list),
+        };
+      })
+      .filter((row) => !query || row.team_key.includes(query) || row.team_label.toLowerCase().includes(query))
+      .sort((a, b) => (b.points ?? -1) - (a.points ?? -1) || b.latest_saved_at_ms - a.latest_saved_at_ms);
   }, [quickTeamQuery, scopedEntries]);
-
-  const teamSummaries = useMemo(() => {
-    const grouped = new Map<string, SavedScoutingEntry[]>();
-    for (const entry of scopedEntries) {
-      const key = entry.team_key;
-      if (!key) continue;
-      const list = grouped.get(key) || [];
-      list.push(entry);
-      grouped.set(key, list);
-    }
-
-    const rows: TeamSummaryRow[] = [];
-    for (const [teamKey, teamEntries] of grouped.entries()) {
-      const sorted = teamEntries.slice().sort((a, b) => b.saved_at_ms - a.saved_at_ms);
-      const latest = sorted[0];
-      if (!latest) continue;
-      const overallAvg =
-        teamEntries.reduce((sum, entry) => sum + entry.overall_scout_rating.score_0_100, 0) / teamEntries.length;
-      const manualAvg = teamEntries.reduce((sum, entry) => sum + entry.manual_rating.score_0_100, 0) / teamEntries.length;
-      const driverAvg = teamEntries.reduce((sum, entry) => sum + entry.driver_competency.score_0_100, 0) / teamEntries.length;
-      const pointsAvg = teamEntries.reduce((sum, entry) => sum + entry.points.total, 0) / teamEntries.length;
-      const apiValues = teamEntries
-        .map((entry) => entry.scouting_api_rating?.score_0_100 ?? null)
-        .filter((value): value is number => typeof value === 'number');
-      const apiAvg = apiValues.length > 0 ? apiValues.reduce((sum, value) => sum + value, 0) / apiValues.length : null;
-      const endgameModeCounts = new Map<EndgameMode, number>();
-      for (const entry of teamEntries) {
-        const mode = entry.form.endgame_mode;
-        endgameModeCounts.set(mode, (endgameModeCounts.get(mode) || 0) + 1);
-      }
-      const preferredEndgame = Array.from(endgameModeCounts.entries()).sort((a, b) => b[1] - a[1])[0]?.[0] || 'none';
-      const noteSet = new Set<string>();
-      for (const entry of sorted) {
-        if (!entry.notes.trim()) continue;
-        noteSet.add(entry.notes.trim());
-        if (noteSet.size >= 3) break;
-      }
-      const notes = Array.from(noteSet);
-      const summary =
-        `${scoutingTeamLabel(latest.team_key)} averages ${overallAvg.toFixed(1)} overall (scout data)` +
-        `, ${manualAvg.toFixed(1)} manual` +
-        `${apiAvg !== null ? ` / ${apiAvg.toFixed(1)} Scout+API` : ''}` +
-        ` across ${teamEntries.length} report${teamEntries.length === 1 ? '' : 's'}, with ${pointsAvg.toFixed(1)} avg points, ` +
-        `${driverAvg.toFixed(1)} driver score, and typical endgame: ${ENDGAME_LABELS[preferredEndgame]}.`;
-
-      rows.push({
-        team_key: teamKey,
-        team_label: latest.team_label,
-        reports: teamEntries.length,
-        avg_overall_scout_0_100: Number(overallAvg.toFixed(1)),
-        avg_manual_0_100: Number(manualAvg.toFixed(1)),
-        avg_scouting_api_0_100: apiAvg === null ? null : Number(apiAvg.toFixed(1)),
-        avg_driver_0_100: Number(driverAvg.toFixed(1)),
-        avg_points_total: Number(pointsAvg.toFixed(1)),
-        endgame_mode: preferredEndgame,
-        summary,
-        notes,
-      });
-    }
-
-    return rows.sort((a, b) => {
-      const aScore = a.avg_overall_scout_0_100;
-      const bScore = b.avg_overall_scout_0_100;
-      if (aScore !== bScore) return bScore - aScore;
-      return b.reports - a.reports;
-    });
-  }, [scopedEntries]);
-
-  useEffect(() => {
-    if (typeof window === 'undefined') return;
-    try { window.localStorage.setItem(
-      SCOUTING_MOBILE_COMPACT_STORAGE,
-      mobileCompactMode ? 'true' : 'false',
-    ); } catch { /* Layout preferences can remain in memory. */ }
-  }, [mobileCompactMode]);
 
   useEffect(() => {
     if (typeof document === 'undefined') return undefined;
@@ -1369,15 +968,15 @@ export function ScoutingPage() {
     const scrollContainer = resolveScroller();
     const previousScrollPaddingTop = scrollContainer.style.scrollPaddingTop;
     const topbarHeight = document.querySelector('.ps-topbar')?.getBoundingClientRect().height ?? 0;
-    const setupHeaderHeight = !isMobileLayout
-      ? document.querySelector('.finder-sidebar-header.scout-sidebar-hub')?.getBoundingClientRect().height ?? 0
+    const boardBarHeight = !isMobileLayout
+      ? document.querySelector('[data-scout-bar]')?.getBoundingClientRect().height ?? 0
       : 0;
-    scrollContainer.style.scrollPaddingTop = `${Math.ceil(topbarHeight + setupHeaderHeight + 16)}px`;
+    scrollContainer.style.scrollPaddingTop = `${Math.ceil(topbarHeight + boardBarHeight + 16)}px`;
     // Slide the sticky controls out of view without changing their layout size.
     // Direction hysteresis absorbs tiny reversals and inertial-scroll noise.
     const nav = phoneNavRef.current;
     const layout = nav?.parentElement;
-    const hero = layout?.querySelector<HTMLElement>('.fm-scout-hero');
+    const hero = layout?.querySelector<HTMLElement>('[data-scout-bar]');
     let hidden = false;
     let anchorY = Math.max(0, scrollContainer.scrollTop);
     let frame = 0;
@@ -1427,105 +1026,19 @@ export function ScoutingPage() {
   }, [isMobileLayout, mobileFinderOpen]);
 
   useEffect(() => {
-    if (!isMobileLayout) return;
-    setSetupHeaderManuallyCollapsed(false);
-  }, [isMobileLayout, mobileFinderOpen]);
-
-  useEffect(() => {
     if (typeof window === 'undefined') return;
     try {
       window.localStorage.setItem(
         SCOUTING_MOBILE_PANEL_PREFS_STORAGE,
         JSON.stringify({
-          view: !mobileFinderOpen ? 'scout' : sidebarSection === 'data' ? 'saved' : 'robot',
-          finderOpen: mobileFinderOpen,
-          section: mobileScoutSection,
-          capture: mobileCapturePanel,
-          score: mobileScorePanel,
-        } satisfies StoredMobilePanelPrefs),
+          view: isMobileLayout && !mobileFinderOpen ? 'scout' : sidebarSection === 'data' ? 'saved' : 'robot',
+          capture: capturePanel,
+        } satisfies StoredPanelPrefs),
       );
     } catch {
       // ignore storage failures
     }
-  }, [mobileCapturePanel, mobileFinderOpen, mobileScoutSection, mobileScorePanel, sidebarSection]);
-
-
-  useEffect(() => {
-    if (!floatingTimerDragging) return;
-    // A press on the docked clock isn't a drag until it moves.
-    const movedEnough = (dx: number, dy: number) => floatingTimerPosition !== null || Math.hypot(dx, dy) > 4;
-    const onPointerMove = (event: PointerEvent) => {
-      const drag = floatingTimerDragRef.current;
-      if (!drag || drag.mode !== 'pointer' || drag.pointerId !== event.pointerId) return;
-      if (!movedEnough(event.clientX - drag.startClientX, event.clientY - drag.startClientY)) return;
-      const next = clampFloatingTimerToViewport({
-        x: drag.startX + (event.clientX - drag.startClientX),
-        y: drag.startY + (event.clientY - drag.startClientY),
-      });
-      setFloatingTimerPosition(next);
-      if (event.pointerType === 'touch') {
-        event.preventDefault();
-      }
-    };
-    const onPointerEnd = (event: PointerEvent) => {
-      const drag = floatingTimerDragRef.current;
-      if (!drag || drag.mode !== 'pointer' || drag.pointerId !== event.pointerId) return;
-      floatingTimerDragRef.current = null;
-      setFloatingTimerDragging(false);
-    };
-    const onTouchMove = (event: TouchEvent) => {
-      const drag = floatingTimerDragRef.current;
-      if (!drag || drag.mode !== 'touch') return;
-      const touch = Array.from(event.changedTouches).find((item) => item.identifier === drag.touchId);
-      if (!touch) return;
-      if (!movedEnough(touch.clientX - drag.startClientX, touch.clientY - drag.startClientY)) return;
-      const next = clampFloatingTimerToViewport({
-        x: drag.startX + (touch.clientX - drag.startClientX),
-        y: drag.startY + (touch.clientY - drag.startClientY),
-      });
-      setFloatingTimerPosition(next);
-      event.preventDefault();
-    };
-    const onTouchEnd = (event: TouchEvent) => {
-      const drag = floatingTimerDragRef.current;
-      if (!drag || drag.mode !== 'touch') return;
-      const ended = Array.from(event.changedTouches).some((item) => item.identifier === drag.touchId);
-      if (!ended) return;
-      floatingTimerDragRef.current = null;
-      setFloatingTimerDragging(false);
-    };
-    window.addEventListener('pointermove', onPointerMove);
-    window.addEventListener('pointerup', onPointerEnd);
-    window.addEventListener('pointercancel', onPointerEnd);
-    if (!supportsPointerEvents) {
-      window.addEventListener('touchmove', onTouchMove, { passive: false });
-      window.addEventListener('touchend', onTouchEnd);
-      window.addEventListener('touchcancel', onTouchEnd);
-    }
-    return () => {
-      window.removeEventListener('pointermove', onPointerMove);
-      window.removeEventListener('pointerup', onPointerEnd);
-      window.removeEventListener('pointercancel', onPointerEnd);
-      if (!supportsPointerEvents) {
-        window.removeEventListener('touchmove', onTouchMove);
-        window.removeEventListener('touchend', onTouchEnd);
-        window.removeEventListener('touchcancel', onTouchEnd);
-      }
-    };
-  }, [floatingTimerDragging, floatingTimerPosition, supportsPointerEvents]);
-
-  useEffect(() => {
-    storageSet(SCOUTING_TIMER_FLOAT_STORAGE, JSON.stringify(floatingTimerPosition));
-  }, [floatingTimerPosition]);
-
-  useEffect(() => {
-    const onResize = () => {
-      setFloatingTimerPosition((current) => (current ? clampFloatingTimerToViewport(current) : current));
-    };
-    onResize();
-    window.addEventListener('resize', onResize, { passive: true });
-    return () => window.removeEventListener('resize', onResize);
-  }, []);
+  }, [capturePanel, isMobileLayout, mobileFinderOpen, sidebarSection]);
 
   useEffect(() => {
     try {
@@ -1615,7 +1128,7 @@ export function ScoutingPage() {
       return;
     }
     if (!hasScoutProfile) {
-      setRoomErrorText('Enter your scout name before restoring a room.');
+      setRoomErrorText('Enter your scout name first.');
       return;
     }
     restoredRoomRef.current = true;
@@ -1675,7 +1188,6 @@ export function ScoutingPage() {
   useEffect(() => {
     let cancelled = false;
     async function run() {
-      setLoadingSuggested(true);
       try {
         const payload = await getSuggestedEvents(CURRENT_SEASON_YEAR, FALLBACK_SEASON_YEAR, 80);
         if (cancelled) return;
@@ -1686,9 +1198,7 @@ export function ScoutingPage() {
         }
       } catch (error) {
         if (cancelled) return;
-        setErrorText((error as Error).message || 'Unable to load suggested events.');
-      } finally {
-        if (!cancelled) setLoadingSuggested(false);
+        setErrorText((error as Error).message || "Couldn't load events.");
       }
     }
     void run();
@@ -1715,7 +1225,7 @@ export function ScoutingPage() {
         setScheduleName(payload.event_name || null);
         // A loaded schedule isn't news to a scout, and this line took the Save header's one
         // message slot. Only an empty schedule is worth saying.
-        setStatusText(rows.length > 0 ? '' : 'This event has no match schedule yet.');
+        setStatusText(rows.length > 0 ? '' : 'No schedule yet.');
         setSelectedMatchKey((current) => {
           const normalizedCurrent = current.trim().toLowerCase();
           if (normalizedCurrent && rows.some((row) => row.match_key.toLowerCase() === normalizedCurrent)) {
@@ -1727,7 +1237,7 @@ export function ScoutingPage() {
         if (cancelled) return;
         setScheduleRows([]);
         setScheduleName(null);
-        setErrorText((error as Error).message || 'Unable to load the match schedule. Try again.');
+        setErrorText((error as Error).message || "Couldn't load the schedule. Try again.");
       } finally {
         if (!cancelled) setLoadingSchedule(false);
       }
@@ -1737,56 +1247,6 @@ export function ScoutingPage() {
       cancelled = true;
     };
   }, [selectedEventKey, eventFetchCtr]);
-
-  useEffect(() => {
-    if (!selectedEventKey) {
-      setEventApiBaselineByTeam({});
-      setEventIntelError('');
-      return;
-    }
-    let cancelled = false;
-    async function run() {
-      setLoadingEventIntel(true);
-      setEventIntelError('');
-      try {
-        const payload = await getEventTeamsIntel(selectedEventKey, {
-          include_tba: true,
-          include_season_fallback: true,
-          include_rating_details: false,
-          include_rating_signals: false,
-          auto_heal_ratings: true,
-        });
-        if (cancelled) return;
-        const map: Record<string, EventTeamApiBaseline> = {};
-        const teams = Array.isArray(payload.teams) ? payload.teams : [];
-        for (const value of teams) {
-          const row = asRecord(value);
-          if (!row) continue;
-          const teamKey = typeof row.team_key === 'string' ? row.team_key.toLowerCase() : '';
-          if (!teamKey) continue;
-          const rating = asRecord(row.rating);
-          const analysis = asRecord(row.analysis);
-          const averages = asRecord(analysis?.averages);
-          const ratingScore = parseNumber(rating?.rating_0_100);
-          map[teamKey] = {
-            rating_0_100: ratingScore,
-            reliability_0_1: parseNumber(averages?.reliability_score) ?? parseNumber(analysis?.reliability_score),
-          };
-        }
-        setEventApiBaselineByTeam(map);
-      } catch (error) {
-        if (cancelled) return;
-        setEventApiBaselineByTeam({});
-        setEventIntelError((error as Error).message || 'Unable to load event teams. Try again.');
-      } finally {
-        if (!cancelled) setLoadingEventIntel(false);
-      }
-    }
-    void run();
-    return () => {
-      cancelled = true;
-    };
-  }, [selectedEventKey]);
 
   useEffect(() => {
     const roomKey = activeRoom?.room_key || '';
@@ -1805,7 +1265,7 @@ export function ScoutingPage() {
     }
     if (!hasScoutProfile) {
       setRoomConnectionState('error');
-      setRoomErrorText('Enter your scout name before connecting to a room.');
+      setRoomErrorText('Enter your scout name first.');
       roomReconnectAttemptsRef.current = 0;
       return;
     }
@@ -1813,18 +1273,18 @@ export function ScoutingPage() {
     if (!roomAccessToken) {
       let cancelled = false;
       setRoomConnectionState('connecting');
-      setRoomErrorText('Refreshing room access…');
+      setRoomErrorText('Reconnecting…');
       void (async () => {
         const refreshedToken = await refreshRoomAccessSession(roomKey, { silent: true });
         if (cancelled) return;
         if (refreshedToken) {
           setRoomErrorText('');
-          setStatusText('Room session refreshed. Connecting…');
+          setStatusText('Reconnecting…');
           setRoomSocketNonce((current) => current + 1);
           return;
         }
         setRoomConnectionState('error');
-        setRoomErrorText('Room access token missing or expired. Re-join room to continue.');
+        setRoomErrorText('Room access expired. Rejoin.');
         roomReconnectAttemptsRef.current = 0;
       })();
       return () => {
@@ -1851,24 +1311,20 @@ export function ScoutingPage() {
         heartbeatTimer = null;
       }
     };
-    const scheduleReconnect = (reason: string) => {
+    const scheduleReconnect = () => {
       if (closedByEffect) return;
       const attempt = roomReconnectAttemptsRef.current + 1;
       roomReconnectAttemptsRef.current = attempt;
       if (attempt > ROOM_WS_MAX_RECONNECT_ATTEMPTS) {
         setRoomConnectionState('error');
-        setRoomErrorText(
-          `Room websocket disconnected after ${ROOM_WS_MAX_RECONNECT_ATTEMPTS} retries. ${reason}`,
-        );
+        setRoomErrorText('Room offline. Tap Reconnect.');
         return;
       }
       const baseDelayMs = Math.min(12000, Math.round(700 * (1.75 ** (attempt - 1))));
       const jitterFactor = 0.85 + (Math.random() * 0.4);
       const delayMs = Math.min(15000, Math.max(350, Math.round(baseDelayMs * jitterFactor)));
       setRoomConnectionState('connecting');
-      setStatusText(
-        `Room socket lost (${reason}). Reconnecting in ${(delayMs / 1000).toFixed(1)}s (${attempt}/${ROOM_WS_MAX_RECONNECT_ATTEMPTS}).`,
-      );
+      setStatusText('Room lost. Reconnecting…');
       roomReconnectTimerRef.current = window.setTimeout(() => {
         roomReconnectTimerRef.current = null;
         setRoomSocketNonce((current) => current + 1);
@@ -1982,8 +1438,8 @@ export function ScoutingPage() {
           const action = String(payload.action || '').trim().toLowerCase();
           const targetScoutProfile = normalizeScoutProfile(String(payload.target_scout_profile || ''));
           if (targetScoutProfile) {
-            if (action === 'promoted') setStatusText(`${targetScoutProfile} is now a secondary leader.`);
-            if (action === 'demoted') setStatusText(`${targetScoutProfile} is no longer a secondary leader.`);
+            if (action === 'promoted') setStatusText(`${targetScoutProfile} is now a co-leader.`);
+            if (action === 'demoted') setStatusText(`${targetScoutProfile} is no longer a co-leader.`);
           }
           return;
         }
@@ -2025,11 +1481,7 @@ export function ScoutingPage() {
           const targetScoutProfile = normalizeScoutProfile(String(payload.target_scout_profile || ''));
           const kickedBy = normalizeScoutProfile(String(payload.kicked_by || ''));
           if (targetScoutProfile) {
-            setStatusText(
-              kickedBy
-                ? `${targetScoutProfile} was removed from room by ${kickedBy}.`
-                : `${targetScoutProfile} was removed from room.`,
-            );
+            setStatusText(`${targetScoutProfile} was removed${kickedBy ? ` by ${kickedBy}` : ''}.`);
           }
           return;
         }
@@ -2051,18 +1503,17 @@ export function ScoutingPage() {
             room_key: syncRoomKey || normalized.room_key || null,
           } satisfies SavedScoutingEntry;
           setEntries((current) => mergeEntry(current, normalizedWithRoom));
-          setLastSavedAt(Date.now());
           return;
         }
       } catch {
-        setRoomErrorText("Couldn't read a live room update; it will catch up on the next one.");
+        setRoomErrorText('Missed an update. The next one catches up.');
       }
     };
 
     socket.onerror = () => {
       if (closedByEffect) return;
       setRoomConnectionState('error');
-      setRoomErrorText('Room websocket encountered an error. Attempting reconnect…');
+      setRoomErrorText('Room lost. Reconnecting…');
     };
 
     socket.onclose = (event) => {
@@ -2073,9 +1524,7 @@ export function ScoutingPage() {
         roomReconnectAttemptsRef.current = 0;
         setRoomHttpFallbackActive(true);
         setRoomConnectionState('error');
-        setRoomErrorText(
-          'Room websocket failed through the frontend API proxy. Falling back to HTTP sync. Configure VITE_WS_URL (or NEXT_PUBLIC_WS_URL) to your backend wss:// endpoint for live socket mode.',
-        );
+        setRoomErrorText('Live updates blocked here. Syncing every few seconds instead.');
         return;
       }
       if (event.code === 4401) {
@@ -2095,24 +1544,21 @@ export function ScoutingPage() {
             if (closedByEffect) return;
             if (refreshedToken) {
               setRoomErrorText('');
-              setStatusText('Room authorization refreshed. Reconnecting…');
+              setStatusText('Reconnecting…');
               setRoomSocketNonce((current) => current + 1);
               return;
             }
             setRoomConnectionState('error');
-            setRoomErrorText(event.reason || 'Room websocket authorization failed.');
+            setRoomErrorText(event.reason || 'Room access expired. Rejoin.');
           })();
           return;
         }
         roomReconnectAttemptsRef.current = 0;
         setRoomConnectionState('error');
-        setRoomErrorText(event.reason || 'Room websocket request is invalid.');
+        setRoomErrorText(event.reason || "Couldn't open the room. Rejoin.");
         return;
       }
-      const reason = event.reason
-        ? `${event.code}: ${event.reason}`
-        : `close code ${event.code || 1006}`;
-      scheduleReconnect(reason);
+      scheduleReconnect();
     };
 
     return () => {
@@ -2201,7 +1647,7 @@ export function ScoutingPage() {
 
         setRoomConnectionState('connected');
         setRoomErrorText('');
-        setStatusText('Room live sync is running in compatibility mode (HTTP polling).');
+        setStatusText('Syncing every few seconds.');
       } catch (error) {
         if (cancelled) return;
         const detail = error instanceof Error ? error.message : 'Failed to refresh room state.';
@@ -2211,7 +1657,7 @@ export function ScoutingPage() {
           if (cancelled) return;
           if (refreshedToken) {
             setRoomErrorText('');
-            setStatusText('Room session refreshed. Retrying HTTP sync…');
+            setStatusText('Reconnecting…');
             return;
           }
         }
@@ -2220,11 +1666,11 @@ export function ScoutingPage() {
         if (abortLike) {
           setRoomConnectionState('connecting');
           setRoomErrorText('');
-          setStatusText('Room HTTP sync request timed out. Retrying…');
+          setStatusText('Sync timed out. Retrying…');
           return;
         }
         setRoomConnectionState('error');
-        setRoomErrorText(`HTTP room sync failed: ${detail}`);
+        setRoomErrorText(`Sync failed: ${detail}`);
       } finally {
         if (!cancelled) {
           pollTimer = window.setTimeout(() => {
@@ -2293,7 +1739,7 @@ export function ScoutingPage() {
     setScoutNotes(draft?.notes ?? '');
     setScoutTags(normalizeNoteTags(draft?.tags));
     setCountdown(MATCH_DURATION_SEC);
-    if (draft) setStatusText('Picked up your unsaved report for this match.');
+    if (draft) setStatusText('Draft restored.');
   }, [selectedDraftKey, setCountdown]);
 
   useEffect(() => {
@@ -2328,19 +1774,19 @@ export function ScoutingPage() {
       const next = {
         ...current,
         [field]: safe,
-      };
-      if (field === 'teleop_under_defense_scored' && safe > next.teleop_under_defense_attempts) {
-        next.teleop_under_defense_attempts = safe;
-      }
-      if (field === 'teleop_under_defense_attempts' && safe < next.teleop_under_defense_scored) {
-        next.teleop_under_defense_scored = safe;
+      } as ScoutFormState;
+      for (const def of MATCH_FIELDS as readonly MatchField[]) {
+        if (def.kind !== 'counter' || !def.atLeast || (field !== def.key && field !== def.atLeast)) continue;
+        const whole = def.key as CounterField;
+        const part = def.atLeast as CounterField;
+        if (next[whole] < next[part]) next[field === whole ? part : whole] = safe;
       }
       return next;
     });
   }
 
   function confirmDraftScopeChange(changing: boolean) {
-    return !isMobileLayout || !changing || !draftStorageFailed || window.confirm('This draft could not be saved on your device. Discard it and choose another robot?');
+    return !isMobileLayout || !changing || !draftStorageFailed || window.confirm("This draft couldn't be saved. Discard it?");
   }
 
   function jumpToNextMatchTarget() {
@@ -2353,15 +1799,7 @@ export function ScoutingPage() {
     const hasCurrentTeam = nextMatchTarget.teams.some((team) => team.team_key === selectedTeamKey);
     const nextTeam = sameStation || (hasCurrentTeam ? selectedTeamKey : nextMatchTarget.teams[0]?.team_key || '');
     if (nextTeam && nextTeam !== selectedTeamKey) setSelectedTeamKey(nextTeam);
-    setStatusText(`Loaded next match: ${nextMatchTarget.match_display}.`);
-    if (isMobileLayout) setMobileFinderOpen(false);
-  }
-
-  function jumpToNextTeamTarget() {
-    if (!nextTeamTarget?.team_key || !confirmDraftScopeChange(nextTeamTarget.team_key !== selectedTeamKey || Boolean(nextTeamTarget.match_key && nextTeamTarget.match_key !== selectedMatchKey))) return;
-    if (nextTeamTarget.match_key) setSelectedMatchKey(nextTeamTarget.match_key);
-    setSelectedTeamKey(nextTeamTarget.team_key);
-    setStatusText(`Loaded next team: ${scoutingTeamLabel(nextTeamTarget.team_key)} (${nextTeamTarget.match_display}).`);
+    setStatusText(`${nextMatchTarget.match_display} is next.`);
     if (isMobileLayout) setMobileFinderOpen(false);
   }
 
@@ -2377,7 +1815,7 @@ export function ScoutingPage() {
     setCountdown(remaining, elapsed >= 0 && remaining > 0);
   }
 
-  // The phone's one clock control (the time in the board header). Starting a fresh clock while
+  // The one clock control (the time in the board header). Starting a fresh clock while
   // the match is on the field joins the field's clock, so there's no separate "Sync" button;
   // otherwise it counts from 2:40. A finished clock starts over.
   function startOrPauseClock() {
@@ -2437,9 +1875,6 @@ export function ScoutingPage() {
         const withoutPrevious = switchedRooms ? stripEntriesForRoom(current, activeRoomKey) : current;
         return replaceRoomEntries(withoutPrevious, joinedRoomKey, roomEntries);
       });
-      if (switchedRooms) {
-        setLastSavedEntryId('');
-      }
       setHistoryMineOnly(false);
       roomReconnectAttemptsRef.current = 0;
       if (roomReconnectTimerRef.current !== null) {
@@ -2450,22 +1885,16 @@ export function ScoutingPage() {
       if (options?.restoring) {
         setStatusText(`Restored room ${room.room_key}.`);
       } else if (switchedRooms) {
-        setStatusText(
-          `Switched to room ${room.room_key}. Reports sync live.`,
-        );
+        setStatusText(`Switched to room ${room.room_key}.`);
       } else if (createIfMissing) {
-        setStatusText(
-          `Created room ${room.room_key}. Reports sync live.`,
-        );
+        setStatusText(`Created room ${room.room_key}.`);
       } else {
-        setStatusText(
-          `Joined room ${room.room_key}. Reports sync live.`,
-        );
+        setStatusText(`Joined room ${room.room_key}.`);
       }
       return { ok: true };
     } catch (error) {
       if (generation !== roomJoinGenRef.current) return { ok: false, error: ROOM_JOIN_SUPERSEDED };
-      const rawDetail = (error as Error).message || 'Unable to join scouting room.';
+      const rawDetail = (error as Error).message || "Couldn't join the room.";
       const detail = (
         !createIfMissing
         && resolvedRoomKey
@@ -2550,11 +1979,10 @@ export function ScoutingPage() {
     if (!current && restoring && restoring !== teamRoomKey && !isTeamRoomKey(restoring)) return;
     if (teamRoomJoinRef.current === teamRoomKey) return;
     teamRoomJoinRef.current = teamRoomKey;
-    const eventLabel = scheduleName || teamRoom.eventName || 'this event';
     void createOrJoinRoom({ overrideRoomKey: teamRoomKey, restoring: true }).then((result) => {
       if (result.ok) {
         teamJoinAttemptsRef.current = 0;
-        setStatusText(`You're in your team's room for ${eventLabel}.`);
+        setStatusText('In your team room.');
         return;
       }
       // Free the key so the next attempt (timer, focus, reconnect) can run.
@@ -2591,14 +2019,14 @@ export function ScoutingPage() {
     ? (teamRoom.schedule ?? scheduleRows).find((match) => match.match_key === nextPhoneAssignment.match_key)?.[nextPhoneAssignment.alliance].find((team) => team.team_key === nextPhoneAssignment.team_key)?.station
     : undefined;
 
-  function openPhoneRobot(matchKey: string, teamKey: string) {
+  function openRobot(matchKey: string, teamKey: string) {
     const changingRobot = matchKey !== selectedMatchKey || teamKey !== selectedTeamKey;
     if (!confirmDraftScopeChange(changingRobot)) return;
     // Selecting the scope resumes its draft; starting never resets its counters.
     setSelectedMatchKey(matchKey);
     setSelectedTeamKey(teamKey);
-    setMobileScoutSection('capture');
-    setMobileCapturePanel('auto');
+    setCapturePanel('auto');
+    setSidebarSection('setup');
     setMobileFinderOpen(false);
   }
 
@@ -2611,8 +2039,8 @@ export function ScoutingPage() {
       const count = (event as CustomEvent<{ count?: number }>).detail?.count ?? 0;
       if (count > 0) return;
       const outcome = dropped
-        ? "Couldn't sync it; the banner at the top shows how to recover it."
-        : 'Synced with your team.';
+        ? "Couldn't sync; see the banner above."
+        : 'Synced.';
       dropped = false;
       setStatusText((current) => (current.includes(SAVED_ON_PHONE_NOTICE) ? current.replace(SAVED_ON_PHONE_NOTICE, outcome) : current));
     };
@@ -2670,7 +2098,7 @@ export function ScoutingPage() {
       const token = await ensureSharingAccessRef.current(roomKey).catch(() => '');
       if (cancelled) return;
       if (!token) {
-        setRoomErrorText('Could not share your saved reports. They are still on this phone; reconnect to your team to try again.');
+        setRoomErrorText("Couldn't share your reports. They're still on this phone. Reconnect to try again.");
         return;
       }
       let shared = 0;
@@ -2690,14 +2118,10 @@ export function ScoutingPage() {
           });
           if (cancelled) return;
           const synced = normalizeEntry(response.entry.entry) || entry;
-          // Keep anything the phone added while this was in flight (the API snapshot).
           setEntries(current => {
-            const latest = current.find(row => row.id === entry.id);
-            if (!latest) return current;
+            if (!current.some(row => row.id === entry.id)) return current;
             return mergeEntry(current, {
               ...synced,
-              api_snapshot: latest?.api_snapshot ?? synced.api_snapshot,
-              scouting_api_rating: latest?.scouting_api_rating ?? synced.scouting_api_rating,
               room_key: roomKey,
               server_synced: true,
             });
@@ -2713,7 +2137,7 @@ export function ScoutingPage() {
             });
             queued += 1;
           } else {
-            setRoomErrorText('Could not share your saved reports. They are still on this phone; trying again shortly.');
+            setRoomErrorText("Couldn't share your reports. They're still on this phone. Retrying soon.");
             if (!retryTimer) retryTimer = setTimeout(() => setShareRetryNonce((value) => value + 1), 30_000);
           }
         } finally {
@@ -2721,8 +2145,8 @@ export function ScoutingPage() {
         }
       }
       if (!cancelled && (shared || queued)) setSharingNotice({workspaceId, eventKey: selectedEventKey, text: [
-        shared ? `Shared ${shared} saved report${shared === 1 ? '' : 's'} with your team.` : '',
-        queued ? `${queued} saved report${queued === 1 ? ' is' : 's are'} queued to share when you reconnect.` : '',
+        shared ? `Shared ${shared} report${shared === 1 ? '' : 's'} with your team.` : '',
+        queued ? `${queued} report${queued === 1 ? '' : 's'} will share when you're online.` : '',
       ].filter(Boolean).join(' ')});
     })();
     return () => {
@@ -2732,7 +2156,7 @@ export function ScoutingPage() {
   }, [activeRoom?.room_key, activeRoom?.event_key, teamRoomKey, selectedEventKey, workspaceId, hasScoutProfile, scoutProfile, shareRetryNonce]);
 
   function roomSyncedLabel(roomKey: string): string {
-    return isTeamRoomKey(roomKey) ? 'Synced with your team.' : `Synced to room ${roomKey}.`;
+    return isTeamRoomKey(roomKey) ? 'Synced.' : `Synced to room ${roomKey}.`;
   }
 
   function leaveRoom() {
@@ -2756,7 +2180,6 @@ export function ScoutingPage() {
     setRoomPresence([]);
     setRoomAssignments([]);
     setRoomConnectionState('disconnected');
-    setLastSavedEntryId('');
     setHistoryMineOnly(true);
     setRoomErrorText('');
     setRoomQrOpen(false);
@@ -2783,37 +2206,37 @@ export function ScoutingPage() {
 
   async function copyRoomKey() {
     if (!activeRoom?.room_key) {
-      setRoomErrorText('No active room key to copy.');
+      setRoomErrorText('No room key yet.');
       return;
     }
     const copied = await copyToClipboard(activeRoom.room_key);
     if (copied) {
-      setStatusText(`Copied room key.`);
+      setStatusText('Copied.');
       setRoomErrorText('');
     } else {
-      setRoomErrorText('Unable to copy room key.');
+      setRoomErrorText("Couldn't copy.");
     }
   }
 
   async function kickRoomMember(targetScoutProfile: string) {
     const activeRoomKey = normalizeRoomKey(activeRoom?.room_key || '');
     if (!activeRoomKey) {
-      setRoomLeaderActionError('Join a room before kicking members.');
+      setRoomLeaderActionError('Join a room first.');
       return;
     }
     if (!hasRoomOwnerAuthority) {
-      setRoomLeaderActionError('Only room leaders can kick members.');
+      setRoomLeaderActionError('Only leaders can remove people.');
       return;
     }
     const targetProfile = normalizeScoutProfile(targetScoutProfile);
     if (!targetProfile) return;
     if (targetProfile.toLowerCase() === normalizeScoutProfile(scoutProfile).toLowerCase()) {
-      setRoomLeaderActionError('Use Leave Room to remove yourself.');
+      setRoomLeaderActionError('Use Leave to remove yourself.');
       return;
     }
     const roomAccessToken = await ensureRoomAccessToken(activeRoomKey);
     if (!roomAccessToken) {
-      setRoomLeaderActionError('Room access token missing or expired. Re-join room to continue.');
+      setRoomLeaderActionError('Room access expired. Rejoin.');
       return;
     }
     setRoomKickPendingProfile(targetProfile);
@@ -2823,13 +2246,13 @@ export function ScoutingPage() {
         room_access_token: roomAccessToken,
       });
       if (response.kicked) {
-        setStatusText(`Removed ${response.target_scout_profile} from room.`);
+        setStatusText(`Removed ${response.target_scout_profile}.`);
       } else {
-        setStatusText(`${targetProfile} is not currently connected.`);
+        setStatusText(`${targetProfile} isn't connected.`);
       }
       setRoomLeaderActionError('');
     } catch (error) {
-      setRoomLeaderActionError((error as Error).message || 'Unable to remove member from room.');
+      setRoomLeaderActionError((error as Error).message || "Couldn't remove them.");
     } finally {
       setRoomKickPendingProfile('');
     }
@@ -2839,18 +2262,18 @@ export function ScoutingPage() {
     const promote = action === 'promote';
     const activeRoomKey = normalizeRoomKey(activeRoom?.room_key || '');
     if (!activeRoomKey) {
-      setRoomLeaderActionError(`Join a room before ${promote ? 'promoting' : 'removing'} leaders.`);
+      setRoomLeaderActionError('Join a room first.');
       return;
     }
     if (!hasRoomOwnerAuthority) {
-      setRoomLeaderActionError(`Only room leaders can ${promote ? 'promote' : 'remove'} secondary leaders.`);
+      setRoomLeaderActionError('Only the leader can change co-leaders.');
       return;
     }
     const targetProfile = normalizeScoutProfile(targetScoutProfile);
     if (!targetProfile) return;
     const roomAccessToken = await ensureRoomAccessToken(activeRoomKey);
     if (!roomAccessToken) {
-      setRoomLeaderActionError('Room access token missing or expired. Re-join room to continue.');
+      setRoomLeaderActionError('Room access expired. Rejoin.');
       return;
     }
     const setPending = promote ? setRoomPromotePendingProfile : setRoomDemotePendingProfile;
@@ -2873,65 +2296,36 @@ export function ScoutingPage() {
       ));
       setRoomLeaderActionError('');
       setStatusText(promote
-        ? `Promoted ${response.target_scout_profile} to secondary leader.`
+        ? `${response.target_scout_profile} is now a co-leader.`
         : ('removed' in response && response.removed
-          ? `Removed ${response.target_scout_profile} from secondary leaders.`
-          : `${response.target_scout_profile} is not a secondary leader.`));
+          ? `${response.target_scout_profile} is no longer a co-leader.`
+          : `${response.target_scout_profile} isn't a co-leader.`));
     } catch (error) {
-      setRoomLeaderActionError((error as Error).message || `Unable to ${promote ? 'promote' : 'remove'} secondary leader.`);
+      setRoomLeaderActionError((error as Error).message || `Couldn't ${promote ? 'promote' : 'demote'} them.`);
     } finally {
       setPending('');
-    }
-  }
-
-  async function resolveApiSnapshot(teamKey: string, eventKey: string): Promise<ApiTeamSnapshot | null> {
-    const cacheKey = `${eventKey}|${teamKey}`;
-    if (Object.prototype.hasOwnProperty.call(apiSnapshotCache, cacheKey)) {
-      return apiSnapshotCache[cacheKey] ?? null;
-    }
-    try {
-      const intel = await getTeamIntel(teamKey, {
-        event_key: eventKey,
-        preferred_year: CURRENT_SEASON_YEAR,
-        fallback_year: FALLBACK_SEASON_YEAR,
-        include_tba: true,
-        allow_season_fallback: true,
-        auto_heal_ratings: true,
-      });
-      const snapshot = apiSnapshotFromIntel(intel, eventKey);
-      setApiSnapshotCache((current) => ({
-        ...current,
-        [cacheKey]: snapshot,
-      }));
-      return snapshot;
-    } catch {
-      setApiSnapshotCache((current) => ({
-        ...current,
-        [cacheKey]: null,
-      }));
-      return null;
     }
   }
 
   // Why Save is greyed out, in words, next to the button: a disabled primary
   // action with no reason just gets tapped again and again.
   const saveBlockedReason = !selectedEventKey
-    ? 'Pick an event to save.'
+    ? 'Pick an event.'
     : !selectedMatchKey
-      ? 'Pick a match to save.'
+      ? 'Pick a match.'
       : !selectedTeamKey
-        ? 'Pick the team you are scouting.'
+        ? 'Pick a robot.'
         : !hasScoutProfile
-          ? isMobileLayout ? 'Add your scout name on the Robot tab to save.' : 'Add your scout name (Room section) to save.'
+          ? `Add your name under ${isMobileLayout || !workspace ? 'Robot' : 'Room'}.`
           : '';
 
   async function saveScoutingEntry() {
     if (!selectedEventKey || !selectedMatch || !selectedTeam) {
-      setErrorText('Pick event, match, and team before saving.');
+      setErrorText('Pick a match and team first.');
       return;
     }
     if (!hasScoutProfile) {
-      setErrorText('Enter your scout name before saving scouting entries.');
+      setErrorText('Enter your scout name first.');
       return;
     }
     setSavingEntry(true);
@@ -2946,23 +2340,13 @@ export function ScoutingPage() {
       if (effectiveCaptureMode === 'auto') {
         const approved = await autoScout.prepareReviewedAutoSave();
         if (!approved) {
-          setErrorText('Generate and review an auto draft before saving.');
+          setErrorText('Review an auto draft first.');
           return;
         }
         entrySource = 'reviewed_auto';
         autoScoutMeta = approved.autoScoutMeta;
         fieldOverrides = approved.fieldOverrides;
       }
-      const manualRating = liveManualRating;
-      const overallRating = overallScoutRating(pointsSummary, manualRating, driverScore);
-      // Save never waits on the network. It used to wait for team intel (up to
-      // 12 s on venue wifi) before storing anything; now the entry uses intel only
-      // if it is already cached and gets it filled in afterwards.
-      const snapshotKey = `${selectedEventKey}|${selectedTeam.team_key}`;
-      const snapshotCached = Object.prototype.hasOwnProperty.call(apiSnapshotCache, snapshotKey);
-      const apiSnapshot = snapshotCached ? apiSnapshotCache[snapshotKey] ?? null : null;
-      const baseline = eventApiBaselineByTeam[selectedTeam.team_key] || null;
-      const apiRating = scoutingApiRating(manualRating, apiSnapshot, baseline);
       // One report per robot per match from this scout. Saving again used to add a
       // second report (both counted in the team's averages); now it asks, then
       // replaces the earlier one under the same id, so the room updates it too.
@@ -2984,9 +2368,9 @@ export function ScoutingPage() {
         return;
       }
       if (previousReport && !window.confirm(
-        `You already saved ${scoutingTeamLabel(selectedTeam.team_key)} in ${selectedMatch.display_name}. Replace that report with this one?`,
+        `Replace your saved report for ${scoutingTeamLabel(selectedTeam.team_key)} in ${selectedMatch.display_name}?`,
       )) {
-        setStatusText('Not saved. Your earlier report is unchanged.');
+        setStatusText('Not saved. Your first report stays.');
         return;
       }
       replacedReport = previousReport ?? null;
@@ -2995,7 +2379,7 @@ export function ScoutingPage() {
         saved_at_ms: savedAt,
         scout_profile: scoutProfile,
         room_key: entryRoomKey,
-        mode: isMobileLayout ? 'match' : scoutingMode,
+        mode: 'match',
         event_key: selectedEventKey,
         match_key: entryMatchKey,
         match_display: selectedMatch.display_name,
@@ -3005,11 +2389,6 @@ export function ScoutingPage() {
         station: selectedTeam.station,
         points: pointsSummary,
         form,
-        driver_competency: driverScore,
-        manual_rating: manualRating,
-        overall_scout_rating: overallRating,
-        scouting_api_rating: apiRating,
-        api_snapshot: apiSnapshot,
         notes: normalizeScoutingNotes(scoutNotes),
         tags: scoutTags,
         entry_source: entrySource,
@@ -3017,7 +2396,7 @@ export function ScoutingPage() {
         field_overrides: fieldOverrides,
       });
       if ((getWorkspaceSession()?.workspace.id ?? null) !== workspaceId) {
-        setErrorText('Your team workspace changed while saving. Switch back to the original workspace to save this report.');
+        setErrorText('Your team changed while saving. Switch back to save this report.');
         return;
       }
       const current = withReportsFromOtherTabs(latestEntriesRef.current, readStoredEntries(workspaceId));
@@ -3027,7 +2406,7 @@ export function ScoutingPage() {
         setItemMakingRoom(scoutingEntriesStorageKey(workspaceId), JSON.stringify(nextEntries));
       } catch {
         setEntryStorageFailed(true);
-        setErrorText('Could not save this report because device storage is full or unavailable. Your form is still here. Free some space, then try Save again.');
+        setErrorText('Not saved: storage is full or blocked. Your form is still here. Free some space, then save again.');
         return;
       }
       setEntryStorageFailed(false);
@@ -3038,28 +2417,15 @@ export function ScoutingPage() {
         scoutDraftKey(workspaceId, selectedMatch.match_key, selectedTeam.team_key),
         null,
       ));
-      setLastSavedAt(savedAt);
-      setLastSavedEntryId(entry.id);
       setErrorText('');
       hapticSuccess();
-      const label = `${previousReport ? 'Updated' : 'Saved'} ${scoutingTeamLabel(selectedTeam.team_key)} · ${overallRating.score_0_100}/100${entrySource === 'reviewed_auto' ? ' · reviewed auto draft' : ''}.`;
+      const label = `${previousReport ? 'Updated' : 'Saved'} ${scoutingTeamLabel(selectedTeam.team_key)} · ${formIsBlank(form) ? 'nothing recorded' : `${pointsSummary.total} pts`}${entrySource === 'reviewed_auto' ? ' · reviewed auto draft' : ''}.`;
       const roomKey = activeRoom?.room_key || null;
-      setStatusText(`${label} ${roomKey ? 'Saved on this phone; syncing to your team…' : 'Saved on this phone.'}`);
-      if (!isMobileLayout && scoutingMode === 'rapid') {
-        setForm(EMPTY_FORM);
-        setScoutNotes('');
-        setScoutTags([]);
-        setCountdown(MATCH_DURATION_SEC);
-      }
+      setStatusText(`${label}${roomKey ? ' Syncing…' : ''}`);
       savedEntry = entry;
       followUp = {
         label,
         roomKey,
-        needsApiSnapshot: !snapshotCached,
-        teamKey: selectedTeam.team_key,
-        eventKey: selectedEventKey,
-        manualRating,
-        baseline,
       };
     } finally {
       setSavingEntry(false);
@@ -3098,12 +2464,11 @@ export function ScoutingPage() {
     try {
       setItemMakingRoom(scoutingEntriesStorageKey(workspaceId), JSON.stringify(nextEntries));
     } catch {
-      setErrorText('Could not undo: device storage is unavailable. The report is still saved on this phone.');
+      setErrorText("Couldn't undo: storage is blocked. The report is still saved.");
       return;
     }
     latestEntriesRef.current = nextEntries;
     setEntries(nextEntries);
-    setLastSavedEntryId(replaced?.id ?? '');
     // Back to an unsaved draft, so the counters survive a reload like any other draft.
     const draftKey = scoutDraftKey(workspaceId, entry.match_key, entry.team_key);
     setDraftStorageFailed(!writeScoutDraft(draftKey, {
@@ -3116,43 +2481,16 @@ export function ScoutingPage() {
     }
     hapticUndo();
     setStatusText(replaced
-      ? 'Undone. Your earlier report is back, and this one is a draft again.'
-      : 'Undone. This report is a draft again on this phone.');
+      ? 'Undone. Your first report is back; this one is a draft.'
+      : 'Undone. This report is a draft again.');
   }
 
-  // After the entry is safely on the phone: fill in team intel if it wasn't
-  // cached, then sync to the room. The scout is already on the next match.
+  // The entry is safely on the phone; send it to the room. The scout is already on the next match.
   async function finishEntryInBackground(
-    savedEntry: SavedScoutingEntry,
-    context: {
-      label: string;
-      roomKey: string | null;
-      needsApiSnapshot: boolean;
-      teamKey: string;
-      eventKey: string;
-      manualRating: typeof liveManualRating;
-      baseline: (typeof eventApiBaselineByTeam)[string] | null;
-    },
+    entry: SavedScoutingEntry,
+    context: { label: string; roomKey: string | null },
   ) {
     const savedWorkspaceId = entriesWorkspaceRef.current;
-    let entry = savedEntry;
-    if (context.needsApiSnapshot) {
-      const snapshot = await resolveApiSnapshot(context.teamKey, context.eventKey);
-      if (entriesWorkspaceRef.current !== savedWorkspaceId) return;
-      if (snapshot) {
-        entry = {
-          ...entry,
-          api_snapshot: snapshot,
-          scouting_api_rating: scoutingApiRating(context.manualRating, snapshot, context.baseline),
-        };
-        setEntries((current) => {
-          const latest = current.find(row => row.id === entry.id);
-          // Undone or cleared while team stats loaded: don't bring it back.
-          if (!latest) return current;
-          return mergeEntry(current, { ...entry, room_key: latest.room_key ?? entry.room_key, server_synced: latest.server_synced ?? entry.server_synced });
-        });
-      }
-    }
     const roomKey = context.roomKey;
     if (!roomKey) return;
     // The share loop skips a report this is already sending.
@@ -3169,8 +2507,8 @@ export function ScoutingPage() {
     let syncSuffix: string;
     let roomAccessToken = await ensureRoomAccessToken(roomKey);
     if (!roomAccessToken) {
-      setRoomErrorText('Room access token missing or expired. Re-join room before syncing entries.');
-      syncSuffix = 'Saved on this phone; room sync skipped (rejoin the room).';
+      setRoomErrorText('Room access expired. Rejoin.');
+      syncSuffix = 'Rejoin the room to sync it.';
     } else {
       const syncOnce = async (token: string) => {
         const sync = await saveScoutingRoomEntry(roomKey, {
@@ -3222,7 +2560,7 @@ export function ScoutingPage() {
           }
         }
         setRoomErrorText(nextDetail);
-        syncSuffix = `Saved on this phone; room sync failed (${nextDetail}). Trying again shortly.`;
+        syncSuffix = 'Not synced yet; retrying soon.';
         // The share loop resends unsynced room reports; run it again once the server
         // has had a moment, instead of waiting for a reload or a reconnect.
         window.setTimeout(() => setShareRetryNonce((value) => value + 1), 30_000);
@@ -3232,149 +2570,12 @@ export function ScoutingPage() {
   }
 
   function clearAllEntries() {
-    const confirmed = window.confirm('Clear all local scouting entries on this device?');
+    const confirmed = window.confirm('Delete every report on this device?');
     if (!confirmed) return;
     setEntries([]);
-    setLastSavedEntryId('');
-    setStatusText('Cleared entries.');
+    setStatusText('Cleared.');
   }
 
-
-  function exportEntriesHtml() {
-    const filtered = historyMineOnly
-      ? entries.filter((e) => normalizeScoutProfile(e.scout_profile) === scoutProfile)
-      : entries;
-    if (filtered.length === 0) return;
-
-    const esc = (v: unknown) =>
-      String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-
-    const stars = (n: number | null) =>
-      n === null
-        ? '<span style="color:#64748b;font-size:0.8em">—</span>'
-        : '★'.repeat(Math.max(0, Math.min(5, Math.round(n)))) + '☆'.repeat(Math.max(0, 5 - Math.min(5, Math.round(n))));
-
-    const badge = (val: number, max: number) => {
-      const pct = max > 0 ? val / max : 0;
-      const color = pct >= 0.7 ? '#2bd171' : pct >= 0.4 ? '#f59e0b' : '#ef4444';
-      return `<span style="display:inline-block;min-width:36px;padding:2px 7px;border-radius:99px;background:${color}22;color:${color};font-weight:700;font-size:0.85em">${val}</span>`;
-    };
-
-    const rows = filtered
-      .slice()
-      .sort((a, b) => a.match_key.localeCompare(b.match_key))
-      .map((e) => {
-        const allianceColor = e.alliance === 'red' ? '#ef4444' : '#3b82f6';
-        const allianceBg = e.alliance === 'red' ? '#ef444418' : '#3b82f618';
-        return `<tr>
-          <td style="white-space:nowrap"><strong style="color:#e2e8f0">${esc(e.match_display)}</strong></td>
-          <td>
-            <div style="font-weight:700;color:${allianceColor}">${esc(e.team_label)}</div>
-            <div style="font-size:0.78em;background:${allianceBg};color:${allianceColor};display:inline-block;padding:1px 6px;border-radius:4px;margin-top:2px">${esc(e.alliance.toUpperCase())} ${esc(e.station ?? '')}</div>
-          </td>
-          <td style="text-align:center">${badge(e.points.auto, 60)}</td>
-          <td style="text-align:center">${badge(e.points.teleop, 150)}</td>
-          <td style="text-align:center">${badge(e.points.endgame, 30)}</td>
-          <td style="text-align:center"><strong style="color:#e2e8f0;font-size:1.05em">${badge(e.points.total, 200)}</strong></td>
-          <td style="text-align:center;font-size:0.9em">${e.form.auto_mobility ? '<span style="color:#2bd171">✓ Mob</span>' : '<span style="color:#64748b">–</span>'} ${e.form.auto_scored > 0 ? `<span style="color:#2bd171">+${e.form.auto_scored}</span>` : ''}</td>
-          <td style="text-align:center">${esc(e.form.teleop_scored)} <span style="color:#64748b;font-size:0.8em">/ ${esc(e.form.teleop_scored + e.form.teleop_missed)} att</span></td>
-          <td style="text-align:center"><span style="color:#e2e8f0">${esc(e.form.endgame_mode.replace(/_/g, ' '))}</span></td>
-          <td style="text-align:center" title="Offense / Defense / Field Awareness">${stars(e.form.offense_level_1_5)}<br><small style="color:#94a3b8">OFF</small></td>
-          <td style="text-align:center">${badge(Math.round(e.overall_scout_rating.score_0_100), 100)}</td>
-          <td style="max-width:200px;font-size:0.85em;color:#cbd5e1">${esc(e.notes) || '<span style="color:#475569">—</span>'}</td>
-          <td style="font-size:0.78em;color:#64748b;white-space:nowrap">${esc(e.scout_profile)}</td>
-        </tr>`;
-      })
-      .join('\n');
-
-    const eventLabel = selectedEventKey ? eventDisplayName(selectedEventKey) : 'All Events';
-    // A file outlives the day it was made, so it keeps the year.
-    const exportedAt = new Date().toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
-
-    const html = `<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Scouting Report — ${esc(eventLabel)}</title>
-<style>
-  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
-  body {
-    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-    background: #0d1520;
-    color: #94a3b8;
-    font-size: 14px;
-    padding: 16px;
-  }
-  h1 { color: #e2e8f0; font-size: 1.3em; margin-bottom: 4px; }
-  .meta { color: #475569; font-size: 0.82em; margin-bottom: 20px; }
-  .meta strong { color: #64748b; }
-  .table-wrap { overflow-x: auto; border-radius: 12px; border: 1px solid #1e2d3d; }
-  table { border-collapse: collapse; width: 100%; min-width: 900px; }
-  thead th {
-    background: #111d2b;
-    color: #64748b;
-    font-size: 0.75em;
-    text-transform: uppercase;
-    letter-spacing: 0.06em;
-    padding: 10px 12px;
-    text-align: left;
-    white-space: nowrap;
-    position: sticky;
-    top: 0;
-    border-bottom: 1px solid #1e2d3d;
-  }
-  tbody tr { border-bottom: 1px solid #131f2b; }
-  tbody tr:last-child { border-bottom: none; }
-  tbody tr:nth-child(even) { background: #0f1a26; }
-  tbody tr:nth-child(odd)  { background: #0d1520; }
-  tbody tr:hover { background: #162233; }
-  td { padding: 10px 12px; vertical-align: middle; }
-  .summary-bar {
-    display: flex;
-    gap: 20px;
-    flex-wrap: wrap;
-    margin-bottom: 20px;
-    padding: 14px 18px;
-    background: #111d2b;
-    border-radius: 10px;
-    border: 1px solid #1e2d3d;
-  }
-  .kpi { display: flex; flex-direction: column; gap: 2px; }
-  .kpi-val { font-size: 1.5em; font-weight: 700; color: #e2e8f0; }
-  .kpi-label { font-size: 0.75em; color: #475569; text-transform: uppercase; letter-spacing: 0.05em; }
-</style>
-</head>
-<body>
-  <h1>Scouting Report — ${esc(eventLabel)}</h1>
-  <p class="meta">Exported <strong>${esc(exportedAt)}</strong> &nbsp;·&nbsp; <strong>${filtered.length}</strong> entries${historyMineOnly && scoutProfile ? ` &nbsp;·&nbsp; Scout: <strong>${esc(scoutProfile)}</strong>` : ''}</p>
-
-  <div class="summary-bar">
-    <div class="kpi"><span class="kpi-val">${filtered.length}</span><span class="kpi-label">Entries</span></div>
-    <div class="kpi"><span class="kpi-val">${Math.round(filtered.reduce((s, e) => s + e.points.total, 0) / (filtered.length || 1))}</span><span class="kpi-label">Avg Total Pts</span></div>
-    <div class="kpi"><span class="kpi-val">${Math.round(filtered.reduce((s, e) => s + e.points.auto, 0) / (filtered.length || 1))}</span><span class="kpi-label">Avg Auto</span></div>
-    <div class="kpi"><span class="kpi-val">${Math.round(filtered.reduce((s, e) => s + e.points.teleop, 0) / (filtered.length || 1))}</span><span class="kpi-label">Avg Teleop</span></div>
-    <div class="kpi"><span class="kpi-val">${new Set(filtered.map((e) => e.team_key)).size}</span><span class="kpi-label">Teams</span></div>
-  </div>
-
-  <div class="table-wrap">
-    <table>
-      <thead>
-        <tr>
-          <th>Match</th><th>Team</th><th>Auto Pts</th><th>Teleop Pts</th><th>End Pts</th><th>Total</th>
-          <th>Auto</th><th>Teleop Shots</th><th>Endgame</th><th>Offense</th><th>Rating</th><th>Notes</th><th>Scout</th>
-        </tr>
-      </thead>
-      <tbody>${rows}</tbody>
-    </table>
-  </div>
-</body>
-</html>`;
-
-    const filename = entryFileName(selectedEventKey || 'all-events', historyMineOnly ? scoutProfile : 'all').replace('.json', '.html');
-    void exportTextFile(filename, html, 'text/html;charset=utf-8')
-      .catch(() => setStatusText('The report could not be exported. Your saved entries are still here.'));
-  }
 
   function exportEntriesCsv() {
     const filtered = historyMineOnly
@@ -3389,59 +2590,42 @@ export function ScoutingPage() {
       byTeam.set(entry.team_key, list);
     }
 
-    const avg = (arr: number[]) => arr.length ? Math.round(arr.reduce((s, v) => s + v, 0) / arr.length) : '';
-    const avgLevel = (arr: (number | null)[]) => {
-      const valid = arr.filter((v): v is number => v !== null);
-      return valid.length ? (valid.reduce((s, v) => s + v, 0) / valid.length).toFixed(1) : MISSING;
-    };
-
+    const scales = (MATCH_FIELDS as readonly MatchField[]).filter((field) => field.kind === 'scale');
+    const mean = (values: number[]) => (values.length ? (values.reduce((sum, value) => sum + value, 0) / values.length).toFixed(1) : '');
     const headers = [
-      'Team', 'Team Key', 'Matches Scouted',
-      'Avg Total Pts', 'Avg Auto Pts', 'Avg Teleop Pts', 'Avg Endgame Pts',
-      'Avg Overall Score', 'Avg Driver Score', 'Avg Manual Score',
-      'Avg Offense (1-5)', 'Avg Defense (1-5)', 'Avg Field Awareness (1-5)',
-      'Avg Decision Quality (1-5)', 'Avg Communication (1-5)',
-      'Avg Anti-Defense (1-5)', 'Avg Escape (1-5)',
-      'Matches', 'All Notes',
+      'Team', 'Team Key', 'Reports', 'Avg Points', 'Avg Auto', 'Avg Teleop', 'Avg Endgame', 'Accuracy', 'Climbs',
+      ...scales.map((field) => `${field.label} (1-5)`),
+      'Matches', 'Notes',
     ];
-
     const rows = Array.from(byTeam.entries())
       .sort((a, b) => a[0].localeCompare(b[0]))
       .map(([teamKey, teamEntries]) => {
         const sorted = teamEntries.slice().sort((a, b) => a.match_key.localeCompare(b.match_key));
-        const n = sorted.length;
-        const matchList = sorted.map((e) => e.match_display).join(', ');
-        const notes = sorted.map((e) => e.notes).filter(Boolean).join(' | ');
+        const counted = sorted.filter((entry) => !formIsBlank(entry.form));
+        const summary = recordedSummary(sorted);
         return [
           sorted[0].team_label,
           teamKey,
-          n,
-          avg(sorted.map((e) => e.points.total)),
-          avg(sorted.map((e) => e.points.auto)),
-          avg(sorted.map((e) => e.points.teleop)),
-          avg(sorted.map((e) => e.points.endgame)),
-          avg(sorted.map((e) => e.overall_scout_rating.score_0_100)),
-          avg(sorted.map((e) => e.driver_competency.score_0_100)),
-          avg(sorted.map((e) => e.manual_rating.score_0_100)),
-          avgLevel(sorted.map((e) => e.form.offense_level_1_5)),
-          avgLevel(sorted.map((e) => e.form.defense_level_1_5)),
-          avgLevel(sorted.map((e) => e.form.field_awareness_1_5)),
-          avgLevel(sorted.map((e) => e.form.decision_quality_1_5)),
-          avgLevel(sorted.map((e) => e.form.communication_1_5)),
-          avgLevel(sorted.map((e) => e.form.anti_defense_level_1_5)),
-          avgLevel(sorted.map((e) => e.form.escape_level_1_5)),
-          matchList,
-          notes,
+          summary.reports,
+          mean(counted.map((entry) => entry.points.total)),
+          mean(counted.map((entry) => entry.points.auto)),
+          mean(counted.map((entry) => entry.points.teleop)),
+          mean(counted.map((entry) => entry.points.endgame)),
+          summary.accuracy === null ? '' : percent(summary.accuracy),
+          summary.climbs,
+          ...scales.map((field) => summary.ratings.find((rating) => rating.label === field.label)?.average.toFixed(1) ?? ''),
+          sorted.map((entry) => entry.match_display).join(', '),
+          sorted.map(reportNote).filter(Boolean).join(' | '),
         ];
       });
 
     const filename = entryFileName(selectedEventKey || 'all-events', historyMineOnly ? scoutProfile : 'all').replace('.json', '.csv');
-    void downloadCsv(filename, headers, rows).catch(() => setStatusText('The CSV could not be exported. Your saved entries are still here.'));
+    void downloadCsv(filename, headers, rows).catch(() => setStatusText("Couldn't export the CSV. Your reports are still here."));
   }
 
   function reconnectRoomSocket() {
     if (!activeRoom?.room_key) {
-      setRoomErrorText('Join a room before reconnecting.');
+      setRoomErrorText('Join a room first.');
       return;
     }
     roomReconnectAttemptsRef.current = 0;
@@ -3451,72 +2635,19 @@ export function ScoutingPage() {
     }
     setRoomConnectionState('connecting');
     setRoomSocketNonce((current) => current + 1);
-    setStatusText(`Reconnecting room…`);
+    setStatusText('Reconnecting…');
   }
 
   function focusSidebarSection(section: SidebarSection) {
     setSidebarSection(section);
+    if (!isMobileLayout) return;
     window.requestAnimationFrame(() => {
-      const target =
-        section === 'setup'
-          ? setupSectionRef.current
-          : section === 'room'
-            ? roomSectionRef.current
-            : dataSectionRef.current;
-      target?.scrollIntoView({ behavior: 'smooth', block: isMobileLayout ? 'start' : 'nearest' });
+      document.getElementById(`scouting-sidebar-${section}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     });
   }
 
-  const saveReady =
-    Boolean(selectedEventKey)
-    && Boolean(selectedMatchKey)
-    && Boolean(selectedTeamKey)
-    && hasScoutProfile;
-  const roomMemberCount = roomPresence.reduce((sum, member) => sum + member.connections, 0);
-  const roomConnectionLabel =
-    roomConnectionState === 'connected'
-      ? 'Connected'
-      : roomConnectionState === 'connecting'
-        ? 'Connecting'
-        : 'Offline';
-  const setupSectionSummary = selectedTeamKey
-    ? `${selectedMatch?.display_name || 'Match selected'} · ${scoutingTeamLabel(selectedTeamKey)}`
-    : selectedMatch?.display_name
-      ? `${selectedMatch.display_name} selected. Pick the robot to scout.`
-      : selectedEventKey
-        ? `${eventDisplayName(selectedEventKey)} loaded. Choose a match to continue.`
-        : 'Pick an event, match, and robot before the match starts.';
-  const roomSectionSummary = activeRoom?.room_key
-    ? `${roomConnectionLabel} · ${roomMemberCount} active member${roomMemberCount === 1 ? '' : 's'}`
-    : 'Not in a room. Entries stay local until you join one.';
-  const dataSectionSummary = entries.length > 0
-    ? `${entries.length} saved entr${entries.length === 1 ? 'y' : 'ies'} · Last save ${relativeFromTimestamp(lastSavedAt)}`
-    : saveReady
-      ? 'Ready to save the first scouting entry.'
-      : 'Set scout name, event, match, and team to enable save.';
-  const activeSectionTitle =
-    sidebarSection === 'setup'
-      ? 'Robot'
-      : sidebarSection === 'room'
-        ? 'Room'
-        : 'Saved';
-  const activeSectionSummary =
-    sidebarSection === 'setup'
-      ? setupSectionSummary
-      : sidebarSection === 'room'
-        ? roomSectionSummary
-        : dataSectionSummary;
-  const showSetupSidebarSection = !isMobileLayout || sidebarSection === 'setup';
-  const showRoomSidebarSection = !isMobileLayout || sidebarSection === 'setup';
-  const showDataSidebarSection = !isMobileLayout || sidebarSection === 'data';
   const autoScoutEnabled = effectiveCaptureMode === 'auto';
   const autoScoutInsightRows = Object.entries(autoScout.derivedInsights || {});
-  const setupHeaderCollapseEligible = !isMobileLayout || mobileFinderOpen;
-  // Desktop setup controls stay in place while scrolling or focusing a field.
-  // An automatic collapse moved WebKit's newly focused control off-screen.
-  const setupHeaderCollapsed = setupHeaderCollapseEligible && setupHeaderManuallyCollapsed;
-  const scoutingSidebarSideCollapsed = !isMobileLayout && setupHeaderManuallyCollapsed;
-
   function renderAutoScoutBadge(fieldName: string) {
     if (!autoScoutEnabled) return null;
     const badge = autoScout.getFieldBadge(fieldName);
@@ -3533,102 +2664,58 @@ export function ScoutingPage() {
     );
   }
 
-  const captureAutoCard = showCaptureAutoCard ? (
-    <SurfaceCard title="Auto" hideTitleOnPhone className={phaseEmphasis('Auto')}>
-      <div className="scout-control-card">
-        {countersFor('auto').map((field) => (
-          <CounterInput
-            key={field.key}
-            label={field.label}
-            value={form[field.key]}
-            onChange={(next) => {
-              startClockOnFirstAutoTap(next > form[field.key]);
-              updateCounter(field.key, next);
-            }}
-            step={field.step}
-            badge={renderAutoScoutBadge(field.key)}
-          />
-        ))}
-        <FieldToggle
-          label="Mobility"
-          hint={form.auto_mobility ? 'Done' : 'Not done'}
-          badge={renderAutoScoutBadge('auto_mobility')}
-          checked={form.auto_mobility}
-          onCheckedChange={(next) => {
-            hapticTap();
-            setForm((current) => ({ ...current, auto_mobility: next }));
-          }}
-        />
-        {scalesFor('auto').map((field) => (
-          <ScaleInput
-            key={field.key}
-            label={field.label}
-            value={form[field.key]}
-            onChange={(next) => setForm((current) => ({ ...current, [field.key]: next }))}
-            badge={renderAutoScoutBadge(field.key)}
-          />
-        ))}
-      </div>
-    </SurfaceCard>
-  ) : null;
+  const setAnswer = (key: keyof ScoutFormState, value: ScoutFormState[keyof ScoutFormState]) =>
+    setForm((current) => ({ ...current, [key]: value }));
 
-  const captureEndgameCard = showCaptureEndgameCard ? (
-    <SurfaceCard title="Endgame" hideTitleOnPhone className={phaseEmphasis('Endgame')}>
-      <div className="scout-control-card">
-        {isMobileLayout ? (
-          <FieldRadioGroup
-            legend="Endgame result"
-            name="phone-endgame-result"
-            value={form.endgame_mode}
-            onValueChange={(next) => setForm((current) => ({ ...current, endgame_mode: next as EndgameMode }))}
-            options={Object.entries(ENDGAME_LABELS).map(([value, label]) => ({ value, label }))}
-          />
-        ) : (
-        <FieldSelect
-          label="Endgame result"
-          badge={renderAutoScoutBadge('endgame_mode')}
-          value={form.endgame_mode}
-          onChange={(event) =>
-            setForm((current) => ({
-              ...current,
-              endgame_mode: event.target.value as EndgameMode,
-            }))
-          }
-        >
-          <option value="none">{ENDGAME_LABELS.none}</option>
-          <option value="kept_scoring">{ENDGAME_LABELS.kept_scoring}</option>
-          <option value="parked">{ENDGAME_LABELS.parked}</option>
-          <option value="climb_level_1">{ENDGAME_LABELS.climb_level_1}</option>
-          <option value="climb_level_2">{ENDGAME_LABELS.climb_level_2}</option>
-          <option value="climb_level_3">{ENDGAME_LABELS.climb_level_3}</option>
-        </FieldSelect>
-        )}
-        {/* These were buttons whose only state signal was the word at the end
-            of their own label, so nothing announced them as on or off. A switch
-            carries aria-checked. */}
+  function renderField(field: MatchField) {
+    const badge = renderAutoScoutBadge(field.key);
+    const value = form[field.key];
+    if (field.kind === 'counter') {
+      return (
+        <CounterInput
+          key={field.key}
+          label={field.label}
+          value={value as number}
+          onChange={(next) => {
+            if (field.step === 'auto') startClockOnFirstAutoTap(next > (value as number));
+            updateCounter(field.key as CounterField, next);
+          }}
+          step={field.tap}
+          badge={badge}
+        />
+      );
+    }
+    if (field.kind === 'toggle') {
+      return (
         <FieldToggle
-          label="Climbed while defended"
-          badge={renderAutoScoutBadge('climbed_under_pressure')}
-          checked={form.climbed_under_pressure}
+          key={field.key}
+          label={field.label}
+          badge={badge}
+          checked={value as boolean}
           onCheckedChange={(next) => {
             hapticTap();
-            setForm((current) => ({ ...current, climbed_under_pressure: next }));
+            setAnswer(field.key, next);
           }}
         />
-        <FieldToggle
-          label="Protected-zone risk"
-          hint={form.protected_zone_risk ? 'High' : 'Low'}
-          badge={renderAutoScoutBadge('protected_zone_risk')}
-          checked={form.protected_zone_risk}
-          onCheckedChange={(next) => {
-            hapticTap();
-            setForm((current) => ({ ...current, protected_zone_risk: next }));
-          }}
-        />
-        <p className="scout-card-note">Current endgame points: {ENDGAME_POINTS[form.endgame_mode]}</p>
-      </div>
-    </SurfaceCard>
-  ) : null;
+      );
+    }
+    if (field.kind === 'scale') {
+      return <ScaleInput key={field.key} label={field.label} value={value as Level1To5} onChange={(next) => setAnswer(field.key, next)} badge={badge} />;
+    }
+    return (
+      <FieldRadioGroup
+        key={field.key}
+        legend={field.label}
+        badge={badge}
+        name={`scout-${field.key}`}
+        inline
+        className={styles.choice}
+        value={value as string}
+        onValueChange={(next) => setAnswer(field.key, next as ScoutFormState[keyof ScoutFormState])}
+        options={field.options.map((option) => ({ value: option.value, label: option.label }))}
+      />
+    );
+  }
 
   function reconnectPhoneRoom() {
     if (activeRoom?.room_key) { reconnectRoomSocket(); return; }
@@ -3645,33 +2732,34 @@ export function ScoutingPage() {
       {workspace && selectedEventKey && roomConnectionState !== 'connected' ? (
         <button type="button" className="center-btn ghost" onClick={reconnectPhoneRoom}>Reconnect</button>
       ) : null}
-      {activeRoom?.room_key && !inTeamRoom ? <div className={styles.roomKey}><strong>{activeRoom.room_key}</strong><button type="button" className="center-btn ghost" onClick={copyRoomKey}>Copy Key</button></div> : null}
+      {activeRoom?.room_key && !inTeamRoom ? <div className={styles.roomKey}><strong>{activeRoom.room_key}</strong><button type="button" className="center-btn ghost" onClick={copyRoomKey}>Copy key</button></div> : null}
     </div>
   ) : null;
 
+  // Without a team, a scout names themselves on the Robot tab.
+  const showNameCard = !workspace && (setupNameRequested || !hasScoutProfile);
+
   const roomToolsContent = (<>
-        <SurfaceCard title="Scout Profile">
+        <SurfaceCard title="You">
           <div className="scout-profile-grid">
-            <label className="center-label" htmlFor="scout-profile-name">
-              Scout Name
-            </label>
-            <input
-              id="scout-profile-name"
-              className="center-input"
-              value={scoutProfile}
-              onChange={(event) => setScoutProfile(normalizeScoutProfile(event.target.value))}
-              placeholder="Required before saving (e.g., Jamal)"
-              readOnly={Boolean(workspace)}
-              aria-describedby={workspace ? 'scout-profile-workspace-note' : undefined}
-            />
             {workspace ? (
-              <p id="scout-profile-workspace-note" className="center-callout muted">
-                Your team knows you by this name. Change it on <a href="#/my-team">My Team</a>.
+              <p className="center-callout muted">
+                Scouting as <strong>{scoutProfile}</strong>. <a href="#/my-team">Change</a>
               </p>
-            ) : null}
-            {!hasScoutProfile ? (
-              <p className="center-callout warning">Scout name required before saving or joining a room.</p>
-            ) : null}
+            ) : isMobileLayout && showNameCard ? null : (
+              <>
+                <label className="center-label" htmlFor="scout-profile-name">
+                  Scout name
+                </label>
+                <input
+                  id="scout-profile-name"
+                  className="center-input"
+                  value={scoutProfile}
+                  onChange={(event) => setScoutProfile(normalizeScoutProfile(event.target.value))}
+                  placeholder="Your name"
+                />
+              </>
+            )}
             <label className="center-label" htmlFor="scout-my-team-input">
               Your team
             </label>
@@ -3702,57 +2790,37 @@ export function ScoutingPage() {
               // picking a team switches this page to that team's opponents).
               <div className="scout-profile-chip-row">
                 <button type="button" className="scout-profile-chip" onClick={() => setMyTeamKey(workspaceTeamKey())}>
-                  Use {scoutingTeamLabel(workspaceTeamKey())} (your team on My Team)
+                  Use {scoutingTeamLabel(workspaceTeamKey())}
                 </button>
               </div>
             ) : null}
-            {eventTeamOptions.length > 0 ? (
+            {!myTeamKey && eventTeamOptions.length > 0 ? (
               <div className="scout-profile-chip-row">
-                {eventTeamOptions
-                  .filter((team) => {
-                    if (!myTeamKey) return true;
-                    return team.team_key === myTeamKey;
-                  })
-                  .slice(0, myTeamKey ? 1 : 8)
-                  .map((team) => (
-                    <button
-                      key={`my-team-${team.team_key}`}
-                      type="button"
-                      className={`scout-profile-chip ${team.team_key === myTeamKey ? 'active' : ''}`.trim()}
-                      onClick={() => setMyTeamKey(team.team_key)}
-                    >
-                      {scoutingTeamLabel(team.team_key)}
-                    </button>
-                  ))}
+                {eventTeamOptions.slice(0, 8).map((team) => (
+                  <button key={`my-team-${team.team_key}`} type="button" className="scout-profile-chip" onClick={() => setMyTeamKey(team.team_key)}>
+                    {scoutingTeamLabel(team.team_key)}
+                  </button>
+                ))}
               </div>
             ) : null}
-            <p className="center-callout muted">
-              {myTeamKey
-                ? `Scouting as ${scoutingTeamLabel(myTeamKey)}. Opponents auto-populate with schedule.`
-                : 'Set your team to surface upcoming opponents.'}
-            </p>
           </div>
         </SurfaceCard>
 
-        <SurfaceCard title="Scouting Room" subtitle="Share entries live with your team.">
+        <SurfaceCard title="Room">
           {!workspace ? (
             <div className="scout-profile-grid">
-              <p className="center-callout muted">
-                Rooms are private to your team. Join or create your team&apos;s workspace to scout together.
-                Until then, entries are saved on this device.
-              </p>
+              <p className="center-callout muted">Join your team to share reports live.</p>
               <a className="center-btn" href="#/my-team">Set up your team</a>
             </div>
           ) : (
           <div className="scout-profile-grid">
             {inTeamRoom ? (
               <p className="center-callout muted">
-                You're in your team's room for <strong>{scheduleName || teamRoom.eventName || 'this event'}</strong>. Your entries reach your team on
-                their own; no key needed.
+                Sharing with your team at <strong>{scheduleName || teamRoom.eventName || 'this event'}</strong>.
               </p>
-            ) : workspace && teamRoomKey && !activeRoom?.room_key && roomErrorText ? (
+            ) : teamRoomKey && !activeRoom?.room_key && roomErrorText ? (
               <div className="center-callout warning" role="alert">
-                <p>Couldn't reach your team's room yet. Your entries stay on this phone until it connects.</p>
+                <p>Can't reach your team's room. Reports stay on this device.</p>
                 <button
                   type="button"
                   className="center-btn ghost"
@@ -3766,22 +2834,19 @@ export function ScoutingPage() {
                   Try again
                 </button>
               </div>
-            ) : workspace && selectedEventKey && teamRoom.status === 'loading' ? (
+            ) : selectedEventKey && teamRoom.status === 'loading' ? (
               <p className="center-callout muted">Opening your team's room…</p>
-            ) : workspace && !selectedEventKey ? (
-              <p className="center-callout muted">Pick an event under Robot and you'll join your team's room for it.</p>
+            ) : !selectedEventKey ? (
+              <p className="center-callout muted">Pick an event to join its room.</p>
             ) : null}
-            <details className={styles.otherRooms} open={isMobileLayout || !workspace || (!inTeamRoom && Boolean(activeRoom?.room_key))}>
-            <summary>{inTeamRoom || !activeRoom?.room_key ? 'Use a room key instead' : 'Room key'}</summary>
-            <label className="center-label" htmlFor="scout-room-key">
-              Room Key
-            </label>
+            <details className={styles.otherRooms} open={isMobileLayout || (!inTeamRoom && Boolean(activeRoom?.room_key))}>
+            <summary>{inTeamRoom || !activeRoom?.room_key ? 'Use a room key' : 'Room key'}</summary>
             <div className="center-input-row">
               <input
                 id="scout-room-key"
                 value={roomKeyInput}
                 onChange={(event) => setRoomKeyInput(normalizeRoomKey(event.target.value))}
-                placeholder={activeRoom?.room_key ? activeRoom.room_key : 'Enter key to join, or leave blank to create'}
+                placeholder={activeRoom?.room_key ? activeRoom.room_key : 'Blank makes a new room'}
                 aria-label="Scouting room key"
                 disabled={!hasScoutProfile}
               />
@@ -3796,11 +2861,11 @@ export function ScoutingPage() {
               >
                 {activeRoom?.room_key
                   ? roomKeyInput && normalizeRoomKey(roomKeyInput) !== normalizeRoomKey(activeRoom.room_key)
-                    ? 'Switch Room'
+                    ? 'Switch'
                     : 'Rejoin'
                   : roomKeyInput
-                    ? 'Join Room'
-                    : 'Create Room'}
+                    ? 'Join'
+                    : 'Create'}
               </button>
             </div>
             <div className="center-actions-row compact">
@@ -3816,41 +2881,30 @@ export function ScoutingPage() {
                 }}
                 disabled={!hasScoutProfile}
               >
-                <QrCodeIcon className="icon-inline" /> {activeRoom?.room_key ? 'QR Code' : 'Scan QR Code'}
+                <QrCodeIcon className="icon-inline" /> {activeRoom?.room_key ? 'QR code' : 'Scan QR'}
               </button>
             </div>
             </details>
             {activeRoom?.room_key ? (
               <>
                 <div className="center-status-row compact scout-status-row">
-                  {!isMobileLayout ? <span className="center-chip">Room: {activeRoom.room_key}</span> : null}
+                  {!isMobileLayout ? <span className="center-chip">{activeRoom.room_key}</span> : null}
                   <span className={`center-chip timer ${roomConnectionState === 'connected' ? 'live' : roomConnectionState === 'connecting' ? 'upcoming' : 'ended'}`.trim()}>
-                    {roomConnectionState === 'connected' ? <><WifiIcon className="icon-inline" /> Connected</> : roomConnectionState === 'connecting' ? 'Connecting…' : <><WifiOffIcon className="icon-inline" /> Disconnected</>}
+                    {roomConnectionState === 'connected' ? <><WifiIcon className="icon-inline" /> Connected</> : roomConnectionState === 'connecting' ? 'Connecting…' : <><WifiOffIcon className="icon-inline" /> Offline</>}
                   </span>
-                  <span className="center-chip">Members: {roomPresence.reduce((sum, member) => sum + member.connections, 0)}</span>
-                  <span className="center-chip">
-                    Leader: {roomLeaderProfile || MISSING}
-                  </span>
+                  <span className="center-chip">Leader: {[roomLeaderProfile || MISSING, ...secondaryLeaderProfiles].join(', ')}</span>
                 </div>
                 {roomPresence.length > 0 ? (
                   <div className="scout-profile-chip-row">
                     {roomPresence.map((member) => (
                       <span key={`presence-${member.scout_profile}`} className="scout-profile-chip active">
-                        {member.scout_profile} ({member.connections})
+                        {member.scout_profile}{member.connections > 1 ? ` (${member.connections})` : ''}
                       </span>
                     ))}
                   </div>
                 ) : null}
-                {secondaryLeaderProfiles.length > 0 ? (
-                  <p className="center-callout muted" style={{ marginTop: '0.55rem' }}>
-                    Secondary leaders: <strong>{secondaryLeaderProfiles.join(', ')}</strong>
-                  </p>
-                ) : null}
                 {hasRoomOwnerAuthority ? (
-                  <div className="scout-profile-grid" style={{ marginTop: '0.55rem' }}>
-                    <p className="center-callout muted" style={{ marginBottom: '0.25rem' }}>
-                      Leader controls
-                    </p>
+                  <div className="scout-profile-grid">
                     {promotableRoomMembers.length > 0 ? (
                       <div className="center-actions-row compact">
                         {promotableRoomMembers.map((member) => (
@@ -3879,8 +2933,8 @@ export function ScoutingPage() {
                             disabled={roomDemotePendingProfile.toLowerCase() === profile.toLowerCase()}
                           >
                             {roomDemotePendingProfile.toLowerCase() === profile.toLowerCase()
-                              ? `Removing ${profile}…`
-                              : `Remove Leader ${profile}`}
+                              ? `Demoting ${profile}…`
+                              : `Demote ${profile}`}
                           </button>
                         ))}
                       </div>
@@ -3907,37 +2961,26 @@ export function ScoutingPage() {
                     ) : null}
                   </div>
                 ) : null}
-                {inTeamRoom ? null : myRoomAssignments.length > 0 ? (
-                  <div className="scout-profile-grid" style={{ marginTop: '0.55rem' }}>
-                    <p className="center-callout muted" style={{ marginBottom: '0.25rem' }}>
-                      Assigned to you: {myRoomAssignments.length} slot{myRoomAssignments.length === 1 ? '' : 's'}.
-                    </p>
+                {!inTeamRoom && myRoomAssignments.length > 0 ? (
+                  <div className="scout-profile-grid">
+                    <p className="center-label">Your robots</p>
                     <div className="center-actions-row compact">
                       {myRoomAssignments.slice(0, 12).map((assignment) => (
                         <button
                           key={`my-room-assignment-${assignment.assignment_id}-${assignment.match_key}-${assignment.team_key}`}
                           type="button"
                           className="center-btn ghost"
-                          onClick={() => {
-                            setSelectedMatchKey(assignment.match_key);
-                            setSelectedTeamKey(assignment.team_key);
-                            setStatusText(`Loaded assignment ${assignment.match_display} · ${assignment.team_display}.`);
-                          }}
-                          title={`Load ${assignment.match_display} ${assignment.team_display}`}
+                          onClick={() => openRobot(assignment.match_key, assignment.team_key)}
                         >
                           {assignment.match_display} · {assignment.team_display}
                         </button>
                       ))}
                     </div>
                   </div>
-                ) : (
-                  <p className="center-callout muted" style={{ marginTop: '0.55rem' }}>
-                    No room assignments currently mapped to scout profile <strong>{scoutProfile || MISSING}</strong>.
-                  </p>
-                )}
+                ) : null}
                 <div className="center-actions-row">
                   {!isMobileLayout ? <button type="button" className="center-btn ghost" onClick={copyRoomKey}>
-                    <CopyIcon className="icon-inline" /> Copy Key
+                    <CopyIcon className="icon-inline" /> Copy key
                   </button> : null}
                   <button type="button" className="center-btn ghost" onClick={reconnectRoomSocket}>
                     <RefreshIcon className="icon-inline" /> Reconnect
@@ -3950,321 +2993,410 @@ export function ScoutingPage() {
                       leaveRoom();
                     }}
                   >
-                    <LogOutIcon className="icon-inline" /> Leave Room
+                    <LogOutIcon className="icon-inline" /> Leave
                   </button>
                 </div>
               </>
-            ) : (
-              <p className="center-callout muted">
-                Not in a room. Entries saved locally.
-              </p>
-            )}
+            ) : null}
             {roomErrorText ? <p className="center-callout warning">{roomErrorText}</p> : null}
           </div>
           )}
         </SurfaceCard>
   </>);
 
-  const pointSummaryCard = (
-<SurfaceCard title="Point Summary">
-            <div className="center-kpi-grid">
-              <div className="center-kpi-card">
-                <span>Auto points</span>
-                <strong>{pointsSummary.auto}</strong>
-              </div>
-              <div className="center-kpi-card">
-                <span>Teleop points</span>
-                <strong>{pointsSummary.teleop}</strong>
-              </div>
-              <div className="center-kpi-card">
-                <span>Endgame points</span>
-                <strong>{pointsSummary.endgame}</strong>
-              </div>
-              <div className="center-kpi-card">
-                <span>Total points</span>
-                <strong>{pointsSummary.total}</strong>
-              </div>
-            </div>
-          </SurfaceCard>
+  const matchHref = (eventKey: string, matchKey: string) => `#/match-center?event=${eventKey}&match=${matchKey}`;
+  const teamHref = (eventKey: string, teamKey: string) => `#/team-center?event=${eventKey}&team=${teamKey}`;
+  const reportActions = (entry: SavedScoutingEntry) => (
+    <div className={styles.rowActions}>
+      <Button as="a" size="sm" variant="quiet" href={matchHref(entry.event_key, entry.match_key)}>Match</Button>
+      <Button as="a" size="sm" variant="quiet" href={teamHref(entry.event_key, entry.team_key)}>Team</Button>
+      <Button size="sm" variant="quiet" onClick={() => setQrShareEntry(entry)} icon={<QrCodeIcon className="icon-inline" />}>QR</Button>
+    </div>
   );
+  const factOf = (entry: SavedScoutingEntry, name: string) => reportFacts(entry).find(([label]) => label === name)?.[1] ?? MISSING;
 
-  const liveRatingCard = (
-<SurfaceCard title="Live Robot Rating">
-            <div className="center-kpi-grid">
-              <div className="center-kpi-card">
-                <span>Overall scout score (0-100)</span>
-                <strong>{liveOverallScoutRating.score_0_100.toFixed(1)}</strong>
-              </div>
-              <div className="center-kpi-card">
-                <span>Robot ranking</span>
-                <strong>
-                  {liveOverallScoutRating.tier} · L{liveRobotRankLevel}/5
-                </strong>
-              </div>
-            </div>
-            <p className="center-callout muted">
-              Updates instantly from scout data. Saved ratings appear after save.
-            </p>
-          </SurfaceCard>
-  );
-
-  const notesCard = (
-<SurfaceCard
-            title="Per-Game Scouting Notes"
-            subtitle="Context that counters and scales can't capture."
-          >
-          <div className="scout-notes-shell">
-            <textarea
-              className="scout-notes-input"
-              value={scoutNotes}
-              onChange={(event) => setScoutNotes(normalizeScoutingNotes(event.target.value))}
-              placeholder="Example: struggled against hard pin for first 45s, recovered after driver station call, missed final climb timing."
-              aria-label="Scouting notes"
-            />
-            <div className="center-status-row compact">
-              <span className="center-chip">{scoutNotes.length}/600</span>
-              <span className="center-chip">Saved on report save</span>
-            </div>
-            <NoteTagPicker value={scoutTags} onChange={changeScoutTags} />
-          </div>
-          </SurfaceCard>
-  );
-
-  const strategyCard = (
-<SurfaceCard title="Driver + Strategy Scales" subtitle="1-5 qualitative signals.">
-            <div className="scout-strategy-grid">
-              {scalesFor('strategy').map((field) => (
-                <ScaleInput
-                  key={field.key}
-                  label={field.label}
-                  value={form[field.key]}
-                  onChange={(next) => setForm((current) => ({ ...current, [field.key]: next }))}
-                  badge={renderAutoScoutBadge(field.key)}
-                />
-              ))}
-            </div>
-          </SurfaceCard>
-  );
-
-  const mobilityCard = (
-<SurfaceCard title={isMobileLayout ? "Anti-Defense" : "Anti-Defense + Mobility"} className={phaseEmphasis('Teleop')}>
-            <div className="scout-control-card">
-              {(!isMobileLayout ? countersFor('mobility') : []).map((field) => (
-                <CounterInput
-                  key={field.key}
-                  label={field.label}
-                  value={form[field.key]}
-                  onChange={(next) => updateCounter(field.key, next)}
-                  step={field.step}
-                  badge={renderAutoScoutBadge(field.key)}
-                />
-              ))}
-              {scalesFor('mobility').map((field) => (
-                <ScaleInput
-                  key={field.key}
-                  label={field.label}
-                  value={form[field.key]}
-                  onChange={(next) => setForm((current) => ({ ...current, [field.key]: next }))}
-                  badge={renderAutoScoutBadge(field.key)}
-                />
-              ))}
-            </div>
-          </SurfaceCard>
-  );
-
-  const matchTimerCard = (
-<SurfaceCard title="Match Timer">
-          <div className="scout-timer-shell">
-            <div className="scout-timer-value">{timerClockLabel}</div>
-            <span className={`center-chip timer ${timerPhaseState}`.trim()}>
-              Phase: {timerPhase}
-            </span>
-            <span className={`center-chip timer ${liveTimer.state}`.trim()}>
-              {liveTimer.label}: {liveTimer.value}
-            </span>
-          </div>
-          <div className="center-actions-row">
-            <button type="button" className="center-btn" onClick={() => toggleTimer()}>
-              {timerRunning ? <><PauseIcon className="icon-inline" /> Pause</> : <><PlayIcon className="icon-inline" /> Start</>}
-            </button>
-            <button
-              type="button"
-              className="center-btn ghost"
-              onClick={() => {
-                setCountdown(MATCH_DURATION_SEC);
-              }}
-            >
-              <ResetIcon className="icon-inline" /> Reset
-            </button>
-            <button type="button" className="center-btn ghost" onClick={syncTimerToMatch}>
-              <RefreshIcon className="icon-inline" /> Sync to Match Clock
-            </button>
-          </div>
-          <p className="center-callout muted">
-            Start/Pause while scouting live. Sync pulls from match schedule.
-          </p>
-        </SurfaceCard>
-  );
-
-  const savedMatchesCard = (
-    <SurfaceCard
-            expandable
-            title="Scouted Matches"
-            right={<Chip tone={activeRoom?.room_key ? 'accent' : 'neutral'} dot>
-              {activeRoom?.room_key ? `Room ${activeRoom.room_key}` : 'Not connected'}
-            </Chip>}
-          >
-          {/* Phone reports wrap notes and actions; desktop keeps its existing table. */}
-          <Table
-            cardBreakpoint={isMobileLayout ? 1120 : undefined}
-            renderCards={isMobileLayout ? (rows) => (
-              <div className={styles.savedReports}>
-                {rows.map((entry) => <article key={entry.id} className={styles.savedReport}>
+  const savedReportsCard = (
+    <SurfaceCard expandable title="Reports">
+      {/* Phone reports wrap notes and actions; desktop keeps its table. */}
+      <Table
+        cardBreakpoint={isMobileLayout ? 1120 : undefined}
+        renderCards={isMobileLayout ? (rows) => (
+          <div className={styles.savedReports}>
+            {rows.map((entry) => {
+              const facts = reportFacts(entry);
+              const note = reportNote(entry);
+              return (
+                <article key={entry.id} className={styles.savedReport}>
                   <strong>{entry.match_display} · {scoutingTeamLabel(entry.team_key)}</strong>
-                  <small>{eventDisplayName(entry.event_key)} · {relativeFromTimestamp(entry.saved_at_ms)} · {entry.scout_profile || 'Unknown scout'}</small>
-                  <dl>
-                    {[
-                      ['Total points', entry.points.total],
-                      ['Driver', entry.driver_competency.score_0_100],
-                      ['Overall', entry.overall_scout_rating.score_0_100.toFixed(1)],
-                      ['Manual', entry.manual_rating.score_0_100.toFixed(1)],
-                      ['Scout+API', entry.scouting_api_rating?.score_0_100.toFixed(1) ?? MISSING],
-                    ].map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
-                  </dl>
-                  <p>{entryHeadUp(entry)}</p>
-                  <p><strong>Notes: </strong>{entry.notes || 'No notes'}</p>
-                  <div className={styles.rowActions}>
-                    <Button as="a" size="sm" variant="quiet" href={`#/match-center?event=${entry.event_key}&match=${entry.match_key}`}>Match</Button>
-                    <Button as="a" size="sm" variant="quiet" href={`#/team-center?event=${entry.event_key}&team=${entry.team_key}`}>Team</Button>
-                    <Button size="sm" variant="quiet" onClick={() => setQrShareEntry(entry)} icon={<QrCodeIcon className="icon-inline" />}>QR</Button>
-                  </div>
-                </article>)}
-              </div>
-            ) : undefined}
-            columns={[
-              {
-                key: 'match_display',
-                label: 'Match',
-                render: (entry) => (
-                  <span className={styles.matchCell}>
-                    <strong>{entry.match_display}</strong>
-                    <small>{scoutingTeamLabel(entry.team_key)} · {eventDisplayName(entry.event_key)}</small>
-                  </span>
-                ),
-              },
-              { key: 'saved_at_ms', label: 'Saved', sortable: true, render: (e) => relativeFromTimestamp(e.saved_at_ms) },
-              { key: 'scout_profile', label: 'Scout', render: (e) => e.scout_profile || 'Unknown' },
-              { key: 'points', label: 'Total', numeric: true, sortable: true, render: (e) => e.points.total },
-              { key: 'driver', label: 'Driver', numeric: true, render: (e) => e.driver_competency.score_0_100 },
-              { key: 'overall', label: 'Overall', numeric: true, render: (e) => e.overall_scout_rating.score_0_100.toFixed(1) },
-              { key: 'manual', label: 'Manual', numeric: true, render: (e) => e.manual_rating.score_0_100.toFixed(1) },
-              {
-                key: 'api',
-                label: 'Scout+API',
-                numeric: true,
-                render: (e) => (e.scouting_api_rating ? e.scouting_api_rating.score_0_100.toFixed(1) : MISSING),
-              },
-              { key: 'headup', label: 'Head-up', align: 'center', render: (e) => entryHeadUp(e) },
-              {
-                key: 'notes',
-                label: 'Notes',
-                render: (e) => (
-                  <span className={styles.noteCell} title={e.notes || undefined}>
-                    {e.notes || '—'}
-                  </span>
-                ),
-              },
-              {
-                key: 'actions',
-                label: 'Open',
-                align: 'right',
-                render: (e) => (
-                  <span className={styles.rowActions}>
-                    <Button
-                      as="a"
-                      size="sm"
-                      variant="quiet"
-                      href={`#/match-center?event=${e.event_key}&match=${e.match_key}`}
-                      icon={<ScoreboardIcon className="icon-inline" />}
-                    >
-                      Match
-                    </Button>
-                    <Button
-                      as="a"
-                      size="sm"
-                      variant="quiet"
-                      href={`#/team-center?event=${e.event_key}&team=${e.team_key}`}
-                      icon={<UsersIcon className="icon-inline" />}
-                    >
-                      Team
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="quiet"
-                      onClick={() => setQrShareEntry(e)}
-                      icon={<QrCodeIcon className="icon-inline" />}
-                    >
-                      QR
-                    </Button>
-                  </span>
-                ),
-              },
-            ]}
-            rows={visibleEntries}
-            rowKey={(entry) => entry.id}
-            stickyHeader
-            empty="No entries yet. Save a scouting entry first."
-          />
-          </SurfaceCard>
+                  <small>{entry.scout_profile || 'Unknown scout'} · {relativeFromTimestamp(entry.saved_at_ms)}</small>
+                  {facts.length ? (
+                    <dl>{facts.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
+                  ) : null}
+                  {note || !facts.length ? <p>{note || 'Nothing recorded'}</p> : null}
+                  {reportActions(entry)}
+                </article>
+              );
+            })}
+          </div>
+        ) : undefined}
+        columns={[
+          {
+            key: 'match_display',
+            label: 'Match',
+            render: (entry) => (
+              <span className={styles.matchCell}>
+                <strong>{entry.match_display}</strong>
+                <small>{scoutingTeamLabel(entry.team_key)}</small>
+              </span>
+            ),
+          },
+          { key: 'scout_profile', label: 'Scout', render: (entry) => entry.scout_profile || 'Unknown' },
+          { key: 'saved_at_ms', label: 'Saved', sortable: true, render: (entry) => relativeFromTimestamp(entry.saved_at_ms) },
+          { key: 'points', label: 'Points', numeric: true, render: (entry) => factOf(entry, 'Points') },
+          { key: 'accuracy', label: 'Accuracy', numeric: true, render: (entry) => factOf(entry, 'Accuracy') },
+          { key: 'endgame', label: 'Endgame', render: (entry) => factOf(entry, 'Endgame') },
+          {
+            key: 'notes',
+            label: 'Notes',
+            render: (entry) => {
+              const note = reportNote(entry) || (formIsBlank(entry.form) ? 'Nothing recorded' : MISSING);
+              return <span className={styles.noteCell} title={note}>{note}</span>;
+            },
+          },
+          { key: 'actions', label: 'Open', align: 'right', render: reportActions },
+        ]}
+        rows={visibleEntries}
+        rowKey={(entry) => entry.id}
+        stickyHeader
+        empty="No reports yet."
+      />
+    </SurfaceCard>
   );
 
-  const miniTimer = (
-    <div
-      ref={floatingTimerRef}
-      className={`${floatingTimerPosition ? 'scout-mini-timer-float' : `scout-mini-timer-docked ${scoutingSidebarSideCollapsed ? 'rail' : ''}`} ${floatingTimerDragging ? 'dragging' : ''}`.trim()}
-      style={floatingTimerStyle}
-      aria-live="polite"
-      aria-atomic="true"
-      title={selectedMatch?.display_name || 'No selected match'}
-    >
-      <div
-        className="scout-mini-timer-top scout-mini-timer-drag-handle"
-        onPointerDown={handleFloatingTimerDragStart}
-        onTouchStart={handleFloatingTimerTouchStart}
+  const teamsCard = (
+    <SurfaceCard expandable title="Teams">
+      <div className={styles.filterRow}>
+        <FieldText label="Find a team" value={quickTeamQuery} onChange={(event) => setQuickTeamQuery(event.target.value)} placeholder="254" />
+      </div>
+      <Table
+        columns={[
+          {
+            key: 'team_key',
+            label: 'Team',
+            render: (row) => <strong>{row.team_label || scoutingTeamLabel(row.team_key)}</strong>,
+          },
+          { key: 'reports', label: 'Reports', numeric: true, sortable: true },
+          { key: 'points', label: 'Avg points', numeric: true, sortable: true, render: (row) => oneDecimal(row.points) },
+          { key: 'accuracy', label: 'Accuracy', numeric: true, sortable: true, render: (row) => percent(row.accuracy) },
+          { key: 'climbs', label: 'Climbs', numeric: true, sortable: true, render: (row) => (row.counted ? `${row.climbs}/${row.counted}` : MISSING) },
+          {
+            key: 'ratings',
+            label: 'Ratings (1-5)',
+            render: (row) => <span className={styles.noteCell} title={ratingsText(row.ratings)}>{ratingsText(row.ratings)}</span>,
+          },
+          {
+            key: 'latest_note',
+            label: 'Latest note',
+            render: (row) => {
+              const note = row.latest_note ?? (row.counted ? MISSING : 'Nothing recorded');
+              return <span className={styles.noteCell} title={note}>{note}</span>;
+            },
+          },
+          {
+            key: 'actions',
+            label: 'Open',
+            align: 'right',
+            render: (row) => (
+              <span className={styles.rowActions}>
+                <Button as="a" size="sm" variant="quiet" href={teamHref(row.latest_event_key, row.team_key)}>Team</Button>
+                <Button
+                  size="sm"
+                  variant="quiet"
+                  icon={<SearchIcon className="icon-inline" />}
+                  onClick={() => {
+                    setSelectedTeamKey(row.team_key);
+                    setSelectedEventKey(row.latest_event_key);
+                    setEventInput(row.latest_event_key);
+                  }}
+                >
+                  Matches
+                </Button>
+              </span>
+            ),
+          },
+        ]}
+        rows={teamRollups.slice(0, 60)}
+        rowKey={(row) => row.team_key}
+        stickyHeader
+        empty="No teams scouted yet."
+      />
+    </SurfaceCard>
+  );
+
+  const teamMatchesCard = selectedTeamKey ? (
+    <SurfaceCard expandable title={`${scoutingTeamLabel(selectedTeamKey)} matches`}>
+      <Table
+        columns={[
+          {
+            key: 'match_display',
+            label: 'Match',
+            render: (row) => (
+              <span className={styles.matchCell}>
+                <strong>{row.match_display}</strong>
+                <small>{fmtDateShort(row.scheduled_time)}</small>
+              </span>
+            ),
+          },
+          {
+            key: 'status',
+            label: 'Status',
+            align: 'center',
+            render: (row) => (
+              <Chip
+                tone={row.status === 'live' ? 'danger' : row.status === 'upcoming' ? 'accent' : row.status === 'completed' ? 'neutral' : 'warn'}
+                dot={row.status === 'live'}
+                size="sm"
+              >
+                {titleizeKey(row.status)}
+              </Chip>
+            ),
+          },
+          {
+            key: 'score',
+            label: 'Score',
+            numeric: true,
+            render: (row) => (row.alliance_score !== null && row.opponent_score !== null ? `${row.alliance_score} - ${row.opponent_score}` : MISSING),
+          },
+          { key: 'reports', label: 'Reports', numeric: true, sortable: true },
+          { key: 'points', label: 'Avg points', numeric: true, sortable: true, render: (row) => oneDecimal(row.points) },
+          {
+            key: 'latest_note',
+            label: 'Latest note',
+            render: (row) => <span className={styles.noteCell} title={row.latest_note || undefined}>{row.latest_note || MISSING}</span>,
+          },
+          {
+            key: 'actions',
+            label: 'Open',
+            align: 'right',
+            render: (row) => (
+              <span className={styles.rowActions}>
+                <Button size="sm" variant="quiet" icon={<ClipboardIcon className="icon-inline" />} onClick={() => openRobot(row.match_key, selectedTeamKey)}>Scout</Button>
+                <Button as="a" size="sm" variant="quiet" href={matchHref(selectedEventKey, row.match_key)} icon={<ScoreboardIcon className="icon-inline" />}>Match</Button>
+              </span>
+            ),
+          },
+        ]}
+        rows={selectedTeamMatches}
+        rowKey={(row) => row.match_key}
+        stickyHeader
+        empty="No matches scheduled."
+      />
+    </SurfaceCard>
+  ) : null;
+
+  const boardBar = (
+    <div data-scout-bar className={styles.boardBar} role="region" aria-label="Report in progress">
+      <button
+        type="button"
+        className={`center-btn ${styles.heroSave}`}
+        onClick={() => {
+          void saveScoutingEntry();
+        }}
+        disabled={Boolean(saveBlockedReason) || savingEntry}
       >
-        <strong className="scout-mini-timer-clock">{timerClockLabel}</strong>
-        <span className={`center-chip timer ${timerPhaseState}`.trim()}>{timerPhase}</span>
-      </div>
-      <div className="scout-mini-timer-bottom">
-        <span className={`scout-mini-timer-dot ${timerRunning ? 'live' : 'idle'}`.trim()} aria-hidden="true" />
-        <small>{liveTimer.label}: {liveTimer.value}</small>
-      </div>
-      <div className="scout-mini-timer-controls" role="group" aria-label="Mini timer controls">
-        <button
-          type="button"
-          className="scout-mini-timer-btn"
-          aria-label={timerRunning ? 'Pause timer' : 'Start timer'}
-          onClick={() => toggleTimer()}
-        >
-          {timerRunning ? <PauseIcon size={12} /> : <PlayIcon size={12} />}
-        </button>
-        <button
-          type="button"
-          className="scout-mini-timer-btn"
-          aria-label="Reset timer"
-          onClick={() => {
-            setCountdown(MATCH_DURATION_SEC);
-          }}
-        >
-          <ResetIcon size={12} />
-        </button>
-        {floatingTimerPosition ? (
-          <button type="button" className="scout-mini-timer-btn" aria-label="Put the timer back in the scouting header" title="Put back in the header" onClick={() => setFloatingTimerPosition(null)}>
-            <ChevronUpIcon size={12} />
+        {savingEntry ? 'Saving…' : <><SaveIcon className="icon-inline" /> Save</>}
+      </button>
+      <div className={styles.boardFacts} role="list" aria-label="Match, robot, points and clock">
+        <span role="listitem">{/* A lone "—" first in the bar read as a stray minus. */}{selectedMatch?.display_name ? <strong>{selectedMatch.display_name}</strong> : 'No match'}</span>
+        <span role="listitem"><strong>{selectedTeamKey ? scoutingTeamLabel(selectedTeamKey) : MISSING}</strong></span>
+        {autoScoutEnabled ? <span role="listitem">Auto Draft</span> : null}
+        <span role="listitem">Pts <strong>{pointsSummary.total}</strong></span>
+        {/* The match clock: tap to start or pause. It is the only one, on phones and desktops. */}
+        <span className={styles.clockItem} role="listitem">
+          <button
+            type="button"
+            className={`${styles.clockChip} ${timerPhaseState === 'live' ? styles.live : ''}`.trim()}
+            onClick={startOrPauseClock}
+            aria-label={timerRunning
+              ? `Pause match clock, ${timerClockLabel} left`
+              : timerSec <= 0 ? 'Restart match clock' : `Start match clock, ${timerClockLabel} left`}
+          >
+            {timerRunning ? <PauseIcon size={12} /> : timerSec <= 0 ? <ResetIcon size={12} /> : <PlayIcon size={12} />}
+            {timerClockLabel} · {timerRunning || timerSec <= 0 || timerSec === MATCH_DURATION_SEC ? timerPhase : 'Paused'}
           </button>
+          {!timerRunning && timerSec > 0 && timerSec < MATCH_DURATION_SEC ? (
+            <button type="button" className={styles.clockReset} onClick={() => setCountdown(MATCH_DURATION_SEC)} aria-label="Reset match clock">
+              <ResetIcon size={12} />
+            </button>
+          ) : null}
+        </span>
+      </div>
+      {/* One message slot under the chips, clamped so it can never push them out: why Save is
+          off, what failed, or that the report was kept. */}
+      {errorText ? <p className={`center-callout danger ${styles.heroError}`} role="alert">{errorText}</p> : null}
+      {!errorText && saveBlockedReason ? <p className={styles.heroStatus}>{saveBlockedReason}</p> : null}
+      {!errorText && !saveBlockedReason && statusText ? <p className={styles.heroStatus} role="status" title={statusText}>{statusText}</p> : null}
+    </div>
+  );
+
+  const board = (
+    <>
+      <div className={styles.phoneCaptureNav}>
+        <SegmentedTabs
+          variant="board"
+          className={styles.phaseTabs}
+          ariaLabel="Capture phases"
+          value={capturePanel}
+          onChange={setCapturePanel}
+          items={[
+            { value: 'auto', label: 'Auto' },
+            { value: 'teleop', label: 'Teleop' },
+            { value: 'endgame', label: <><span className={styles.endFull}>Endgame</span><span className={styles.endShort}>End</span></>, ariaLabel: 'Endgame' },
+            { value: 'review', label: 'Review' },
+          ]}
+        />
+        {/* Where the match is (REBUILT's shifts say whose hub is active), once the clock
+            has started. */}
+        {timerRunning || (timerSec > 0 && timerSec < MATCH_DURATION_SEC) ? (
+          <MatchClock progress={((MATCH_DURATION_SEC - timerSec) / MATCH_DURATION_SEC) * 100} className={styles.boardClock} />
         ) : null}
       </div>
-    </div>
+      {isMobileLayout && roomConnectionState !== 'connected' ? phoneRoomStatus : null}
+      {capturePanel === 'review' ? (
+        <div className={styles.steps}>
+          <SurfaceCard title="Points">
+            <dl className={styles.points}>
+              {([['Auto', pointsSummary.auto], ['Teleop', pointsSummary.teleop], ['Endgame', pointsSummary.endgame], ['Total', pointsSummary.total]] as const).map(([label, value]) => (
+                <div key={label}><dt>{label}</dt><dd>{value}</dd></div>
+              ))}
+            </dl>
+          </SurfaceCard>
+          <SurfaceCard title="Notes">
+            <div className="scout-notes-shell">
+              <textarea
+                className="scout-notes-input"
+                value={scoutNotes}
+                maxLength={600}
+                onChange={(event) => setScoutNotes(normalizeScoutingNotes(event.target.value))}
+                placeholder="What a counter can't say"
+                aria-label="Scouting notes"
+              />
+              <NoteTagPicker value={scoutTags} onChange={changeScoutTags} />
+            </div>
+          </SurfaceCard>
+          <SurfaceCard title="Ratings">
+            <div className={styles.fields}>{fieldsForStep('review').map(renderField)}</div>
+          </SurfaceCard>
+        </div>
+      ) : (
+        <div className={styles.steps}>
+          <SurfaceCard title={capturePanel === 'auto' ? 'Auto' : capturePanel === 'teleop' ? 'Teleop' : 'Endgame'} hideTitle>
+            <div className={styles.fields}>{fieldsForStep(capturePanel).map(renderField)}</div>
+          </SurfaceCard>
+          <NoteTagPicker value={scoutTags} onChange={changeScoutTags} only={LIVE_FLAG_TAGS} label="Flag this robot" showLabel />
+        </div>
+      )}
+    </>
+  );
+
+  const robotCard = (
+    <SurfaceCard title="Robot">
+      {autoDraftAvailable ? (
+        <SegmentedTabs
+          ariaLabel="Entry capture mode"
+          value={entryCaptureMode}
+          onChange={setEntryCaptureMode}
+          items={[
+            { value: 'manual', label: 'Manual', icon: <PenIcon className="icon-inline" /> },
+            { value: 'auto', label: 'Auto Draft', icon: <RobotIcon className="icon-inline" />, disabled: !selectedEventKey || !selectedMatchKey || !selectedTeamKey },
+          ]}
+        />
+      ) : null}
+
+      <label className="center-label" htmlFor="scout-event-select">
+        Event
+      </label>
+      <EventPicker
+        value={selectedEventKey}
+        inputId="scout-event-select"
+        onSelect={(key) => {
+          const next = normalizeEventKeyInput(key);
+          if (!confirmDraftScopeChange(next !== selectedEventKey)) return false;
+          setEventInput(next);
+          setSelectedEventKey(next);
+          setEventFetchCtr((c) => c + 1);
+        }}
+        inputValue={eventInput}
+        onInputChange={(v) => setEventInput(normalizeEventKeyInput(v))}
+        onSubmit={() => {
+          const next = normalizeEventKeyInput(eventInput);
+          if (!confirmDraftScopeChange(next !== selectedEventKey)) return;
+          setSelectedEventKey(next);
+          setEventFetchCtr((c) => c + 1);
+        }}
+        placeholder="Search events"
+      />
+
+      <MatchSelect
+        id="scout-match-select"
+        matches={scheduleRows}
+        value={selectedMatchKey}
+        loading={loadingSchedule}
+        emptyText={errorText ? 'Schedule unreachable' : 'No schedule yet'}
+        onChange={(next) => {
+          const key = next.trim().toLowerCase();
+          if (confirmDraftScopeChange(key !== selectedMatchKey)) setSelectedMatchKey(key);
+        }}
+      />
+      {nextMatchTarget ? (
+        <div className={isMobileLayout ? 'scout-match-quick-actions' : 'center-actions-row compact'}>
+          <button
+            type="button"
+            className={isMobileLayout ? 'scout-match-quick-btn' : 'center-btn ghost'}
+            onClick={jumpToNextMatchTarget}
+            title={nextMatchTarget.match_display}
+            aria-label="Jump to next match"
+          >
+            <ClockIcon size={16} /> Next match
+          </button>
+        </div>
+      ) : null}
+
+      <p className="center-label">Team</p>
+      <div className="scout-team-grid">
+        {teamOptions.map((team) => (
+          <button
+            key={`scout-team-${team.team_key}-${team.station || 'station'}`}
+            type="button"
+            className={`scout-team-chip ${selectedTeamKey === team.team_key ? 'active' : ''} ${team.alliance}`.trim()}
+            onClick={() => openRobot(selectedMatchKey, team.team_key)}
+          >
+            <strong>{scoutingTeamLabel(team.team_key)}</strong>
+            <small>{team.alliance === 'red' ? 'Red' : 'Blue'} {team.station?.replace(/^[rb]/i, '')}</small>
+          </button>
+        ))}
+        {teamOptions.length === 0 ? <p className="center-callout muted">Pick a match first.</p> : null}
+      </div>
+
+      {!isMobileLayout && upcomingOpponentOptions.length > 0 ? (
+        <>
+          <p className="center-label">Next opponents</p>
+          <div className="scout-opponent-grid">
+            {upcomingOpponentOptions.slice(0, 18).map((opponent) => (
+              <button
+                key={`scout-upcoming-opponent-${opponent.team_key}-${opponent.next_match_key}`}
+                type="button"
+                className={`scout-opponent-chip ${opponent.status}`.trim()}
+                onClick={() => openRobot(opponent.next_match_key, opponent.team_key)}
+              >
+                <strong>{scoutingTeamLabel(opponent.team_key)}</strong>
+                <small>{opponent.next_match_display}</small>
+              </button>
+            ))}
+          </div>
+        </>
+      ) : null}
+    </SurfaceCard>
   );
 
   return (
@@ -4275,14 +3407,12 @@ export function ScoutingPage() {
     )}
     {draftStorageFailed || entryStorageFailed ? (
       <p className="center-callout danger" role="alert">
-        Device storage is full or unavailable. Keep this tab open: unfinished scouting stays in memory.
-        Free some space and try Save again before closing or refreshing.
+        Storage is full or blocked. Keep this tab open, free some space, then save again.
       </p>
     ) : null}
     <div
-      className={`center-layout center-layout-team scouting-layout-grid mobile-finder-layout ${isMobileLayout ? styles.phoneLayout : ''} ${isMobileLayout && mobileFinderOpen ? 'mobile-finder-open' : ''} ${isMobileLayout && mobileCompactMode ? 'scouting-mobile-compact' : ''} ${scoutingSidebarSideCollapsed ? 'scouting-sidebar-side-collapsed' : ''}`.trim()}
+      className={`center-layout center-layout-team scouting-layout-grid mobile-finder-layout ${isMobileLayout ? `${styles.phoneLayout} scouting-mobile-compact` : ''} ${isMobileLayout && mobileFinderOpen ? 'mobile-finder-open' : ''}`.trim()}
     >
-      {!isMobileLayout && floatingTimerPosition ? miniTimer : null}
       {isMobileLayout ? (
         <div ref={phoneNavRef} data-tour="scouting-sections" className={`mobile-view-toggle ${styles.phoneNav}`}>
           <SegmentedTabs
@@ -4303,351 +3433,50 @@ export function ScoutingPage() {
 
         </div>
       ) : null}
-      <aside className={`center-sidebar ${scoutingSidebarSideCollapsed ? 'scout-sidebar-side-collapsed' : ''}`.trim()}>
+      <aside className="center-sidebar">
         {!isMobileLayout ? (
-        <div
-          data-tour="scouting-sections" className={`finder-sidebar-header scout-sidebar-hub ${setupHeaderCollapsed ? 'collapsed' : ''}`.trim()}
-          aria-label="Scouting session controls"
-        >
-          {!isMobileLayout ? (
-            <div className="scout-sidebar-overview">
-              <div className="scout-sidebar-overview-copy">
-                <span className="scout-sidebar-overview-kicker">Scouting workspace</span>
-                <strong>{activeSectionTitle}</strong>
-                <p>{activeSectionSummary}</p>
-              </div>
-              <div className="scout-sidebar-overview-actions">
-                <span className={`scout-sidebar-overview-state ${saveReady ? 'ready' : 'pending'}`.trim()}>
-                  {saveReady ? 'Ready to save' : 'Setup required'}
-                </span>
-                <button
-                  type="button"
-                  className="center-btn"
-                  onClick={() => {
-                    focusSidebarSection('data');
-                    void saveScoutingEntry();
-                  }}
-                  disabled={!saveReady || savingEntry}
-                >
-                  {savingEntry ? 'Saving…' : <><SaveIcon className="icon-inline" /> Save Entry</>}
-                </button>
-              </div>
-            </div>
-          ) : null}
-          {floatingTimerPosition ? null : miniTimer}
-
-          <button
-            type="button"
-            className={`scout-sidebar-collapse-btn ${scoutingSidebarSideCollapsed ? 'icon-only' : ''}`.trim()}
-            onClick={() => {
-              if (setupHeaderCollapsed) {
-                setSetupHeaderManuallyCollapsed(false);
-                return;
-              }
-              setSetupHeaderManuallyCollapsed(true);
-            }}
-            aria-expanded={!setupHeaderCollapsed}
-            aria-label={setupHeaderCollapsed ? 'Expand scouting controls' : 'Collapse scouting controls'}
-          >
-            {setupHeaderCollapsed ? <ChevronDownIcon className="icon-inline" /> : <ChevronUpIcon className="icon-inline" />}
-            {/* Names its region, like the three shell toggles. On the 52px rail
-                there is no room, and the section icons underneath say what the
-                rail is — the same reason the collapsed nav shows icons rather
-                than eight identical dashes. */}
-            {!scoutingSidebarSideCollapsed ? <span>Controls</span> : null}
-          </button>
-
-          <SegmentedTabs
-            variant="board"
-            className={`scout-sidebar-nav ${
-              scoutingSidebarSideCollapsed
-                ? 'rail'
-                : setupHeaderCollapsed
-                  ? 'collapsed'
-                  : ''
-            }`.trim()}
-            itemClassName="scout-sidebar-nav-pill"
-            ariaLabel="Scouting sidebar section"
-            value={sidebarSection}
-            onChange={focusSidebarSection}
-            items={[
-              { value: 'setup', label: 'Robot', icon: <SettingsIcon className="icon-inline" />, panelId: 'scouting-sidebar-setup' },
-              { value: 'room', label: 'Room', icon: <UsersIcon className="icon-inline" />, panelId: 'scouting-sidebar-room' },
-              { value: 'data', label: 'Saved', icon: <SaveIcon className="icon-inline" />, panelId: 'scouting-sidebar-data' },
-            ]}
-          />
-        </div>
-
+          <div data-tour="scouting-sections">
+            <SegmentedTabs
+              variant="board"
+              className={styles.robotTabs}
+              ariaLabel="Scouting sidebar section"
+              value={sidebarSection}
+              onChange={focusSidebarSection}
+              items={[
+                { value: 'setup', label: 'Robot', icon: <SettingsIcon className="icon-inline" />, panelId: 'scouting-sidebar-setup' },
+                { value: 'room', label: 'Room', icon: <UsersIcon className="icon-inline" />, panelId: 'scouting-sidebar-room' },
+                { value: 'data', label: 'Saved', icon: <SaveIcon className="icon-inline" />, panelId: 'scouting-sidebar-data' },
+              ]}
+            />
+          </div>
         ) : null}
 
-        <div className={`finder-sidebar-sections ${scoutingSidebarSideCollapsed ? 'collapsed' : ''}`.trim()}>
-        {showSetupSidebarSection ? (
-        <div
-          id="scouting-sidebar-setup"
-          ref={setupSectionRef}
-          className={`scout-sidebar-section ${sidebarSection === 'setup' ? 'active' : ''}`.trim()}
-          onFocusCapture={() => setSidebarSection('setup')}
-        >
-          {!isMobileLayout ? (
-            <div className="scout-sidebar-section-head">
-              <span className="scout-sidebar-section-label">Robot</span>
-              <span className="scout-sidebar-section-note">{setupSectionSummary}</span>
-            </div>
-          ) : null}
-        {isMobileLayout && mobileFinderOpen && sidebarSection === 'setup' ? phoneRoomStatus : null}
+        <div className="finder-sidebar-sections">
+        {sidebarSection === 'setup' ? (
+        <div id="scouting-sidebar-setup" className="scout-sidebar-section">
+        {isMobileLayout && mobileFinderOpen ? phoneRoomStatus : null}
         {isMobileLayout && nextPhoneAssignment ? (
-          <SurfaceCard title="Your next assignment" mobileCollapsible={false}>
+          <SurfaceCard title="Your next robot" mobileCollapsible={false}>
             <p className={styles.assignmentIdentity}>
               <strong>{nextPhoneAssignment.match_label} · Team {nextPhoneAssignment.team_number}</strong>
               <span>{nextPhoneAssignment.alliance === 'red' ? 'Red' : 'Blue'} {nextPhoneStation?.replace(/^[rb]/i, '')}</span>
             </p>
-            <button type="button" className={`center-btn ${styles.assignmentStart}`} onClick={() => openPhoneRobot(nextPhoneAssignment.match_key, nextPhoneAssignment.team_key)}>Start</button>
-            <button type="button" className={`center-btn ghost ${styles.assignmentStart}`} onClick={() => setChooseAnotherRobot(true)}>Choose another robot</button>
+            <button type="button" className={`center-btn ${styles.assignmentStart}`} onClick={() => openRobot(nextPhoneAssignment.match_key, nextPhoneAssignment.team_key)}>Start</button>
+            <button type="button" className={`center-btn ghost ${styles.assignmentStart}`} onClick={() => setChooseAnotherRobot(true)}>Pick another</button>
           </SurfaceCard>
         ) : null}
-        {isMobileLayout && !workspace && (setupNameRequested || !hasScoutProfile) ? (
+        {showNameCard ? (
           <SurfaceCard title="Scout name" mobileCollapsible={false}>
             {/* The card title is the label; a second "Scout name" right under it read as a stutter. */}
             <input id="setup-scout-name" aria-label="Scout name" className="center-input" value={scoutProfile} onChange={(event) => setScoutProfile(normalizeScoutProfile(event.target.value))} placeholder="Your name" />
           </SurfaceCard>
         ) : null}
-        {!isMobileLayout || !nextPhoneAssignment || chooseAnotherRobot ? (
-        <SurfaceCard title={isMobileLayout ? "Robot" : "Scouting Mode"} subtitle={isMobileLayout ? undefined : "Tap-first scouting with direct number entry."} collapsible={!isMobileLayout}>
-          {!isMobileLayout ? (
-          <SegmentedTabs
-            className={styles.modeTabs}
-            ariaLabel="Scouting mode"
-            value={scoutingMode}
-            onChange={setScoutingMode}
-            items={[
-              // The difference between the two used to be explained in a
-              // sentence sitting between them: "Rapid Tap resets inputs after
-              // each save; Match Scout keeps values." A control that needs a
-              // paragraph to distinguish it from its neighbour should say it
-              // itself, so the behaviour is the tooltip on each option.
-              {
-                value: 'match',
-                label: 'Match Scout',
-                icon: <ClipboardCheckIcon className="icon-inline" />,
-                title: 'Keeps your values after saving',
-              },
-              {
-                value: 'rapid',
-                label: 'Rapid Tap',
-                icon: <ZapIcon className="icon-inline" />,
-                title: 'Clears the form after each save',
-              },
-            ]}
-          />
-
-          ) : null}
-
-          {autoDraftAvailable ? (
-            <>
-          <SegmentedTabs
-            ariaLabel="Entry capture mode"
-            value={entryCaptureMode}
-            onChange={setEntryCaptureMode}
-            items={[
-              { value: 'manual', label: 'Manual', icon: <PenIcon className="icon-inline" /> },
-              { value: 'auto', label: 'Auto Draft', icon: <RobotIcon className="icon-inline" />, disabled: !selectedEventKey || !selectedMatchKey || !selectedTeamKey },
-            ]}
-          />
-          {!isMobileLayout ? (
-            <p className="center-callout muted">
-              Auto Draft prefills supported objective fields with evidence, then saves the reviewed result like any other entry.
-            </p>
-          ) : null}
-            </>
-          ) : null}
-
-          <label className="center-label" htmlFor="scout-event-select">
-            Event
-          </label>
-          <EventPicker
-            value={selectedEventKey}
-            inputId="scout-event-select"
-            onSelect={(key) => {
-              const next = normalizeEventKeyInput(key);
-              if (!confirmDraftScopeChange(next !== selectedEventKey)) return false;
-              setEventInput(next);
-              setSelectedEventKey(next);
-              setEventFetchCtr((c) => c + 1);
-            }}
-            inputValue={eventInput}
-            onInputChange={(v) => setEventInput(normalizeEventKeyInput(v))}
-            onSubmit={() => {
-              const next = normalizeEventKeyInput(eventInput);
-              if (!confirmDraftScopeChange(next !== selectedEventKey)) return;
-              setSelectedEventKey(next);
-              setEventFetchCtr((c) => c + 1);
-            }}
-            placeholder={'Search events — try "houston district" or "2026txhou"'}
-          />
-
-          <MatchSelect
-            id="scout-match-select"
-            matches={scheduleRows}
-            value={selectedMatchKey}
-            loading={loadingSchedule}
-            emptyText={errorText ? 'Schedule unreachable' : 'No schedule yet'}
-            onChange={(next) => {
-              const key = next.trim().toLowerCase();
-              if (confirmDraftScopeChange(key !== selectedMatchKey)) setSelectedMatchKey(key);
-            }}
-          />
-          {isMobileLayout ? (
-            <div className="scout-match-quick-actions">
-              <button
-                type="button"
-                className="scout-match-quick-btn"
-                onClick={jumpToNextMatchTarget}
-                disabled={!nextMatchTarget}
-                title={nextMatchTarget ? `Next match: ${nextMatchTarget.match_display}` : 'No upcoming match'}
-                aria-label="Jump to next match"
-              >
-                <ClockIcon size={16} /> Next match
-              </button>
-            </div>
-          ) : (
-            <div className="center-actions-row compact">
-              <button
-                type="button"
-                className="center-btn ghost"
-                onClick={jumpToNextMatchTarget}
-                disabled={!nextMatchTarget}
-                title={nextMatchTarget ? `Jump to ${nextMatchTarget.match_display}` : 'No upcoming match available'}
-              >
-                <ClockIcon className="icon-inline" /> Next Match
-              </button>
-              <button
-                type="button"
-                className="center-btn ghost"
-                onClick={jumpToNextTeamTarget}
-                disabled={!nextTeamTarget?.team_key}
-                title={nextTeamTarget ? `Jump to ${scoutingTeamLabel(nextTeamTarget.team_key)}` : 'No next team available'}
-              >
-                <UsersIcon className="icon-inline" /> Next Team
-              </button>
-              <button
-                type="button"
-                className={`center-btn ghost ${mobileCompactMode ? 'active' : ''}`.trim()}
-                onClick={() => setMobileCompactMode((current) => !current)}
-              >
-                {mobileCompactMode ? 'Dense Layout' : 'Relaxed Layout'}
-              </button>
-            </div>
-          )}
-
-          {!isMobileLayout && myTeamKey ? (
-            <div className="scout-opponent-section">
-              <div className="scout-opponent-head">
-                <strong>Upcoming Opponents for {scoutingTeamLabel(myTeamKey)}</strong>
-                <small>
-                  {upcomingOpponentOptions.length > 0
-                    ? `${upcomingOpponentOptions.length} opponent${upcomingOpponentOptions.length !== 1 ? 's' : ''} from upcoming matches`
-                    : 'No schedule loaded yet — opponents will appear when the schedule drops.'}
-                </small>
-              </div>
-              {upcomingOpponentOptions.length > 0 ? (
-                <div className="scout-opponent-grid">
-                  {upcomingOpponentOptions.slice(0, 18).map((opponent) => (
-                    <button
-                      key={`scout-upcoming-opponent-${opponent.team_key}-${opponent.next_match_key}`}
-                      type="button"
-                      className={`scout-opponent-chip ${opponent.status}`.trim()}
-                      onClick={() => {
-                        setSelectedMatchKey(opponent.next_match_key);
-                        setSelectedTeamKey(opponent.team_key);
-                        setStatusText(`Loaded ${scoutingTeamLabel(opponent.team_key)} from ${opponent.next_match_display}.`);
-                      }}
-                    >
-                      <strong>{scoutingTeamLabel(opponent.team_key)}</strong>
-                      <small>{opponent.next_match_display}</small>
-                    </button>
-                  ))}
-                </div>
-              ) : null}
-            </div>
-          ) : null}
-
-          <label className="center-label">Team</label>
-          <div className="scout-team-grid">
-            {teamOptions.map((team) => (
-              <button
-                key={`scout-team-${team.team_key}-${team.station || 'station'}`}
-                type="button"
-                className={`scout-team-chip ${selectedTeamKey === team.team_key ? 'active' : ''} ${team.alliance}`.trim()}
-                onClick={() => {
-                  if (isMobileLayout) openPhoneRobot(selectedMatchKey, team.team_key);
-                  else setSelectedTeamKey(team.team_key);
-                }}
-              >
-                <strong>{scoutingTeamLabel(team.team_key)}</strong>
-                <small>{team.alliance === 'red' ? 'Red' : 'Blue'} {team.station?.replace(/^[rb]/i, '')}</small>
-              </button>
-            ))}
-            {teamOptions.length === 0 ? <p className="center-callout muted">Select a match to pick a robot.</p> : null}
-          </div>
-
-          {!isMobileLayout ? (
-            <>
-              <div className="center-status-row compact scout-status-row">
-                <span className="center-chip">{selectedEventKey ? eventDisplayName(selectedEventKey) : 'No event'}</span>
-                <span className="center-chip">{selectedMatch?.display_name || 'No match'}</span>
-                <span className="center-chip">{selectedTeamKey ? scoutingTeamLabel(selectedTeamKey) : 'No team'}</span>
-                {myTeamKey ? <span className="center-chip">My Team: {scoutingTeamLabel(myTeamKey)}</span> : null}
-              </div>
-
-              <p className="center-callout muted">
-                {loadingSuggested
-                  ? 'Loading events…'
-                  : scheduleName
-                    ? `Schedule: ${scheduleName}.`
-                    : 'No schedule loaded.'}
-              </p>
-
-              <p className="center-callout muted">
-                {loadingEventIntel
-                  ? 'Loading API baseline…'
-                  : eventIntelError
-                    ? `API baseline unavailable: ${eventIntelError}`
-                    : `API baseline: ${Object.keys(eventApiBaselineByTeam).length} team${Object.keys(eventApiBaselineByTeam).length === 1 ? '' : 's'}`}
-              </p>
-
-              <div className="center-actions-row">
-                {selectedEventKey ? (
-                  <Link className="center-btn ghost" to={`/events?event=${selectedEventKey}`}>
-                    <CalendarIcon className="icon-inline" /> This event
-                  </Link>
-                ) : null}
-                {selectedMatch?.match_key ? (
-                  <Link
-                    className="center-btn ghost"
-                    to={`/match-center?event=${selectedEventKey}&match=${selectedMatch.match_key.toLowerCase()}`}
-                  >
-                    <ScoreboardIcon className="icon-inline" /> Match Center
-                  </Link>
-                ) : null}
-              </div>
-            </>
-          ) : null}
-        </SurfaceCard>
-        ) : null}
+        {!isMobileLayout || !nextPhoneAssignment || chooseAnotherRobot ? robotCard : null}
         </div>
         ) : null}
 
-        {showRoomSidebarSection ? (
-        <div
-          id="scouting-sidebar-room"
-          ref={roomSectionRef}
-          className={`scout-sidebar-section ${sidebarSection === 'room' ? 'active' : ''}`.trim()}
-          onFocusCapture={() => { if (!isMobileLayout) setSidebarSection('room'); }}
-        >
-          <div className="scout-sidebar-section-head">
-            <span className="scout-sidebar-section-label">Room</span>
-            <span className="scout-sidebar-section-note">{roomSectionSummary}</span>
-          </div>
+        {sidebarSection === (isMobileLayout ? 'setup' : 'room') ? (
+        <div id="scouting-sidebar-room" className="scout-sidebar-section">
         {isMobileLayout ? (
           <details className={styles.otherRooms}>
             <summary>Room tools ▸</summary>
@@ -4657,39 +3486,47 @@ export function ScoutingPage() {
         </div>
         ) : null}
 
-        {showDataSidebarSection ? (
-        <div
-          id="scouting-sidebar-data"
-          ref={dataSectionRef}
-          className={`scout-sidebar-section ${sidebarSection === 'data' ? 'active' : ''}`.trim()}
-          onFocusCapture={() => setSidebarSection('data')}
-        >
-          <div className="scout-sidebar-section-head">
-            <span className="scout-sidebar-section-label">Data</span>
-            <span className="scout-sidebar-section-note">{dataSectionSummary}</span>
+        {sidebarSection === 'data' ? (
+        <div id="scouting-sidebar-data" className="scout-sidebar-section">
+        <div className={styles.savedFilters}>
+          <FieldCheckbox label="Mine only" checked={historyMineOnly} onChange={(event) => setHistoryMineOnly(event.target.checked)} />
+          <FieldCheckbox label="This event only" checked={historyOnlyCurrentEvent} onChange={(event) => setHistoryOnlyCurrentEvent(event.target.checked)} />
+        </div>
+        {isMobileLayout ? savedReportsCard : null}
+        <SurfaceCard title="Export">
+          <div className="center-actions-row compact">
+            <button type="button" className="center-btn ghost" onClick={exportEntriesCsv} disabled={entries.length === 0}>
+              <DownloadIcon className="icon-inline" /> CSV
+            </button>
+            <button type="button" className="center-btn ghost" onClick={() => setQrImportOpen(true)}>
+              <QrCodeIcon className="icon-inline" /> Import QR
+            </button>
+            <button type="button" className="center-btn ghost" onClick={clearAllEntries} disabled={entries.length === 0}>
+              <TrashIcon className="icon-inline" /> Clear all
+            </button>
           </div>
-        {autoDraftAvailable ? (
-        <SurfaceCard title="Auto Draft">
-          <AutoScoutReviewPanel
-            enabled={autoScoutEnabled}
-            canGenerate={Boolean(selectedEventKey && selectedMatchKey && selectedTeamKey)}
-            loading={autoScout.loading}
-            approving={autoScout.approving}
-            error={autoScout.error}
-            draft={autoScout.draft}
-            onEnableAuto={() => setEntryCaptureMode('auto')}
-            onDisableAuto={() => setEntryCaptureMode('manual')}
-            onGenerate={() => { void autoScout.generateDraft(false); }}
-            onRegenerate={() => { void autoScout.generateDraft(true); }}
-            onReject={() => { void autoScout.rejectDraft('Scout rejected this draft during review.'); }}
-            onSave={() => { void saveScoutingEntry(); }}
-          />
+          {errorText ? <p className="center-callout danger">{errorText}</p> : null}
+          {statusText ? <p className="center-callout muted">{statusText}</p> : null}
         </SurfaceCard>
+        </div>
         ) : null}
 
-        {autoScoutEnabled && autoScoutInsightRows.length > 0 ? (
-        <SurfaceCard title="Auto Insights" subtitle="Machine-derived signals kept outside the scouting form.">
-          <div className="scout-profile-grid">
+        {autoScoutEnabled && !showReports ? (
+          <SurfaceCard title="Auto Draft">
+            <AutoScoutReviewPanel
+              enabled={autoScoutEnabled}
+              canGenerate={Boolean(selectedEventKey && selectedMatchKey && selectedTeamKey)}
+              loading={autoScout.loading}
+              approving={autoScout.approving}
+              error={autoScout.error}
+              draft={autoScout.draft}
+              onEnableAuto={() => setEntryCaptureMode('auto')}
+              onDisableAuto={() => setEntryCaptureMode('manual')}
+              onGenerate={() => { void autoScout.generateDraft(false); }}
+              onRegenerate={() => { void autoScout.generateDraft(true); }}
+              onReject={() => { void autoScout.rejectDraft('Scout rejected this draft during review.'); }}
+              onSave={() => { void saveScoutingEntry(); }}
+            />
             {autoScoutInsightRows.map(([insightKey, insightValue]) => (
               <button
                 key={`auto-insight-${insightKey}`}
@@ -4703,57 +3540,7 @@ export function ScoutingPage() {
                 </strong>
               </button>
             ))}
-          </div>
-        </SurfaceCard>
-        ) : null}
-
-        {!isMobileLayout ? matchTimerCard : null}
-
-        {isMobileLayout ? <>
-          <FieldCheckbox label="My reports only" checked={historyMineOnly} onChange={(event) => setHistoryMineOnly(event.target.checked)} />
-          <FieldCheckbox label="Current event only" checked={historyOnlyCurrentEvent} onChange={(event) => setHistoryOnlyCurrentEvent(event.target.checked)} />
-          {savedMatchesCard}
-        </> : null}
-        <SurfaceCard title={isMobileLayout ? "Backup & sharing" : "Save + Data"} subtitle={isMobileLayout ? undefined : "Ratings generated on save."}>
-          {!isMobileLayout ? (
-          <div className="center-actions-row">
-            <button
-              type="button"
-              className="center-btn"
-              onClick={() => {
-                void saveScoutingEntry();
-              }}
-              disabled={Boolean(saveBlockedReason) || savingEntry}
-            >
-              {savingEntry ? 'Saving…' : <><SaveIcon className="icon-inline" /> Save Scouting Entry</>}
-            </button>
-            {saveBlockedReason ? <span className={styles.saveHint}>{saveBlockedReason}</span> : null}
-          </div>
-          ) : null}
-          <div className="center-actions-row compact">
-            <button type="button" className="center-btn ghost" onClick={clearAllEntries} disabled={entries.length === 0}>
-              <TrashIcon className="icon-inline" /> Clear All
-            </button>
-            <button type="button" className="center-btn ghost" onClick={exportEntriesCsv} disabled={entries.length === 0}>
-              <DownloadIcon className="icon-inline" /> Export CSV
-            </button>
-            {!isMobileLayout ? <button type="button" className="center-btn ghost" onClick={exportEntriesHtml} disabled={entries.length === 0}>
-              <DownloadIcon className="icon-inline" /> Export HTML
-            </button> : null}
-
-            <button type="button" className="center-btn ghost" onClick={() => setQrImportOpen(true)}>
-              <QrCodeIcon className="icon-inline" /> Import QR
-            </button>
-          </div>
-          {!isMobileLayout ? <div className="center-status-row compact scout-status-row">
-            <span className="center-chip">Saved entries: {entries.length}</span>
-            <span className="center-chip">Last save: {relativeFromTimestamp(lastSavedAt)}</span>
-            <span className="center-chip">Scout: {scoutProfile || 'Not set'}</span>
-          </div> : null}
-          {errorText ? <p className="center-callout danger">{errorText}</p> : null}
-          <p className="center-callout muted">{statusText}</p>
-        </SurfaceCard>
-        </div>
+          </SurfaceCard>
         ) : null}
         </div>
       </aside>
@@ -4761,99 +3548,17 @@ export function ScoutingPage() {
       <section data-tour="scouting-board" className="center-main">
         {workspace && selectedEventKey && (teamRoom.schedule === null || teamRoom.scheduleError) ? <ScheduleStatus error={teamRoom.scheduleError} loading={teamRoom.scheduleLoading} retry={teamRoom.retry} /> : null}
         {sharingNotice?.workspaceId === workspaceId && sharingNotice?.eventKey === selectedEventKey ? <p className="center-callout muted" role="status">{sharingNotice.text}</p> : null}
-        {!isMobileLayout && workspace && selectedEventKey && teamRoom.snapshot && teamRoom.schedule !== null && !teamRoom.scheduleError && (!teamRoom.isLeader || myTeamAssignments.length > 0) ? (
-          <SurfaceCard title="Your assignments">
+        {showBoard && !isMobileLayout && workspace && selectedEventKey && teamRoom.snapshot && teamRoom.schedule !== null && !teamRoom.scheduleError && (!teamRoom.isLeader || myTeamAssignments.length > 0) ? (
+          <SurfaceCard title="Your robots">
             <NextAssignment
               eventKey={selectedEventKey}
               list={myTeamAssignments}
               current={selectedMatchKey && selectedTeamKey ? { match_key: selectedMatchKey, team_key: selectedTeamKey } : null}
-              onScout={(item) => {
-                setSelectedMatchKey(item.match_key);
-                setSelectedTeamKey(item.team_key);
-                setStatusText(`Loaded ${item.match_label}, team ${item.team_number}.`);
-                if (isMobileLayout) setMobileFinderOpen(false);
-              }}
+              onScout={(item) => openRobot(item.match_key, item.team_key)}
             />
           </SurfaceCard>
         ) : null}
-        {isMobileLayout ? (
-          <>
-            <div className={`fm-scout-hero ${styles.compactHero}`} role="region" aria-label="Mobile scouting quick context">
-              <div className="fm-scout-hero-actions">
-                <button
-                  type="button"
-                  className={`center-btn ${styles.heroSave}`}
-                  onClick={() => {
-                    void saveScoutingEntry();
-                  }}
-                  disabled={Boolean(saveBlockedReason) || savingEntry}
-                >
-                  {savingEntry ? 'Saving…' : <><SaveIcon className="icon-inline" /> Save</>}
-                </button>
-              </div>
-              <div className="fm-scout-hero-context" role="list" aria-label="Core scouting context">
-                <span className="fm-scout-hero-chip match" role="listitem">{/* A lone "—" first in the bar read as a stray minus. */}{selectedMatch?.display_name ? <strong>{selectedMatch.display_name}</strong> : 'No match'}</span>
-                <span className="fm-scout-hero-chip team" role="listitem"><strong>{selectedTeamKey ? scoutingTeamLabel(selectedTeamKey) : MISSING}</strong></span>
-                {autoScoutEnabled ? <span className="fm-scout-hero-chip mode" role="listitem">Auto Draft</span> : null}
-                <span className="fm-scout-hero-chip points" role="listitem">Pts <strong>{pointsSummary.total}</strong></span>
-                {/* The match clock: tap to start or pause. It replaced a Match Timer card
-                    (Start, Reset, Sync) at the bottom of the board. */}
-                <span className={styles.clockItem} role="listitem">
-                  <button
-                    type="button"
-                    className={`fm-scout-hero-chip timer ${timerPhaseState} ${styles.clockChip}`.trim()}
-                    onClick={startOrPauseClock}
-                    aria-label={timerRunning
-                      ? `Pause match clock, ${timerClockLabel} left`
-                      : timerSec <= 0 ? 'Restart match clock' : `Start match clock, ${timerClockLabel} left`}
-                  >
-                    {timerRunning ? <PauseIcon size={12} /> : timerSec <= 0 ? <ResetIcon size={12} /> : <PlayIcon size={12} />}
-                    {timerClockLabel} · {timerRunning || timerSec <= 0 || timerSec === MATCH_DURATION_SEC ? timerPhase : 'Paused'}
-                  </button>
-                  {!timerRunning && timerSec > 0 && timerSec < MATCH_DURATION_SEC ? (
-                    <button type="button" className={styles.clockReset} onClick={() => setCountdown(MATCH_DURATION_SEC)} aria-label="Reset match clock">
-                      <ResetIcon size={12} />
-                    </button>
-                  ) : null}
-                </span>
-              </div>
-              {/* The save result, here and not only on the Data tab: scouts on the Board
-                  had no sign their report was kept and saved it again. It sits under the
-                  chips, clamped, so it can never push them out of the header. */}
-              {/* One message slot. Why Save is disabled used to sit beside the button and
-                  wrap into a 100px column on small phones, pushing the chips out. */}
-              {errorText ? <p className={`center-callout danger ${styles.heroError}`} role="alert">{errorText}</p> : null}
-              {!errorText && saveBlockedReason ? <p className={styles.heroStatus}>{saveBlockedReason}</p> : null}
-              {!errorText && !saveBlockedReason && statusText ? <p className={styles.heroStatus} role="status" title={statusText}>{statusText}</p> : null}
-            </div>
-            {!mobileFinderOpen ? (
-              <div className={styles.phoneCaptureNav}>
-                <SegmentedTabs
-                  variant="board"
-                  className={styles.phaseTabs}
-                  ariaLabel="Capture phases"
-                  value={mobileScoutSection === 'capture' ? mobileCapturePanel : ''}
-                  onChange={(panel) => {
-                    setMobileScoutSection('capture');
-                    if (panel) setMobileCapturePanel(panel);
-                  }}
-                  items={[
-                    { value: 'auto', label: 'Auto' },
-                    { value: 'teleop', label: 'Teleop' },
-                    { value: 'endgame', label: <><span className={styles.endFull}>Endgame</span><span className={styles.endShort}>End</span></>, ariaLabel: 'Endgame' },
-                    { value: 'review', label: 'Review' },
-                  ]}
-                />
-                {/* Where the match is (REBUILT's shifts say whose hub is active), once the clock
-                    has started. */}
-                {timerRunning || (timerSec > 0 && timerSec < MATCH_DURATION_SEC) ? (
-                  <MatchClock progress={((MATCH_DURATION_SEC - timerSec) / MATCH_DURATION_SEC) * 100} className={styles.boardClock} />
-                ) : null}
-              </div>
-            ) : null}
-          </>
-        ) : null}
-
+        {isMobileLayout || showBoard ? boardBar : null}
         {!isMobileLayout && autoScout.evidenceField ? (
           <AutoScoutEvidencePanel
             open={Boolean(autoScout.evidenceField)}
@@ -4866,463 +3571,8 @@ export function ScoutingPage() {
             onClose={autoScout.closeEvidence}
           />
         ) : null}
-
-        {isMobileLayout && !mobileFinderOpen && roomConnectionState !== 'connected' ? phoneRoomStatus : null}
-        {isMobileLayout && !mobileFinderOpen && mobileCapturePanel === 'review' ? (
-          <div className={`fm-scout-cards ${styles.phoneReview}`}>
-            {pointSummaryCard}
-            {liveRatingCard}
-            {notesCard}
-            {strategyCard}
-            {mobilityCard}
-          </div>
-        ) : null}
-
-        {showCaptureSection ? (
-          <div className={`scout-main-grid scout-main-grid-extended ${!isMobileLayout ? 'scout-main-grid-capture-desktop' : ''} ${isMobileLayout ? 'fm-scout-cards' : ''}`.trim()}>
-          {showDesktopStackedAutoEndgame ? (
-            <div className="scout-capture-stack-col">
-              {captureAutoCard}
-              <div className="scout-capture-stack-divider" aria-hidden="true" />
-              {captureEndgameCard}
-            </div>
-          ) : (
-            <>
-              {captureAutoCard}
-              {captureEndgameCard}
-            </>
-          )}
-
-          {showCaptureTeleopCard ? (
-          <SurfaceCard title="Teleop" hideTitleOnPhone className={phaseEmphasis('Teleop')}>
-            <div className="scout-control-card">
-              {[...countersFor('teleop'), ...(isMobileLayout ? countersFor('mobility') : [])].map((field) => (
-                <CounterInput
-                  key={field.key}
-                  label={field.label}
-                  value={form[field.key]}
-                  onChange={(next) => updateCounter(field.key, next)}
-                  step={field.step}
-                  badge={renderAutoScoutBadge(field.key)}
-                />
-              ))}
-            </div>
-          </SurfaceCard>
-          ) : null}
-
-          {showCaptureMobilityCard ? mobilityCard : null}
-          {isMobileLayout && (showCaptureAutoCard || showCaptureTeleopCard || showCaptureEndgameCard) ? (
-            <NoteTagPicker value={scoutTags} onChange={changeScoutTags} only={LIVE_FLAG_TAGS} label="Flag this robot" showLabel />
-          ) : null}
-          </div>
-        ) : null}
-
-        {showCaptureSection && showCaptureStrategyCards ? strategyCard : null}
-
-        {showScoreSection ? (
-          <div className={`scout-main-grid scout-secondary-grid scout-tertiary-grid ${isMobileLayout ? 'fm-scout-cards' : ''}`.trim()}>
-          {showScoreDriverCard ? (
-          <SurfaceCard title="Driver Competency" subtitle="Teleop + endgame + offense/defense (auto excluded).">
-            <div className="scout-driver-grid">
-              <div className="scout-driver-score">
-                <span>Driver score</span>
-                <strong>{driverScore.score_0_100}</strong>
-                <small>
-                  Level {driverScore.level_1_5}/5 · {driverScore.tier}
-                </small>
-              </div>
-              <div className="scout-driver-breakdown">
-                <div>
-                  <span>Teleop volume</span>
-                  <strong>{Math.round(driverScore.breakdown.teleop_volume_0_1 * 100)}%</strong>
-                </div>
-                <div>
-                  <span>Teleop accuracy</span>
-                  <strong>{Math.round(driverScore.breakdown.teleop_accuracy_0_1 * 100)}%</strong>
-                </div>
-                <div>
-                  <span>Offense signal</span>
-                  <strong>{Math.round(driverScore.breakdown.offense_0_1 * 100)}%</strong>
-                </div>
-                <div>
-                  <span>Defense signal</span>
-                  <strong>{Math.round(driverScore.breakdown.defense_0_1 * 100)}%</strong>
-                </div>
-                <div>
-                  <span>Endgame signal</span>
-                  <strong>{Math.round(driverScore.breakdown.endgame_0_1 * 100)}%</strong>
-                </div>
-                <div>
-                  <span>Discipline signal</span>
-                  <strong>{Math.round(driverScore.breakdown.discipline_0_1 * 100)}%</strong>
-                </div>
-              </div>
-            </div>
-            <p className="center-callout muted">
-              Auto excluded — reflects driver-controlled phases only.
-            </p>
-          </SurfaceCard>
-          ) : null}
-
-          {showScorePointsCard ? pointSummaryCard : null}
-
-          {showScoreLiveCard ? liveRatingCard : null}
-
-          {showScoreSavedCard ? (
-          <SurfaceCard title="Saved Report Ratings" subtitle="Ratings appear after save.">
-            {!latestSavedEntry ? (
-              <p className="center-callout muted">Save a report to generate ratings.</p>
-            ) : (
-              <div className="scout-score-shell">
-                <div className="scout-score-grid">
-                  <div className="scout-score-card">
-                    <span>Overall scout score</span>
-                    <strong>{latestSavedEntry.overall_scout_rating.score_0_100.toFixed(1)}</strong>
-                    <small>{latestSavedEntry.overall_scout_rating.tier}</small>
-                  </div>
-                  <div className="scout-score-card">
-                    <span>Manual scouting score</span>
-                    <strong>{latestSavedEntry.manual_rating.score_0_100.toFixed(1)}</strong>
-                    <small>{latestSavedEntry.manual_rating.tier}</small>
-                  </div>
-                  <div className="scout-score-card">
-                    <span>Scout+API score</span>
-                    <strong>{latestSavedEntry.scouting_api_rating?.score_0_100.toFixed(1) || MISSING}</strong>
-                    <small>
-                      {latestSavedEntry.scouting_api_rating
-                        ? `${latestSavedEntry.scouting_api_rating.tier} · conf ${(latestSavedEntry.scouting_api_rating.confidence_0_1 * 100).toFixed(0)}%`
-                        : 'API context unavailable'}
-                    </small>
-                  </div>
-                </div>
-                <p className="center-callout muted">Head-up: {entryHeadUp(latestSavedEntry)}</p>
-                <div className="scout-pros-cons-grid">
-                  <article className="scout-list-block">
-                    <h5>Pros</h5>
-                    {latestSavedEntry.scouting_api_rating?.pros?.slice(0, 3).map((value, idx) => (
-                      <p key={`saved-pro-${idx}`}>{value}</p>
-                    ))}
-                  </article>
-                  <article className="scout-list-block">
-                    <h5>Cons</h5>
-                    {latestSavedEntry.scouting_api_rating?.cons?.slice(0, 3).map((value, idx) => (
-                      <p key={`saved-con-${idx}`}>{value}</p>
-                    ))}
-                  </article>
-                </div>
-                {latestSavedEntry.notes ? <p className="center-callout muted">Notes: {latestSavedEntry.notes}</p> : null}
-              </div>
-            )}
-          </SurfaceCard>
-          ) : null}
-          </div>
-        ) : null}
-
-        {showHistorySection ? (
-          <SurfaceCard
-            expandable
-            title="Selected Team Match Performance"
-          >
-          {!selectedTeamKey ? (
-            <EmptyState compact title="No team selected" description="Pick a team to load match rows." />
-          ) : (
-            <Table
-              columns={[
-                {
-                  key: 'match_display',
-                  label: 'Match',
-                  render: (row) => (
-                    <span className={styles.matchCell}>
-                      <strong>{row.match_display}</strong>
-                      <small>{fmtDateShort(matchStartTime(row))} · {row.comp_level}</small>
-                    </span>
-                  ),
-                },
-                {
-                  key: 'status',
-                  label: 'Status',
-                  align: 'center',
-                  render: (row) => (
-                    <Chip
-                      tone={
-                        row.status === 'live' ? 'danger'
-                          : row.status === 'upcoming' ? 'accent'
-                            : row.status === 'completed' ? 'neutral'
-                              : 'warn'
-                      }
-                      dot={row.status === 'live'}
-                      size="sm"
-                    >
-                      {titleizeKey(row.status)}
-                    </Chip>
-                  ),
-                },
-                {
-                  key: 'score',
-                  label: 'Score',
-                  numeric: true,
-                  render: (row) =>
-                    row.alliance_score !== null && row.opponent_score !== null
-                      ? `${row.alliance_score} - ${row.opponent_score}`
-                      : MISSING,
-                },
-                { key: 'scout_reports', label: 'Reports', numeric: true, sortable: true },
-                {
-                  key: 'overall_scout_avg_0_100',
-                  label: 'Overall',
-                  numeric: true,
-                  sortable: true,
-                  render: (row) => (row.overall_scout_avg_0_100 !== null ? row.overall_scout_avg_0_100.toFixed(1) : MISSING),
-                },
-                {
-                  key: 'manual_avg_0_100',
-                  label: 'Manual',
-                  numeric: true,
-                  render: (row) => (row.manual_avg_0_100 !== null ? row.manual_avg_0_100.toFixed(1) : MISSING),
-                },
-                {
-                  key: 'scouting_api_avg_0_100',
-                  label: 'Scout+API',
-                  numeric: true,
-                  render: (row) => (row.scouting_api_avg_0_100 !== null ? row.scouting_api_avg_0_100.toFixed(1) : MISSING),
-                },
-                {
-                  key: 'avg_points_total',
-                  label: 'Avg Pts',
-                  numeric: true,
-                  sortable: true,
-                  render: (row) => (row.avg_points_total !== null ? row.avg_points_total.toFixed(1) : MISSING),
-                },
-                {
-                  key: 'latest_note',
-                  label: 'Latest Note',
-                  render: (row) => (
-                    <span className={styles.noteCell} title={row.latest_note || undefined}>
-                      {row.latest_note || 'No notes yet'}
-                    </span>
-                  ),
-                },
-                {
-                  key: 'actions',
-                  label: 'Open',
-                  align: 'right',
-                  render: (row) => (
-                    <span className={styles.rowActions}>
-                      <Button
-                        size="sm"
-                        variant="quiet"
-                        icon={<ClipboardIcon className="icon-inline" />}
-                        onClick={() => {
-                          setSelectedMatchKey(row.match_key);
-                          setSelectedTeamKey(selectedTeamKey);
-                          setStatusText(`Loaded ${row.match_display} for scouting.`);
-                        }}
-                      >
-                        Scout Match
-                      </Button>
-                      <Button
-                        as="a"
-                        size="sm"
-                        variant="quiet"
-                        href={`#/match-center?event=${selectedEventKey}&match=${row.match_key}`}
-                        icon={<ScoreboardIcon className="icon-inline" />}
-                      >
-                        Match Center
-                      </Button>
-                    </span>
-                  ),
-                },
-              ]}
-              rows={selectedTeamMatchPerformance}
-              rowKey={(row) => row.match_key}
-              stickyHeader
-              empty={`No schedule rows for ${scoutingTeamLabel(selectedTeamKey)} in ${selectedEventKey ? eventDisplayName(selectedEventKey) : 'this event'}.`}
-            />
-          )}
-          </SurfaceCard>
-        ) : null}
-
-        {showCaptureSection && showCaptureNotesCard ? notesCard : null}
-
-        {showHistorySection ? (
-          <SurfaceCard
-            expandable
-            title="Scouted Teams Quick Access"
-            right={
-              <Button
-                size="sm"
-                variant="quiet"
-                pressed={showTeamSummaries}
-                icon={<BarChartIcon className="icon-inline" />}
-                onClick={() => setShowTeamSummaries((current) => !current)}
-              >
-                {showTeamSummaries ? 'Hide Summary' : 'Summary'}
-              </Button>
-            }
-          >
-            {/* The two filters used to be desktop-only, which left a scout on a
-                phone — the device this page is actually used on — unable to
-                narrow the list at all. */}
-            <div className={styles.filterRow}>
-              <FieldText
-                label="Filter scouted teams"
-                value={quickTeamQuery}
-                onChange={(event) => setQuickTeamQuery(event.target.value)}
-                placeholder="Team key or label"
-              />
-              <FieldCheckbox
-                label={activeRoom?.room_key ? 'My reports only' : 'My reports'}
-                checked={historyMineOnly}
-                onChange={(event) => setHistoryMineOnly(event.target.checked)}
-                disabled={!activeRoom?.room_key}
-              />
-              <FieldCheckbox
-                label="Current event only"
-                checked={historyOnlyCurrentEvent}
-                onChange={(event) => setHistoryOnlyCurrentEvent(event.target.checked)}
-              />
-            </div>
-
-            <Table
-              columns={[
-                {
-                  key: 'team_key',
-                  label: 'Team',
-                  render: (row) => (
-                    <span className={styles.matchCell}>
-                      <strong>{scoutingTeamLabel(row.team_key)}</strong>
-                      <small>{row.team_label}</small>
-                    </span>
-                  ),
-                },
-                { key: 'entries_count', label: 'Reports', numeric: true, sortable: true },
-                { key: 'notes_count', label: 'Notes', numeric: true, sortable: true },
-                {
-                  key: 'avg_overall_scout_0_100',
-                  label: 'Overall',
-                  numeric: true,
-                  sortable: true,
-                  render: (row) => row.avg_overall_scout_0_100.toFixed(1),
-                },
-                {
-                  key: 'avg_manual_0_100',
-                  label: 'Manual',
-                  numeric: true,
-                  render: (row) => row.avg_manual_0_100.toFixed(1),
-                },
-                {
-                  key: 'avg_scouting_api_0_100',
-                  label: 'Scout+API',
-                  numeric: true,
-                  render: (row) => (row.avg_scouting_api_0_100 !== null ? row.avg_scouting_api_0_100.toFixed(1) : MISSING),
-                },
-                {
-                  key: 'avg_points_total',
-                  label: 'Avg Pts',
-                  numeric: true,
-                  sortable: true,
-                  render: (row) => row.avg_points_total.toFixed(1),
-                },
-                {
-                  key: 'avg_driver_0_100',
-                  label: 'Driver',
-                  numeric: true,
-                  render: (row) => row.avg_driver_0_100.toFixed(1),
-                },
-                {
-                  key: 'head_up',
-                  label: 'Head-up',
-                  render: (row) => (
-                    <span className={styles.noteCell} title={row.head_up}>{row.head_up}</span>
-                  ),
-                },
-                {
-                  key: 'actions',
-                  label: 'Quick Actions',
-                  align: 'right',
-                  render: (row) => (
-                    <span className={styles.rowActions}>
-                      <Button
-                        as="a"
-                        size="sm"
-                        variant="quiet"
-                        href={`#/team-center?event=${row.latest_event_key}&team=${row.team_key}`}
-                      >
-                        Team
-                      </Button>
-                      <Button
-                        as="a"
-                        size="sm"
-                        variant="quiet"
-                        href={`#/match-center?event=${row.latest_event_key}&match=${row.latest_match_key}`}
-                      >
-                        Match
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="quiet"
-                        icon={<SearchIcon className="icon-inline" />}
-                        onClick={() => {
-                          setSelectedTeamKey(row.team_key);
-                          setSelectedEventKey(row.latest_event_key);
-                          setEventInput(row.latest_event_key);
-                          setStatusText(`Focused on ${scoutingTeamLabel(row.team_key)}.`);
-                        }}
-                      >
-                        Focus
-                      </Button>
-                    </span>
-                  ),
-                },
-              ]}
-              rows={teamRollups.slice(0, 60)}
-              rowKey={(row) => row.team_key}
-              stickyHeader
-              empty="No scouted teams in this scope."
-            />
-          </SurfaceCard>
-        ) : null}
-
-        {showHistorySection && showHistorySummariesCard ? (
-          <SurfaceCard
-            title="Scouting Team Summaries"
-          >
-            {teamSummaries.length === 0 ? (
-              <p className="center-callout muted">No summaries yet. Save reports first.</p>
-            ) : (
-              <div className="scout-team-summary-grid">
-                {teamSummaries.map((row) => (
-                  <article key={`team-summary-${row.team_key}`} className="scout-team-summary-card">
-                    <header>
-                      <h4>{scoutingTeamLabel(row.team_key)}</h4>
-                      <small>{row.team_label}</small>
-                    </header>
-                    <p>{row.summary}</p>
-                    <div className="center-status-row compact">
-                      <span className="center-chip">Reports: {row.reports}</span>
-                      <span className="center-chip">Overall: {row.avg_overall_scout_0_100.toFixed(1)}</span>
-                      <span className="center-chip">Manual: {row.avg_manual_0_100.toFixed(1)}</span>
-                      <span className="center-chip">
-                        Scout+API: {row.avg_scouting_api_0_100 !== null ? row.avg_scouting_api_0_100.toFixed(1) : MISSING}
-                      </span>
-                      <span className="center-chip">Driver: {row.avg_driver_0_100.toFixed(1)}</span>
-                    </div>
-                    <div className="scout-team-summary-notes">
-                      <strong>Scout Notes</strong>
-                      {row.notes.length === 0 ? (
-                        <p>No notes added yet for this team.</p>
-                      ) : (
-                        row.notes.map((note, idx) => <p key={`summary-note-${row.team_key}-${idx}`}>{note}</p>)
-                      )}
-                    </div>
-                  </article>
-                ))}
-              </div>
-            )}
-          </SurfaceCard>
-        ) : null}
-
-        {showHistorySection ? savedMatchesCard : null}
+        {showBoard ? board : null}
+        {showReports && !isMobileLayout ? <>{teamsCard}{teamMatchesCard}{savedReportsCard}</> : null}
       </section>
     </div>
     <AutoScoutEvidencePanel
@@ -5345,14 +3595,14 @@ export function ScoutingPage() {
       <QrImportModal
         onImport={(imported) => {
           setEntries((current) => mergeEntry(current, imported));
-          setStatusText(`Imported entry: ${imported.team_label} · ${imported.match_display}`);
+          setStatusText(`Imported ${imported.team_label} · ${imported.match_display}`);
         }}
         onRoomJoin={async (roomKey) => {
           setRoomKeyInput(roomKey);
           suspendTeamAutoJoin();
           const joined = await createOrJoinRoom({ overrideRoomKey: roomKey });
           if (!joined.ok) {
-            throw new Error(joined.error || `Unable to join room ${roomKey}.`);
+            throw new Error(joined.error || `Couldn't join room ${roomKey}.`);
           }
           setQrImportOpen(false);
         }}

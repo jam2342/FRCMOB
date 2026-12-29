@@ -5,7 +5,6 @@ from contextlib import suppress
 from functools import partial
 from datetime import datetime, timezone
 import logging
-import math
 import re
 import secrets
 from typing import Any
@@ -38,7 +37,7 @@ from app.services.scouting_rooms.team import (
 from app.services.scouting_rooms.bus import scouting_room_bus
 from app.services.scouting_rooms.note_tags import SCOUT_NOTE_TAG_SET
 from app.services.scouting_rooms.realtime import _parse_iso_dt, scouting_room_hub
-from app.services.utils import _clamp, pg_sqlstate_code as _pg_sqlstate_shared
+from app.services.utils import pg_sqlstate_code as _pg_sqlstate_shared
 from app.services.workspace_limits import guard_room_entry_storage
 from app.services.workspaces import (
     WORKSPACE_REVOKED_DETAIL,
@@ -214,8 +213,6 @@ def _room_access_allows_actor(payload: dict[str, Any] | None, actor: WorkspaceAc
         )
     )
 
-def _clamp_0_100(value: float) -> float:
-    return _clamp(float(value), 0.0, 100.0)
 
 def _float_or_none(value: Any) -> float | None:
     if isinstance(value, bool):
@@ -490,10 +487,6 @@ def _serialize_entry(row: models.ScoutingRoomEntry) -> dict[str, Any]:
         "entry": entry,
         "scores": {
             "total_points": row.total_points,
-            "driver_score_0_100": row.driver_score_0_100,
-            "manual_rating_0_100": row.manual_rating_0_100,
-            "scouting_api_rating_0_100": row.scouting_api_rating_0_100,
-            "overall_scout_rating_0_100": _entry_overall_scout_rating(payload),
         },
     }
 
@@ -992,37 +985,6 @@ def _entry_metric(payload: dict[str, Any], *path: str) -> float | None:
         value = value.get(key)
     return _float_or_none(value)
 
-def _entry_overall_scout_rating(payload: dict[str, Any]) -> float | None:
-    explicit = _entry_metric(payload, "overall_scout_rating", "score_0_100")
-    if explicit is not None:
-        return round(_clamp_0_100(explicit), 4)
-
-    manual = _entry_metric(payload, "manual_rating", "score_0_100")
-    driver = _entry_metric(payload, "driver_competency", "score_0_100")
-    total_points = _entry_metric(payload, "points", "total")
-    endgame_points = _entry_metric(payload, "points", "endgame")
-    discipline = _entry_metric(payload, "manual_rating", "breakdown", "discipline_0_1")
-    if discipline is not None and discipline <= 1.0:
-        discipline = float(discipline) * 100.0
-
-    manual_score = _clamp_0_100(manual if manual is not None else 50.0)
-    driver_score = _clamp_0_100(driver if driver is not None else 50.0)
-    # Same scale as the app (config/season.ts SCOUT_POINTS_SCALE.total): a typical
-    # 2026 robot scores ~37, a p90 robot ~125. Dividing by 45 (an earlier game) put
-    # nearly every REBUILT robot at 100.
-    point_score = 100.0 / (1.0 + math.exp(-((total_points if total_points is not None else 0.0) - 37.0) / 30.0))
-    endgame_score = _clamp_0_100(((endgame_points if endgame_points is not None else 0.0) / 30.0) * 100.0)
-    discipline_score = _clamp_0_100(discipline if discipline is not None else 50.0)
-
-    score = (
-        (0.56 * manual_score)
-        + (0.20 * driver_score)
-        + (0.14 * point_score)
-        + (0.06 * endgame_score)
-        + (0.04 * discipline_score)
-    )
-    return round(_clamp_0_100(score), 4)
-
 def _persist_room_entry(
     db: Session,
     *,
@@ -1065,9 +1027,6 @@ def _persist_room_entry(
             guard_room_entry_storage(db, room.workspace_id, payload, adding=False)
             existing.payload = payload
             existing.total_points = _entry_metric(payload, "points", "total")
-            existing.driver_score_0_100 = _entry_metric(payload, "driver_competency", "score_0_100")
-            existing.manual_rating_0_100 = _entry_metric(payload, "manual_rating", "score_0_100")
-            existing.scouting_api_rating_0_100 = _entry_metric(payload, "scouting_api_rating", "score_0_100")
             existing.updated_at = datetime.now(timezone.utc)
             room.last_activity_at = existing.updated_at
             db.commit()
@@ -1102,9 +1061,6 @@ def _persist_room_entry(
         client_entry_id=normalized_client_id,
         payload=payload,
         total_points=_entry_metric(payload, "points", "total"),
-        driver_score_0_100=_entry_metric(payload, "driver_competency", "score_0_100"),
-        manual_rating_0_100=_entry_metric(payload, "manual_rating", "score_0_100"),
-        scouting_api_rating_0_100=_entry_metric(payload, "scouting_api_rating", "score_0_100"),
         created_at=now,
         updated_at=now,
     )

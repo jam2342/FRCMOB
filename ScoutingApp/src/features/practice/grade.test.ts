@@ -20,7 +20,7 @@ describe('gradePractice', () => {
   it('says what the official result had when the scout got it wrong', () => {
     const checks = gradePractice(answers({ autoClimb: false, endgame: 'climb_level_3', teleopFuel: 60 }), practice({}));
     expect(checks[0]).toMatchObject({ verdict: 'off', yours: 'No climb', official: 'Climbed' });
-    expect(checks[1]).toMatchObject({ verdict: 'off', yours: 'Climbed 3 levels', official: 'Climbed 2 levels' });
+    expect(checks[1]).toMatchObject({ verdict: 'off', yours: 'Climb L3', official: 'Climb L2' });
     expect(checks[2]).toMatchObject({ verdict: 'off', yours: '66' });
     expect(practiceScore(checks)).toEqual({ right: 0, checked: 3 });
   });

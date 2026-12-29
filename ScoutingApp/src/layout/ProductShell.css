@@ -182,14 +182,6 @@
     width: auto;
   }
 
-  .product-shell .fm-scout-hero-actions {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .product-shell .fm-scout-hero-actions .center-btn {
-    grid-column: 1 / -1;
-  }
-
   .product-shell .ps-topbar,
   .product-shell .ps-topbar-search-form {
     min-width: 0;

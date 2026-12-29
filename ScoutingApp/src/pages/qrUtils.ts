@@ -10,6 +10,8 @@
  *   QR string → base64url → inflate → JSON → normalizeEntry
  */
 
+import { MATCH_FIELDS } from '../config/gameFields';
+import { SEASON } from '../config/season';
 import type { SavedScoutingEntry, ScoutFormState } from './scoutingPage.types';
 
 /* ------------------------------------------------------------------ */
@@ -47,39 +49,14 @@ type CompactEntry = {
   rp: number;
   /** notes */
   n: string;
+  /** Season whose form `f` answers. Codes from before this field are 2026. */
+  g?: number;
+  /** Quick tags. */
+  tg?: string[];
 };
 
-/* The canonical form field order for array serialization. */
-const FORM_KEYS: (keyof ScoutFormState)[] = [
-  'auto_mobility',
-  'auto_scored',
-  'auto_missed',
-  'auto_pickups',
-  'auto_cycles',
-  'auto_path_quality_1_5',
-  'teleop_scored',
-  'teleop_missed',
-  'teleop_under_defense_scored',
-  'teleop_under_defense_attempts',
-  'teleop_cycles',
-  'teleop_drops',
-  'intake_failures',
-  'foul_count',
-  'offense_level_1_5',
-  'defense_level_1_5',
-  'field_awareness_1_5',
-  'decision_quality_1_5',
-  'communication_1_5',
-  'anti_defense_level_1_5',
-  'escape_level_1_5',
-  'reroute_level_1_5',
-  'hit_recovery_level_1_5',
-  'bump_crosses',
-  'trench_crosses',
-  'climbed_under_pressure',
-  'protected_zone_risk',
-  'endgame_mode',
-];
+// Answers travel without names, in the season's field order.
+const FORM_KEYS: (keyof ScoutFormState)[] = MATCH_FIELDS.map((field) => field.key);
 
 /* ------------------------------------------------------------------ */
 /*  Encode / decode                                                    */
@@ -113,13 +90,15 @@ function entryToCompact(entry: SavedScoutingEntry): CompactEntry {
     f: packForm(entry.form),
     rp: 0,
     n: entry.notes,
+    g: SEASON.year,
+    ...(entry.tags?.length ? { tg: [...entry.tags] } : {}),
   };
 }
 
 /**
  * Reconstruct a raw entry object from a compact payload.
  * The caller should still run `normalizeEntry()` to ensure all
- * computed fields (points, ratings, etc.) are regenerated.
+ * computed fields (points) are regenerated.
  */
 function compactToRaw(compact: CompactEntry): Record<string, unknown> {
   return {
@@ -135,8 +114,8 @@ function compactToRaw(compact: CompactEntry): Record<string, unknown> {
     station: compact.st,
     form: unpackForm(compact.f),
     notes: compact.n,
-    // id and ratings are intentionally omitted —
-    // normalizeEntry() will assign new id and recompute ratings
+    tags: compact.tg,
+    // id is intentionally omitted: normalizeEntry() assigns a new one
   };
 }
 
@@ -229,7 +208,8 @@ export async function decodeEntryFromQr(qrString: string): Promise<Record<string
     const raw = await decompressBytes(compressed);
     const jsonStr = new TextDecoder().decode(raw);
     const compact = JSON.parse(jsonStr) as CompactEntry;
-    if (compact.v !== 1) return null;
+    // Another season's answers would land on the wrong questions.
+    if (compact.v !== 1 || (compact.g ?? 2026) !== SEASON.year) return null;
     return compactToRaw(compact);
   } catch {
     return null;

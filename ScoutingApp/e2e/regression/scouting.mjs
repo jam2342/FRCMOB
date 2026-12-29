@@ -25,11 +25,12 @@ async function openBoard(ctx, path = BOARD) {
   const page = await ctx.newPage();
   page.on('dialog', (dialog) => dialog.accept().catch(() => {}));
   await page.goto(BASE + path);
-  await page.getByRole('button', { name: /Increase TELEOP FUEL SCORED/i }).first().waitFor({ timeout: 30000 });
+  await page.getByRole('tab', { name: 'Teleop' }).tap({ timeout: 30000 });
+  await page.getByRole('button', { name: /Increase Fuel scored/i }).first().waitFor({ timeout: 30000 });
   return page;
 }
 async function score(page, taps) {
-  for (let i = 0; i < taps; i += 1) await page.getByRole('button', { name: /Increase TELEOP FUEL SCORED/i }).first().tap();
+  for (let i = 0; i < taps; i += 1) await page.getByRole('button', { name: /Increase Fuel scored/i }).first().tap();
 }
 const save = (page) => page.getByRole('button', { name: /^Save/ }).first().tap();
 
@@ -136,7 +137,7 @@ export default [
     },
   },
   {
-    name: 'Clear All during the Undo window stays cleared',
+    name: 'Clear all during the Undo window stays cleared',
     async run(browser) {
       const ctx = await phone(browser, { storage: ANON_PROFILE });
       const page = await openBoard(ctx);
@@ -144,7 +145,7 @@ export default [
       await save(page);
       await sleep(300);
       await page.getByText('Saved', { exact: true }).first().tap();
-      await page.getByRole('button', { name: /Clear All/ }).first().tap();
+      await page.getByRole('button', { name: /Clear all/ }).first().tap();
       await sleep(8000);
       const left = await storedJson(page, LOCAL_ENTRIES);
       check(left.length === 0, `the cleared report came back: ${left.length}`);

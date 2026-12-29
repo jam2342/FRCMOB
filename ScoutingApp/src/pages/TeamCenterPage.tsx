@@ -45,6 +45,7 @@ import { useLiveRefreshSetting } from '../hooks/useLiveRefreshSetting';
 import { MOBILE_LAYOUT_BREAKPOINT, useMobileLayout } from '../hooks/useMobileLayout';
 import { Button, Chip, Stat, Table, type TableColumn } from '../components/ui/primitives';
 import { SEASON_BENCHMARKS } from '../config/season';
+import { fieldName } from '../config/gameFields';
 import { isRobotSignal, officialMetricsNote, plainSignalLabel, ratingRangeLabel, scoreAgainst, signalRankLabel, signedChange } from './teamCenterOfficial';
 import { usePageVisibility } from '../hooks/usePageVisibility';
 import { useSingleFlightPolling, type SingleFlightPollReason } from '../hooks/useSingleFlightPolling';
@@ -309,26 +310,9 @@ function competitionsFromIntel(intel: Record<string, unknown>, teamKey: string):
   };
 }
 
-// Friendly labels for the video-derived auto-scout fields shown in the robot profile.
-const AUTO_SCOUT_FIELD_LABELS: Record<string, string> = {
-  offense_level_1_5: 'Offense (1–5)',
-  defense_level_1_5: 'Defense (1–5)',
-  field_awareness_1_5: 'Field awareness (1–5)',
-  decision_quality_1_5: 'Decision quality (1–5)',
-  teleop_scored: 'Teleop scored',
-  teleop_under_defense_scored: 'Scored under defense',
-  teleop_cycles: 'Teleop cycles',
-  auto_scored: 'Auto scored',
-  auto_missed: 'Auto missed',
-  intake_failures: 'Intake failures',
-  foul_count: 'Fouls',
-  auto_mobility: 'Auto mobility',
-  endgame_mode: 'Endgame',
-};
-
 function humanizeFieldKey(key: string): string {
   return (
-    AUTO_SCOUT_FIELD_LABELS[key] ||
+    fieldName(key) ||
     key.replace(/_1_5$/, ' (1–5)').replace(/_/g, ' ').replace(/^\w/, (c) => c.toUpperCase())
   );
 }

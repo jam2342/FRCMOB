@@ -114,16 +114,17 @@ it.each([{actual:5, expected:'02:35'}, {actual:null, expected:'02:30'}])('uses a
   vi.mocked(getEventSchedule).mockResolvedValue({matches:[row],event_name:'Week 0'} as never);
   const clock = vi.spyOn(Date, 'now').mockReturnValue(now * 1000);
   mount('/scouting?event=2026week0&match=2026week0_qm1&team=frc254');
-  const sync = await screen.findByRole('button', {name:/Sync to Match Clock/});
+  const sync = await screen.findByRole('button', {name:/^Start match clock/});
   await waitFor(() => expect(getEventSchedule).toHaveBeenCalled());
   fireEvent.click(sync);
-  expect(screen.getAllByText(expected).length).toBeGreaterThan(0);
+  expect(await screen.findByRole('button', {name:new RegExp(`^Pause match clock, ${expected}`)})).toBeInTheDocument();
   clock.mockRestore();
 });
 it('has no RP checks: the scouting questions cover them', async () => {
   vi.stubGlobal('matchMedia', () => ({matches:false,addEventListener:vi.fn(),removeEventListener:vi.fn()}));
   mount('/scouting?event=2026week0&match=2026week0_qm1&team=frc254');
-  await screen.findByText('Point Summary');
+  fireEvent.click(await screen.findByRole('tab', {name:'Review'}));
+  expect(screen.getByRole('heading', {name:'Points'})).toBeInTheDocument();
   expect(screen.queryByText('RP Checks')).not.toBeInTheDocument();
   expect(screen.queryByRole('button', {name:/Energized RP|Apply Suggested RP/})).not.toBeInTheDocument();
 });

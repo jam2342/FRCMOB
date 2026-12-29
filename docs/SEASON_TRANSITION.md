@@ -47,10 +47,11 @@ if the two disagree — so bump both together. (Before this existed the timer
 assumed a 150 s match while REBUILT is 160 s.)
 
 ### `ScoutingApp/src/config/gameFields.ts`
-Frontend mirror of the game's scouting form fields: per-field labels, sections,
-and tap `step` increments (REBUILT scored fuel in bursts of 3 → `step: 3`).
-The form state types (`scoutingPage.types.ts`) still name REBUILT fields
-(bump/trench/climb), so a game with different actions needs those types too.
+The scouting form. `MATCH_FIELDS` lists every question: its step (auto, teleop, endgame,
+review), kind, label, points and, for accuracy, whether it counts makes or misses. The form,
+its types, points, QR codes, CSVs and labels all follow the list, so a new game is an edit
+here. `gameFields.test.ts` checks the points against `season_template.json`. Reports from an
+earlier game keep the answers their scouts recorded. `PIT_FORM_SECTIONS` is the pit form.
 
 ---
 
@@ -189,7 +190,7 @@ each worker rebuilds the season (measured 2026-10-18).
       shift_schedule (or `null`)
 - [ ] `schema.py`: new config shape if needed
 - [ ] `season.ts`: year, name, match timing (`npm test` fails until it matches)
-- [ ] `gameFields.ts` + `scoutingPage.types.ts`: frontend form fields
+- [ ] `gameFields.ts`: `MATCH_FIELDS` and `PIT_FORM_SECTIONS`
 - [ ] `auto_scout/specs.py`: add `2027` to all `*_BY_SEASON` dicts +
       `mapper_version_for_season`
 - [ ] `scoring/breakdown.py` + `truth.py`: **new TBA parser**, then add an

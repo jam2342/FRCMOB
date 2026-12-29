@@ -19,6 +19,8 @@ type SurfaceCardProps = {
   // On a phone, a card whose title only repeats the tab just tapped ("Schedule" under the
   // Schedule tab) keeps the title for screen readers and gives the space back.
   hideTitleOnPhone?: boolean;
+  // The same at every width.
+  hideTitle?: boolean;
   // What a page tour points at (`data-tour`); tutorialBlueprints.test.ts checks every hook exists.
   tourId?: string;
 };
@@ -112,6 +114,7 @@ export function SurfaceCard({
   collapsible = false,
   compactable = false,
   hideTitleOnPhone = false,
+  hideTitle = false,
   tourId,
 }: SurfaceCardProps) {
   const [expanded, setExpanded] = useState(false);
@@ -210,7 +213,7 @@ export function SurfaceCard({
         )
       : null;
 
-  const headless = hideTitleOnPhone && isMobileViewport && !right && !canCollapse;
+  const headless = (hideTitle || (hideTitleOnPhone && isMobileViewport)) && !right && !canCollapse;
 
   return (
     <>
