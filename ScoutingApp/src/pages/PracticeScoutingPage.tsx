@@ -77,13 +77,13 @@ export function PracticeScoutingPage() {
       <div className="center-page-container">
         <SurfaceCard
           title={scoutingViewTitle('/scouting/practice')}
-          subtitle="Scout a match that's already been played, then check your report against the official result. Nothing is saved."
+          subtitle="Scout a played match, then check it against the official result. Nothing is saved."
           mobileCollapsible={false}
         >
           <EventPicker label="Event" value={eventKey} onSelect={selectEvent} inputValue={eventInput} onInputChange={setEventInput} onSubmit={commitInput} />
-          {scheduleFailed ? <p className="center-callout warning">Couldn't load this event's matches. Try again in a moment.</p> : null}
+          {scheduleFailed ? <p className="center-callout warning">Couldn't load this event's matches.</p> : null}
           {eventKey && schedule?.eventKey === eventKey && played.length === 0 ? (
-            <p className="center-callout muted">No matches have been played at this event yet. Pick an event with results.</p>
+            <p className="center-callout muted">No matches played here yet. Pick another event.</p>
           ) : null}
           {played.length > 0 ? (
             <div className={styles.pickers}>
@@ -110,16 +110,16 @@ export function PracticeScoutingPage() {
         {practice ? (
           <SurfaceCard
             title={`Scout ${teamNumber(practice.team_key)} · ${practice.label}`}
-            subtitle={`${practice.alliance === 'red' ? 'Red' : 'Blue'} alliance. Watch the robot, count, then check.`}
+            subtitle={`${practice.alliance === 'red' ? 'Red' : 'Blue'} alliance`}
             mobileCollapsible={false}
           >
             {practice.video ? (
               <LiteStreamEmbed src={practice.video.embed_url} title={`Video of ${practice.label}`} className={styles.video} />
             ) : (
-              <p className="center-callout muted">No video of this match is posted yet. Any recording of it works: scout from that.</p>
+              <p className="center-callout muted">No video posted yet. Any recording of it works.</p>
             )}
             {!practice.checkable ? (
-              <p className="center-callout warning">This season's official results don't break down by robot, so there's nothing to check against. Pick a match from the current season.</p>
+              <p className="center-callout warning">No per-robot results for this season. Pick a match from the current one.</p>
             ) : (
               <>
                 <div className={styles.form}>
@@ -140,8 +140,8 @@ export function PracticeScoutingPage() {
           <SurfaceCard
             title={score.checked ? `${score.right} of ${score.checked} right` : 'Checked'}
             subtitle={!score.checked
-              ? 'Nothing official to check this robot against in this match. Try another match.'
-              : score.right === score.checked ? 'Spot on. Try a busier match next.' : 'Watch the moments you missed again, then try another robot.'}
+              ? 'Nothing official to check here. Try another match.'
+              : score.right === score.checked ? 'Spot on. Try a busier match next.' : 'Rewatch what you missed, then try another robot.'}
             mobileCollapsible={false}
           >
             <ul className={styles.checks}>

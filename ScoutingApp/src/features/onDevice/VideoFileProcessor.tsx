@@ -321,9 +321,9 @@ export function VideoFileProcessor({
           detectorRef.current = detector;
         } catch (err) {
           if (isCurrentJob()) {
-            console.warn('Robot detector could not load', err);
+            console.warn('Robot detector didn\'t load', err);
             setStatus('error');
-            setError('The robot detector could not load. Reconnect and choose the video again. Before going offline, prepare the recorder on this device.');
+            setError('The robot detector didn\'t load. Reconnect and choose the video again. Next time, save it for offline first.');
           }
           return;
         }
@@ -343,7 +343,7 @@ export function VideoFileProcessor({
         await new Promise<void>((resolve, reject) => {
           const timer = setTimeout(() => {
             cleanup();
-            reject(new Error('Video did not load. Choose the file again.'));
+            reject(new Error('The video didn\'t load. Choose it again.'));
           }, 15_000);
           const cleanup = () => {
             clearTimeout(timer);

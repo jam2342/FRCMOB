@@ -62,7 +62,7 @@ describe('WhatWeNeedCard', () => {
     vi.mocked(getEventWhatIf).mockRejectedValue(new Error('offline'));
     fireEvent.click(within(screen.getByRole('group', { name: 'Result of QM 41' })).getByRole('radio', { name: 'Win' }));
     await settle();
-    expect(screen.getByText(/Couldn't update this for your latest picks/)).toBeInTheDocument();
+    expect(screen.getByText(/Couldn't update\. Change a match/)).toBeInTheDocument();
   });
 
   it('is not drawn once the quals are over or for a past season', async () => {

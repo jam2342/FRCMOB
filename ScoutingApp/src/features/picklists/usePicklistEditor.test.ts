@@ -140,7 +140,7 @@ describe('picklist draft recovery and shared saves', () => {
     });
     const first = renderHook(() => usePicklistEditor(1));
     act(() => { first.result.current.select(server); first.result.current.edit(note('memory only')); });
-    expect(first.result.current.notice).toContain('storage is full');
+    expect(first.result.current.notice).toContain('Storage is full');
     first.unmount();
     const restored = renderHook(() => usePicklistEditor(1));
     act(() => restored.result.current.select(server));

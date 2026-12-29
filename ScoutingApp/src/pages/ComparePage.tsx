@@ -269,7 +269,7 @@ export function ComparePage() {
 
   const [refreshingCompare, setRefreshingCompare] = useState(false);
 
-  const [statusText, setStatusText] = useState(() => (compareTeamKeys.length > 0 ? '' : 'Add teams to compare.'));
+  const [statusText, setStatusText] = useState('');
   const [errorText, setErrorText] = useState('');
   const [lastUpdatedAt, setLastUpdatedAt] = useState<number | null>(null);
   const [eventPoolVisibleCount, setEventPoolVisibleCount] = useState(120);
@@ -373,7 +373,7 @@ export function ComparePage() {
     } catch (error) {
       if (currentEventKeyRef.current !== selectedEventKey) return true;
       setEventTeams(null);
-      setEventTeamsError((error as Error).message || 'Unable to load event teams for compare.');
+      setEventTeamsError((error as Error).message || 'Couldn\'t load the event\'s teams.');
       return false;
     } finally {
       setLoadingEventTeams(false);
@@ -987,7 +987,7 @@ export function ComparePage() {
             {lastUpdatedAt ? <span className="center-chip">Updated {relativeFromTimestamp(lastUpdatedAt)}</span> : null}
           </div>
 
-          {eventTeamsError ? <p className="center-callout danger" title={eventTeamsError}>Couldn't load this event's teams. Try again in a moment.</p> : null}
+          {eventTeamsError ? <p className="center-callout danger" title={eventTeamsError}>Couldn't load this event's teams.</p> : null}
           {errorText ? <p className="center-callout danger">{errorText}</p> : null}
           {statusText ? <p className="center-callout muted">{statusText}</p> : null}
         </SurfaceCard>
@@ -996,7 +996,7 @@ export function ComparePage() {
           title="Event Team Pool"
           subtitle={
             selectedEventKey
-              ? 'Teams at this event. Tap one to add it.'
+              ? 'Tap a team to add it.'
               : 'Pick an event to see its teams.'
           }
           right={<span className="center-chip">{loadingEventTeams ? 'Loading…' : `${eventTeamPool.length} team${eventTeamPool.length === 1 ? '' : 's'}`}</span>}
@@ -1098,7 +1098,7 @@ export function ComparePage() {
             </div>
           ) : (
             <div className="center-callout muted">
-              <p>Pick two or more teams to compare them side by side.</p>
+              <p>Pick two or more teams.</p>
               {isMobileLayout ? (
                 <button type="button" className="center-btn" onClick={() => setMobileFinderOpen(true)}>
                   Choose teams
@@ -1108,7 +1108,7 @@ export function ComparePage() {
           )}
           {compareTeamKeys.length >= 2 && selectedEventKey ? (
             <p className="center-callout muted">
-              Try these teams as an alliance in <Link to={allianceAdvisorPath}>Alliance Advisor</Link>.
+              Try them as an alliance in <Link to={allianceAdvisorPath}>Alliance Advisor</Link>.
             </p>
           ) : null}
         </SurfaceCard>
@@ -1119,7 +1119,7 @@ export function ComparePage() {
                 above the list they pushed it ~300 px down on a phone. */}
             {/* Every team must load before missing metrics can count as a comparison. */}
             {compareRows.some((row) => row.error) ? (
-              <EmptyState compact type="offline" title="Couldn't load the comparison" description="Try again in a moment." />
+              <EmptyState compact type="offline" title="Couldn't load the comparison" />
             ) : compareRows.some((row) => row.loading || !row.last_updated_at) ? (
               <SkeletonBlock rows={3} compact />
             ) : (
@@ -1151,9 +1151,9 @@ export function ComparePage() {
                     ))}
                   </div>
                 ) : compareRows.length < 2 ? (
-                  <p className="center-callout muted">Add at least 2 teams for highlights.</p>
+                  <p className="center-callout muted">Add a second team for highlights.</p>
                 ) : (
-                  <p className="center-callout muted">No differences to highlight between these teams yet.</p>
+                  <p className="center-callout muted">No differences yet.</p>
                 )}
               </>
             )}

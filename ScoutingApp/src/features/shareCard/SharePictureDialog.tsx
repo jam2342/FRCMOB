@@ -59,10 +59,10 @@ export function SharePictureDialog({ open, onClose, title, render, cardKey, text
     setBusy(true);
     try {
       const outcome = await sharePicture(picture.blob, filename, text, link);
-      if (outcome === 'saved') showToast({ message: 'Sharing isn’t available here, so the picture was saved instead', tone: 'info' });
+      if (outcome === 'saved') showToast({ message: 'Can’t share here, so the picture was saved', tone: 'info' });
       if (outcome !== 'cancelled') onClose();
     } catch {
-      showToast({ message: 'Could not share the picture. Try Save picture.', tone: 'warning' });
+      showToast({ message: 'Couldn’t share. Try Save picture.', tone: 'warning' });
     } finally {
       setBusy(false);
     }
@@ -70,7 +70,7 @@ export function SharePictureDialog({ open, onClose, title, render, cardKey, text
 
   const copyLink = async () => {
     const copied = await copyTextToClipboard(link);
-    showToast({ message: copied ? 'Link copied' : 'Could not copy the link on this device', tone: copied ? 'success' : 'warning' });
+    showToast({ message: copied ? 'Link copied' : 'Couldn’t copy the link', tone: copied ? 'success' : 'warning' });
   };
 
   return (

@@ -1,3 +1,4 @@
+import { CalibrationError } from './calibrationError';
 import { describe, expect, it } from 'vitest';
 
 import { projectPoint, type Mat3 } from './homography';
@@ -261,13 +262,13 @@ describe('estimateInterframeMotionCore (ported from test_on_device_cv.py)', () =
   it('refuses a recording frame with different calibration dimensions', () => {
     const base: Mat3 = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
     expect(() => registerCalibrationFrame(base, texturedImage(480, 360), texturedImage(640, 480)))
-      .toThrow(/Please re-calibrate for this camera size/);
+      .toThrow(CalibrationError);
   });
 
   it('refuses when the first recording frame cannot register to calibration', () => {
     const base: Mat3 = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
     const blank: GrayImage = { data: new Float32Array(320 * 240), width: 320, height: 240 };
     expect(() => registerCalibrationFrame(base, blank, blank))
-      .toThrow(/Could not register.*Please re-calibrate/);
+      .toThrow(CalibrationError);
   });
 });

@@ -150,7 +150,7 @@ export function AllianceAdvisorPage() {
       if (generation === teamsGeneration.current) setEventTeams(payload);
     } catch (err) {
       if (generation !== teamsGeneration.current) return;
-      setErrorText((err as Error).message || 'Failed to load event teams.');
+      setErrorText((err as Error).message || 'Couldn\'t load the teams.');
       setEventTeams(null);
     } finally {
       if (generation === teamsGeneration.current) setLoadingTeams(false);
@@ -169,7 +169,7 @@ export function AllianceAdvisorPage() {
   /* --- Run selection model --- */
   const runSelectionModel = useCallback(async () => {
     if (!eventKey || teamPool.length < 6) {
-      setErrorText('Need an event with at least 6 teams to run the selection model.');
+      setErrorText('Needs an event with at least 6 teams.');
       return;
     }
     const generation = ++modelGeneration.current;
@@ -186,7 +186,7 @@ export function AllianceAdvisorPage() {
       if (generation !== modelGeneration.current) return;
       setSelectionModel(result.selection_model ?? null);
       if (!result.selection_model) {
-        setErrorText('The selection model was not returned. The event may not have enough data.');
+        setErrorText('Not enough data for this event yet.');
       }
     } catch (err) {
       if (generation !== modelGeneration.current) return;
@@ -381,7 +381,6 @@ export function AllianceAdvisorPage() {
         {/* ---- Event Selection ---- */}
         <SurfaceCard tourId="advisor-head"
           title={viewTitle(COMPARE_VIEWS, '/compare/alliance-advisor')}
-          subtitle="Build an alliance and see who fits it best."
           mobileCollapsible={false}
         >
           <EventPicker
@@ -413,7 +412,7 @@ export function AllianceAdvisorPage() {
         {teamPool.length > 0 ? (
           <SurfaceCard tourId="advisor-selection"
             title="Selection Model"
-            subtitle="Simulates alliance selection to predict who gets picked."
+            subtitle="Predicts who gets picked."
           >
             <CardBody>
               <div className={styles.actions}>
@@ -476,8 +475,8 @@ export function AllianceAdvisorPage() {
         {selectionModel && selectionModel.top_desirability.length > 0 ? (
           <SurfaceCard
             expandable
-            title="Team Desirability Rankings"
-            subtitle={`${selectionModel.top_desirability.length} team${selectionModel.top_desirability.length === 1 ? '' : 's'} ranked by selection desirability. ${selectionModel.simulations.toLocaleString()} simulation${selectionModel.simulations === 1 ? '' : 's'}.`}
+            title="Team Desirability"
+            subtitle={`${selectionModel.top_desirability.length} team${selectionModel.top_desirability.length === 1 ? '' : 's'} · ${selectionModel.simulations.toLocaleString()} simulation${selectionModel.simulations === 1 ? '' : 's'}.`}
             right={
               <Chip tone={selectionModel.rank_source === 'tba' ? 'accent' : 'neutral'}>
                 {selectionModel.rank_source === 'tba' ? 'TBA Rankings' : 'Model Rankings'}
@@ -498,9 +497,9 @@ export function AllianceAdvisorPage() {
           </SurfaceCard>
         ) : null}
 
-        {/* ---- Expected Alliance Board ---- */}
+        {/* ---- Expected Alliances ---- */}
         {allianceBoard.length > 0 ? (
-          <SurfaceCard title="Expected Alliance Board">
+          <SurfaceCard title="Expected Alliances">
             <div className={styles.allianceGrid}>
               {allianceBoard.map((alliance, idx) => (
                 <AllianceCard
@@ -521,7 +520,7 @@ export function AllianceAdvisorPage() {
           Object.keys(selectionModel.first_round_seed_pick_probabilities).length > 0 ? (
           <SurfaceCard
             expandable
-            title="First-Round Pick Probabilities"
+            title="First-Round Picks"
             collapsible
           >
             <Table
@@ -605,8 +604,8 @@ export function AllianceAdvisorPage() {
               {builderResult?.unavailable ? (
                 <p className={styles.note}>
                   {builderResult.unavailable === 'too_few_teams'
-                    ? 'This event has too few teams to compare alliances.'
-                    : 'Alliances are only analysed for the current, rated season.'}
+                    ? 'Too few teams to compare alliances.'
+                    : 'Only works for the current season.'}
                 </p>
               ) : builderResult && builderResult.vs_strong && builderResult.vs_typical ? (
                 <div className={styles.stack}>

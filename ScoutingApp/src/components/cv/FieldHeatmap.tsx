@@ -172,7 +172,7 @@ export function FieldHeatmap({ data, className, showGrid = true }: Props) {
       <div className={`field-heatmap ${className ?? ''}`}>
         <div className="field-heatmap__empty">
           <div className="field-heatmap__empty-title">No Position Data</div>
-          <div>This team has no field-coordinate tracking data for this event yet.</div>
+          <div>No tracking data for this team here yet.</div>
         </div>
       </div>
     );

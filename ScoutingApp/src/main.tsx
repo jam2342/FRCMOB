@@ -100,7 +100,7 @@ void bootstrap().catch(() => {
   const root = document.getElementById('root')!;
   root.replaceChildren();
   const message = document.createElement('p');
-  message.textContent = 'FRCMOB could not unlock your saved team access. Your saved work is still here. Restart or try again.';
+  message.textContent = 'Couldn\'t unlock your team access. Your work is still here. Restart or try again.';
   const retry = document.createElement('button');
   retry.textContent = 'Try again';
   retry.onclick = () => window.location.reload();

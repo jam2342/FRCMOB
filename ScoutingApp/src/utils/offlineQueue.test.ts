@@ -93,7 +93,7 @@ describe('replaying queued writes', () => {
       },
     });
     try {
-      await expect(queue.enqueue({ method: 'POST', url: '/api/pit-scouting', body: '{}', headers: {} })).rejects.toThrow(/could not be saved/);
+      await expect(queue.enqueue({ method: 'POST', url: '/api/pit-scouting', body: '{}', headers: {} })).rejects.toThrow(/Not saved on this phone/);
     } finally {
       Object.defineProperty(window, 'localStorage', descriptor);
     }

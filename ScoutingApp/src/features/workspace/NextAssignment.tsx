@@ -32,7 +32,7 @@ export function NextAssignment({
   list,
   current,
   onScout,
-  emptyText = 'No matches assigned to you yet. Your team lead assigns them on the Assignments page.',
+  emptyText = 'Nothing assigned to you yet.',
   showAllHref,
 }: {
   eventKey: string;

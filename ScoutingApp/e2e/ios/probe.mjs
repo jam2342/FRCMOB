@@ -71,7 +71,7 @@ window.fetch = (input, options) => {
   return original(input, options);
 };
 const module = await import('/assets/${offlineAsset}');
-const prepare = Object.values(module).find(fn => typeof fn === 'function' && String(fn).includes('Team changed during the download') && String(fn).includes('steps:'));
+const prepare = Object.values(module).find(fn => typeof fn === 'function' && String(fn).includes('team changed mid-download') && String(fn).includes('steps:'));
 check(prepare, 'Preparation export missing');
 const saved = await prepare('2026arc', () => {});
 const pack = JSON.parse(localStorage.getItem('frcmob_offline_pack_v2:2026arc'));
@@ -121,7 +121,7 @@ const assignments = [...document.querySelectorAll('select[aria-label^="Assign tr
 for (const select of assignments) {Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(select, select.options[1].value); select.dispatchEvent(new Event('change',{bubbles:true})); await pause(100);}
 const finish = [...document.querySelectorAll('button')].find(b => b.textContent.startsWith('Finish & sync'));
 check(finish && !finish.disabled, 'finish disabled'); finish.click();
-await until(() => document.body.innerText.includes('Saved on this device.'), 'local-first save');
+await until(() => document.body.innerText.includes('Saved on this device.') || document.body.innerText.includes('Saved. '), 'local-first save');
 const db = await openDB(); const sessions = await transact(db, 'readonly', store => store.getAll()); db.close();
 const saved = sessions.filter(row => row.matchKey === '2026test_qm1' && row.id !== 'simulator-smoke-recording').at(-1);
 check(saved && !saved.synced && saved.payload.schemaVersion === 'on_device_session_v2', 'stored recording');

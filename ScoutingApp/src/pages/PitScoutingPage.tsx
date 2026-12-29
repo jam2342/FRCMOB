@@ -42,7 +42,7 @@ function PitScoutingWorkspacePage() {
   }, [linkedTeam, pit.teams, pit.eventKey]);
 
   const discardUnsaved = (action: string) =>
-    !(pit.formDirty && !pit.draftStored && !window.confirm(`This draft could not be saved on your device. Discard it and ${action}?`));
+    !(pit.formDirty && !pit.draftStored && !window.confirm(`This draft isn't saved. Discard it and ${action}?`));
 
   const eventPicker = (close: () => void) => (
     <EventPicker
@@ -78,7 +78,6 @@ function PitScoutingWorkspacePage() {
         ) : (
           <SurfaceCard tourId="pit-head"
             title={scoutingViewTitle('/scouting/pit')}
-            subtitle="Robot specs, claimed capabilities, and photos — one entry per team."
             mobileCollapsible={false}
             right={
               pit.completion.total > 0 ? (

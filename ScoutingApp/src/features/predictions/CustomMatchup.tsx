@@ -11,7 +11,7 @@ type Lineup = Record<Side, [string, string, string]>;
 const EMPTY: Lineup = { red: ['', '', ''], blue: ['', '', ''] };
 
 const UNAVAILABLE: Record<NonNullable<EventMatchupResponse['unavailable']>, string> = {
-  season_not_rated: 'FRCMOB ratings start in 2026, so earlier seasons have no predictions.',
+  season_not_rated: 'No predictions before 2026.',
   season_frozen: 'This season is finished and kept as it ended; match-ups are for the current season.',
   no_prediction: 'The model has nothing on these teams yet.',
 };
@@ -46,7 +46,7 @@ export function CustomMatchup({ eventKey, teamKeys }: Props) {
     setFailed('');
     getEventMatchup(eventKey, lineup.red, lineup.blue, playoff)
       .then((data) => { if (live) setResult({ query, data }); })
-      .catch((err: Error) => { if (live) setFailed(err.message || 'Could not predict this match-up.'); });
+      .catch((err: Error) => { if (live) setFailed(err.message || 'Couldn\'t predict this one.'); });
     return () => { live = false; };
     // `query` stands for the lineup and the playoff switch.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -62,7 +62,7 @@ export function CustomMatchup({ eventKey, teamKeys }: Props) {
   };
 
   return (
-    <SurfaceCard tourId="predictions-custom" title="Custom match-up" subtitle="Any six teams here, as if they played now." compactable>
+    <SurfaceCard tourId="predictions-custom" title="Custom match-up" subtitle="Any six teams, as if they played now." compactable>
       <div className={styles.sides}>
         {(['red', 'blue'] as const).map((side) => (
           <fieldset key={side} className={`${styles.side} ${styles[side]}`}>
@@ -118,7 +118,7 @@ function MatchupResult({ data }: { data: EventMatchupResponse }) {
       </div>
       <p className={styles.verdict}>{verdict}</p>
       {(data.matches_seen ?? 3) < 3 ? (
-        <p className={styles.note}>Some of these teams have played fewer than three matches here, so this is less certain.</p>
+        <p className={styles.note}>Less certain: some of these teams have played fewer than three matches here.</p>
       ) : null}
     </div>
   );

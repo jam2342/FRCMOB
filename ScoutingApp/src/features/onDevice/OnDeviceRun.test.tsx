@@ -138,7 +138,7 @@ describe('OnDeviceRun match lifecycle', () => {
     // A new event clears the old event's match, so type one that doesn't belong to it.
     fireEvent.change(screen.getByPlaceholderText('e.g. 2026txhou_qm1'), { target: { value: '2026test_qm2' } });
     fireEvent.click(screen.getByRole('button', { name: 'Load match teams' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('event key must match');
+    expect(await screen.findByRole('alert')).toHaveTextContent("isn't from this event");
     expect(getEventSchedule).toHaveBeenCalledTimes(2);
   });
 
@@ -389,7 +389,7 @@ describe('OnDeviceRun match lifecycle', () => {
       return put.apply(this, args);
     });
     fireEvent.click(screen.getByRole('button', { name: 'Save & view results (1)' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('could not be saved on this phone');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Not saved. Keep this page open');
     expect(screen.getByLabelText('Assign track 0 to a team')).toHaveValue('frc1');
     expect(screen.getByRole('button', { name: 'Save & view results (1)' })).toBeEnabled();
     expect(syncOnDeviceSession).not.toHaveBeenCalled();

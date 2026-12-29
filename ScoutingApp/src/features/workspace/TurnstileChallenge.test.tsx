@@ -29,7 +29,7 @@ describe('Turnstile workspace challenge', () => {
     act(() => options.callback('next-token'));
     act(() => options['error-callback']());
     expect(onToken).toHaveBeenLastCalledWith(null);
-    expect(screen.getByRole('status')).toHaveTextContent('could not finish');
+    expect(screen.getByRole('status')).toHaveTextContent("didn't finish");
     fireEvent.click(screen.getByRole('button', { name: 'try again' }));
     await waitFor(() => expect(renderWidget).toHaveBeenCalledTimes(2));
     expect(removeWidget).toHaveBeenCalledWith('widget-1');
@@ -54,7 +54,7 @@ describe('Turnstile workspace challenge', () => {
     const script = document.querySelector<HTMLScriptElement>('script[src*="challenges.cloudflare.com"]');
     expect(script?.src).toBe('https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit');
     await act(async () => script?.dispatchEvent(new Event('error')));
-    expect(screen.getByRole('status')).toHaveTextContent('could not finish');
+    expect(screen.getByRole('status')).toHaveTextContent("didn't finish");
     expect(onToken).toHaveBeenLastCalledWith(null);
     window.turnstile = { render: renderWidget, remove: removeWidget };
     fireEvent.click(screen.getByRole('button', { name: 'try again' }));

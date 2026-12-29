@@ -209,9 +209,9 @@ function TopListPlaceholder({ rows, label }: { rows: number; label: string }) {
 
 function RankingsEmpty({ failed, loading, finished }: { failed: boolean; loading: boolean; finished: boolean }) {
   if (loading) return <EmptyState compact title="Loading rankings" description="Getting the latest standings." />;
-  if (failed) return <EmptyState compact type="offline" title="Couldn't load rankings" description="They load again on the next refresh." />;
-  if (finished) return <EmptyState compact title="No qualification rankings" description="This event didn't publish qualification rankings." />;
-  return <EmptyState compact title="No rankings yet" description="Rankings appear once qualification matches are played." />;
+  if (failed) return <EmptyState compact type="offline" title="Couldn't load rankings" />;
+  if (finished) return <EmptyState compact title="No qualification rankings" />;
+  return <EmptyState compact title="No rankings yet" description="They start with the first qual." />;
 }
 
 function defaultBreakdownStage(hasQualifying: boolean, hasKnockout: boolean): BreakdownStage {
@@ -728,12 +728,12 @@ export function EventsPage() {
           if (cancelled) return;
           setSuggestedEvents(fallbackEvents);
           if (fallbackEvents.length === 0) {
-            setStatusText((error as Error).message || 'Unable to load events.');
+            setStatusText((error as Error).message || 'Couldn\'t load events.');
           } else {
             setStatusText('Using seasonal search fallback.');
           }
         } catch {
-          setStatusText((error as Error).message || 'Unable to load events.');
+          setStatusText((error as Error).message || 'Couldn\'t load events.');
         }
       } finally {
         if (!cancelled) setLoadingSuggested(false);
@@ -1269,7 +1269,7 @@ export function EventsPage() {
       setEventAlliancesError('');
       return true;
     } catch (error) {
-      const message = (error as Error).message || 'Unable to load alliance selections.';
+      const message = (error as Error).message || 'Couldn\'t load alliances.';
       const likelyNotConfigured = message.toLowerCase().includes('not configured');
       setEventAlliances([]);
       setEventAlliancesLastModified(null);
@@ -1401,7 +1401,7 @@ export function EventsPage() {
     ));
     void downloadCsv(`${selectedEventKey || 'event'}-alliances.csv`, headers, rows)
       .then(exported => setAllianceActionStatus(exported ? 'Alliance CSV export ready.' : 'Export cancelled.'))
-      .catch(() => setAllianceActionStatus('The alliance file could not be exported. Please try again.'));
+      .catch(() => setAllianceActionStatus('Export failed. Try again.'));
   }
 
   const eventAlliancesUpdatedLabel = useMemo(() => {
@@ -1661,10 +1661,10 @@ export function EventsPage() {
             );
           } else if (resolved.events.length > 0 && regionFilter !== 'all') {
             setStatusText(
-              `Found matches for "${query}", but none in ${regionLabel(regionFilter)}. Switch region to All Regions to view them.`,
+              `Found matches for "${query}", but none in ${regionLabel(regionFilter)}. Try All Regions.`,
             );
           } else {
-            setStatusText(`No event match found for "${query}".`);
+            setStatusText(`No event found for "${query}".`);
           }
         }
       } catch (error) {
@@ -1876,7 +1876,7 @@ export function EventsPage() {
   const eventHeaderName = eventScheduleName || eventTeams?.event_name || (selectedEventKey ? eventName(selectedEventKey) : 'Event Center');
   // Where and when, instead of the raw event key under the name.
   const eventHeaderSubtitle = useMemo(() => {
-    if (!selectedEventKey) return 'Select an event from Finder';
+    if (!selectedEventKey) return 'Pick an event';
     const known = mergeEventLists(calendarSeasonEvents, suggestedEvents).find((event) => event.event_key === selectedEventKey);
     const place = [known?.city, known?.state_prov, known?.country].filter(Boolean).join(', ');
     return place || undefined;
@@ -1939,7 +1939,6 @@ export function EventsPage() {
                   <EmptyState
                     compact
                     title="No matching events"
-                    description="No matching events found."
                   />
                 )
               ) : null}
@@ -1967,7 +1966,7 @@ export function EventsPage() {
                 </div>
               ) : null}
               {!loadingSuggested && visibleSuggestedEvents.length === 0 ? (
-                <EmptyState compact title="Nothing to suggest right now" description="Search for any event above." />
+                <EmptyState compact title="No suggestions" description="Search above." />
               ) : null}
               {visibleSuggestedEvents.map((event) => (
                 <button
@@ -2103,11 +2102,11 @@ export function EventsPage() {
                   <strong>{eventStatusShown}</strong>
                 </div>
               </div>
-              {eventError ? <p className="fm-event-header-error" title={eventError}>Some of this event's data didn't load. It retries on its own.</p> : null}
+              {eventError ? <p className="fm-event-header-error" title={eventError}>Some data didn't load. Retrying.</p> : null}
               {/* Only once loading is done: the schedule arrives before the team list,
                   so the notice flashed in and out on every load. */}
               {usingScheduleFallbackTeams && !firstEventLoad ? (
-                <p className="fm-event-header-notice">Using roster from published match schedule.</p>
+                <p className="fm-event-header-notice">Teams from the match schedule.</p>
               ) : null}
               <SegmentedTabs tourId="events-tabs"
                 swipe
@@ -2164,9 +2163,9 @@ export function EventsPage() {
                 : 'Event sync requires an active admin session.'}
             </p>
           ) : null}
-          {eventError ? <EmptyState compact type="offline" title="Couldn't load everything" description="Some of this event&apos;s data didn&apos;t load. It retries on its own." /> : null}
+          {eventError ? <EmptyState compact type="offline" title="Some data didn't load" description="Retrying." /> : null}
           {usingScheduleFallbackTeams && !firstEventLoad ? (
-            <p className="center-callout muted helper-text">Team history unavailable, using roster from published match schedule.</p>
+            <p className="center-callout muted helper-text">Teams from the match schedule.</p>
           ) : null}
           <div className="center-tabs-header">
             <SegmentedTabs tourId="events-tabs"
@@ -2185,14 +2184,14 @@ export function EventsPage() {
 
         {/* ── Mobile: no-event-selected fallback ── */}
         {isMobileLayout && !selectedEventKey ? (
-          <SurfaceCard title="No Event Selected" subtitle="Pick an event in the Finder.">
-            <EmptyState compact title="No event selected" description={`${CURRENT_SEASON_YEAR} first, ${FALLBACK_SEASON_YEAR} fallback.`} />
+          <SurfaceCard title="No event selected">
+            <EmptyState compact title="Pick one in the Finder" />
           </SurfaceCard>
         ) : null}
 
         {!isMobileLayout && !selectedEventKey ? (
-          <SurfaceCard title="No Event Selected" subtitle="Pick an event in the Finder.">
-            <EmptyState compact title="No event selected" description={`${CURRENT_SEASON_YEAR} first, ${FALLBACK_SEASON_YEAR} fallback.`} />
+          <SurfaceCard title="No event selected">
+            <EmptyState compact title="Pick one in the Finder" />
           </SurfaceCard>
         ) : null}
 
@@ -2206,7 +2205,6 @@ export function EventsPage() {
                 <div className="fm-top-card">
                   <div className="fm-top-card-header">
                     <h4>Top Rankings</h4>
-                    <p>Current leaderboard</p>
                   </div>
                   {rankingRows.length === 0 && firstEventLoad && !eventRankings ? (
                     <TopListPlaceholder rows={6} label="Loading rankings" />
@@ -2236,7 +2234,7 @@ export function EventsPage() {
                   {topFuelTeams.length === 0 && firstEventLoad ? (
                     <TopListPlaceholder rows={5} label="Loading fuel rates" />
                   ) : topFuelTeams.length === 0 ? (
-                    <EmptyState compact title="No fuel metrics yet" description="Fuel rates show up once matches are played." />
+                    <EmptyState compact title="No fuel rates yet" />
                   ) : (
                     <ul className="fm-top-list">
                       {topFuelTeams.map((team, idx) => (
@@ -2285,7 +2283,7 @@ export function EventsPage() {
 
             <SurfaceCard title="Top Fuel Rate" compactable>
               {topFuelTeams.length === 0 ? (
-                <EmptyState compact title="No fuel metrics yet" description="Fuel rates show up once matches are played." />
+                <EmptyState compact title="No fuel rates yet" />
               ) : (
                 <ul className="center-simple-list">
                   {topFuelTeams.map((team) => (
@@ -2315,9 +2313,9 @@ export function EventsPage() {
             ) : null}
             {!firstEventLoad && eventSchedule.length === 0 ? (
               eventError ? (
-                <EmptyState compact type="offline" title="Couldn't load the schedule" description="It retries on its own." />
+                <EmptyState compact type="offline" title="Couldn't load the schedule" description="Retrying." />
               ) : (
-                <EmptyState compact title="Schedule not posted yet" description="Matches show up here as soon as the event publishes them." />
+                <EmptyState compact title="Schedule not posted yet" />
               )
             ) : null}
             <div className="center-list-stack">
@@ -2774,7 +2772,6 @@ export function EventsPage() {
                   <EmptyState
                     compact
                     title="Alliances not posted yet"
-                    description="Alliance selections will appear here once published."
                   />
                 ) : null}
                 {allianceSelectionRows.length > 0 ? (
@@ -2809,7 +2806,7 @@ export function EventsPage() {
               </header>
               {eventAwardsError ? <EmptyState compact type="offline" title="Awards unavailable" description={eventAwardsError} /> : null}
               {!eventAwardsError && (eventAwards?.count ?? 0) === 0 ? (
-                <EmptyState compact title="No awards yet" description="Awards show up here as they're announced." />
+                <EmptyState compact title="No awards yet" />
               ) : null}
               {breakdownAwardRows.length > 0 ? (
                 <div className="event-awards-grid">
@@ -2938,8 +2935,8 @@ export function EventsPage() {
               hideTitleOnPhone
               title="Teams"
               subtitle={isMobileLayout
-                ? "Fuel from this event's matches; rating and points from the whole season."
-                : "Fuel, auto and climb from this event's matches; rating and points per match from the whole season so far."}
+                ? "Fuel is from this event; rating and points from the whole season."
+                : "Fuel, auto and climb are from this event; rating and points from the whole season."}
               compactable
             >
             {firstEventLoad && eventTeamRows.length === 0 ? (
@@ -2948,7 +2945,7 @@ export function EventsPage() {
               </div>
             ) : null}
             {!firstEventLoad && eventTeamRows.length === 0 ? (
-              <EmptyState compact title="Teams not listed yet" description="They show up once the event publishes its team list." />
+              <EmptyState compact title="Teams not listed yet" />
             ) : null}
             {eventTeamRows.length > 0 ? (
               <>

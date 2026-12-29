@@ -46,7 +46,7 @@ function EvidenceBody({
   heatmapError,
 }: Omit<AutoScoutEvidencePanelProps, 'open' | 'mobile' | 'onClose'>) {
   if (!fieldName || !draft) {
-    return <p className="center-callout muted">Select an auto-filled field to inspect its evidence.</p>;
+    return <p className="center-callout muted">Pick an auto-filled field to see its evidence.</p>;
   }
   const confidence = draft.field_confidence?.[fieldName];
   const refs = draft.field_evidence_refs?.[fieldName] || [];
@@ -65,7 +65,7 @@ function EvidenceBody({
         heatmapData.total_points > 0 ? (
           <FieldHeatmap data={heatmapData} />
         ) : (
-          <p className="center-callout muted">No recorded positions for this robot in this match.</p>
+          <p className="center-callout muted">No recorded positions.</p>
         )
       ) : null}
 
@@ -85,7 +85,7 @@ function EvidenceBody({
             ))}
           </div>
         )) : (
-          <p className="center-callout muted">No supporting details were recorded for this field. Check it manually before saving.</p>
+          <p className="center-callout muted">No evidence recorded. Check this field yourself.</p>
         )}
       </div>
     </div>

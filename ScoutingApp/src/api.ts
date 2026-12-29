@@ -1125,11 +1125,11 @@ export type OpsDashboardResponse = {
 // (e.g. "That scout already has this match"), so they pass through; raw bodies, HTML error
 // pages and stack traces don't.
 function friendlyStatusMessage(status: number): string {
-  if (status === 401 || status === 403) return "You don't have access to this. If you're on a team, rejoin its workspace.";
-  if (status === 404) return "That wasn't found. It may not be published yet.";
-  if (status === 408 || status === 504) return "The server took too long to answer. Try again.";
-  if (status === 429) return "Too many requests at once. Wait a moment and try again.";
-  if (status >= 500) return "The server had a problem. Try again in a minute.";
+  if (status === 401 || status === 403) return "No access. If you're on a team, rejoin its workspace.";
+  if (status === 404) return "Not found, or not published yet.";
+  if (status === 408 || status === 504) return "The server is slow. Try again.";
+  if (status === 429) return "Too many requests. Wait a moment.";
+  if (status >= 500) return "Server problem. Try again in a minute.";
   return "That didn't work. Try again.";
 }
 
@@ -1936,8 +1936,8 @@ async function apiFetch(input: string, init?: ApiFetchInit): Promise<Response> {
         });
         throw new QueuedForSyncError(
           offline
-            ? "You are offline. The request has been queued and will be sent when you reconnect."
-            : "The connection dropped. This was queued and will be sent automatically.",
+            ? "You're offline. This will send when you reconnect."
+            : "Connection dropped. This will send on its own.",
         );
       }
       throw err;
@@ -3715,7 +3715,7 @@ export async function getWorkspaceSignupPolicy(): Promise<WorkspaceSignupPolicy>
   if (!res.ok) throw new Error(await readError(res));
   const payload = await res.json() as WorkspaceSignupPolicy;
   if (typeof payload.required !== 'boolean' || (payload.site_key !== null && typeof payload.site_key !== 'string')) {
-    throw new Error('Workspace signup is temporarily unavailable. Try again later.');
+    throw new Error('Can\'t create workspaces right now. Try later.');
   }
   return payload;
 }

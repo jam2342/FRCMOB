@@ -130,7 +130,7 @@ export function StrategyBoard({ matchKey, ourAlliance }: Props) {
             dirty.current = false;
             adopt(result.board);
             setStatus('saved');
-            showToast({ message: 'A teammate changed this plan. You’re seeing theirs now.', tone: 'info' });
+            showToast({ message: 'A teammate changed this plan. Showing theirs.', tone: 'info' });
             return;
           }
           version.current = result.board.version;
@@ -225,10 +225,10 @@ export function StrategyBoard({ matchKey, ourAlliance }: Props) {
     : status === 'saving'
       ? 'Saving…'
       : status === 'error'
-        ? 'Couldn’t reach the server. Your drawing is kept here until it can save.'
+        ? 'Offline. Your drawing is kept here until it can save.'
         : updatedBy
-          ? `Shared with your team · last saved by ${updatedBy}`
-          : 'Shared with your team. Draw to start the plan.';
+          ? `Last saved by ${updatedBy}`
+          : 'Draw to start. Your team sees it.';
 
   return (
     <div className={styles.board}>
@@ -283,7 +283,7 @@ export function StrategyBoard({ matchKey, ourAlliance }: Props) {
         />
       </div>
       <div className={styles.footer}>
-        <p className={styles.status} role="status">{full ? 'This plan is full. Undo or clear to draw more.' : statusText}</p>
+        <p className={styles.status} role="status">{full ? 'Full. Undo or clear to draw more.' : statusText}</p>
         <span className={styles.actions}>
           <Button size="sm" variant="quiet" disabled={!strokes.length} onClick={() => commit(strokes.slice(0, -1))}>Undo</Button>
           <Button
@@ -291,7 +291,7 @@ export function StrategyBoard({ matchKey, ourAlliance }: Props) {
             variant="quiet"
             disabled={!strokes.length}
             onClick={() => {
-              if (window.confirm('Clear the whole plan for everyone on your team?')) commit([]);
+              if (window.confirm('Clear the plan for your whole team?')) commit([]);
             }}
           >
             Clear

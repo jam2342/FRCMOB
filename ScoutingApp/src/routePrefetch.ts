@@ -57,14 +57,14 @@ export async function appShellReadyOffline(): Promise<boolean> {
 // assets. Service-worker cache writes are asynchronous; this waits for readback.
 export async function prepareAppShellOffline(): Promise<void> {
   if (isNativeApp()) return;
-  if (typeof caches === 'undefined') throw new Error('This browser cannot save app pages for offline use.');
+  if (typeof caches === 'undefined') throw new Error('This browser can\'t save pages for offline use.');
   for (const load of ROUTE_LOADERS) await load();
   const urls = new Set<string>([
     '/', '/record.html', '/icon.svg', '/icons/icon-192.png',
     '/fonts/ibm-plex-sans-latin.woff2', '/fonts/ibm-plex-sans-latin-ext.woff2',
   ]);
   const entry = currentEntry();
-  if (!entry) throw new Error('The app entry file could not be identified.');
+  if (!entry) throw new Error('Couldn\'t find the app files to save.');
   urls.add(entry);
   for (const item of performance.getEntriesByType('resource')) {
     const url = new URL(item.name);
@@ -81,7 +81,7 @@ export async function prepareAppShellOffline(): Promise<void> {
   }
   const absoluteUrls = [...urls].map((url) => new URL(url, location.href).href);
   localStorage.setItem(shellManifestKey, JSON.stringify({ entry, urls: absoluteUrls }));
-  if (!(await appShellReadyOffline())) throw new Error('Some app pages did not finish saving. Try again on Wi-Fi.');
+  if (!(await appShellReadyOffline())) throw new Error('Some pages didn\'t finish saving. Try again on Wi-Fi.');
 }
 
 type NetworkInformationLike = { saveData?: boolean; effectiveType?: string };

@@ -15,7 +15,7 @@ describe('last season in Team Center', () => {
     const previous = previousSeasonFromIntel(intel);
     expect(previous).toMatchObject({ season: 2026, rating: 83.17, rank: 1, fieldSize: 42 });
     expect(previousSeasonText(previous!)).toBe(
-      "Last season (2026 · REBUILT): 83.2, 1st of 42 at Lake Superior Regional. A different game, so it doesn't compare with this season.",
+      "Last season (2026 · REBUILT): 83.2, 1st of 42 at Lake Superior Regional. Different game, so it doesn't compare.",
     );
   });
 

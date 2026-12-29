@@ -15,7 +15,7 @@ describe('PastSeasonBanner', () => {
   it('labels a rated past season and a season without ratings', () => {
     expect(pastSeasonNote('2026mndu', 2027)).toBe("2026 season · REBUILT · final ratings. They don't compare with 2027.");
     expect(pastSeasonNote('2025mndu', 2026)).toBe(
-      '2025 season · REEFSCAPE. FRCMOB ratings start in 2026, so this event has results but no ratings or predictions.',
+      '2025 season · REEFSCAPE. Results only: ratings start in 2026.',
     );
   });
 

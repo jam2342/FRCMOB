@@ -145,7 +145,7 @@ describe('VideoFileProcessor lifecycle', () => {
       await Promise.resolve();
     });
     await act(async () => { await vi.advanceTimersByTimeAsync(15_000); });
-    expect(container.textContent).toContain('Video did not load. Choose the file again.');
+    expect(container.textContent).toContain('The video didn\'t load. Choose it again.');
     expect(input.disabled).toBe(false);
     expect(revokeObjectURL).toHaveBeenCalledWith('blob:match-video');
     expect(document.body.querySelector('video')).toBeNull();

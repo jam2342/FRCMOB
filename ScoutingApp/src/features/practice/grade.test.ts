@@ -13,7 +13,7 @@ describe('gradePractice', () => {
   it('marks climbs right or wrong and fuel as plausible', () => {
     const checks = gradePractice(answers(), practice({}));
     expect(checks.map((c) => [c.id, c.verdict])).toEqual([['auto-climb', 'right'], ['endgame', 'right'], ['fuel', 'plausible']]);
-    expect(checks[2].note).toBe('That’s 40% of the alliance’s fuel. Only the alliance total is official, so this can’t be checked exactly.');
+    expect(checks[2].note).toBe('40% of the alliance’s fuel. Only the alliance total is official.');
     expect(practiceScore(checks)).toEqual({ right: 2, checked: 2 });
   });
 

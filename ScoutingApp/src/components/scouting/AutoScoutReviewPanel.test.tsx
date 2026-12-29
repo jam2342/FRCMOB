@@ -33,10 +33,10 @@ describe('AutoScoutReviewPanel wording', () => {
 
     renderPanel(draft);
 
-    expect(screen.getByText(/still being processed on this device/i)).toBeInTheDocument();
+    expect(screen.getByText(/still processing/i)).toBeInTheDocument();
     expect(screen.getByText(/older app version/i)).toBeInTheDocument();
     expect(screen.getByText(/accept a phone recording/i)).toBeInTheDocument();
-    expect(screen.getByText(/scout this match manually/i)).toBeInTheDocument();
+    expect(screen.getByText(/scout by hand/i)).toBeInTheDocument();
     expect(screen.queryByText(/pipeline|queued|run_kind|fallback model/i)).toBeNull();
   });
 });

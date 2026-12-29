@@ -38,19 +38,19 @@ export function BestNextPick({ eventKey, partners, onOpenTeam, exclude }: Props)
   const who = partners.map((t) => `#${teamNumberFromTeamKey(t)}`).join(' + ');
   const subtitle = partners.length
     ? `With ${who}: chance to beat a strong alliance here${data?.assumed_third ? ` (third robot: a typical one, #${teamNumberFromTeamKey(data.assumed_third)})` : ''}`
-    : 'Pick a captain above to see who fits best.';
+    : undefined;
 
   return (
     <SurfaceCard tourId="advisor-best-pick" expandable title={partners.length > 1 ? 'Best Third Pick' : 'Best Next Pick'} subtitle={subtitle}>
-      {!partners.length ? <EmptyState compact title="No captain yet" description="Choose the captain (and first pick) in the builder." /> : null}
+      {!partners.length ? <EmptyState compact title="No captain yet" description="Choose one in the builder." /> : null}
       {partners.length && !data && !failed ? <SkeletonBlock rows={5} compact /> : null}
-      {failed ? <EmptyState compact type="offline" title="Couldn't load pick values" description="Try again in a moment." /> : null}
+      {failed ? <EmptyState compact type="offline" title="Couldn't load pick values" /> : null}
       {data?.unavailable ? (
         <EmptyState
           compact
           title="No pick values for a past season"
           description={data.unavailable === 'season_not_rated'
-            ? 'FRCMOB ratings start in 2026, so earlier seasons have no pick values.'
+            ? 'No pick values before 2026.'
             : 'This season is finished and kept as it ended; pick values are for the current season.'}
         />
       ) : null}

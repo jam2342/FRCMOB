@@ -22,7 +22,7 @@ export function useSavedRuns() {
         setSessions(saved.sort((a, b) => b.createdAt - a.createdAt));
         setError('');
       } catch {
-        if (active && request === sequence) setError('Saved runs could not be read on this device. Reopen this page to try again.');
+        if (active && request === sequence) setError('Couldn\'t read saved runs. Reopen this page.');
       } finally {
         if (active && request === sequence) setLoading(false);
       }

@@ -21,21 +21,21 @@ type AutoScoutReviewPanelProps = {
 function missingReasonCopy(reason: string): string {
   switch (reason) {
     case 'analysis_pending':
-      return 'The accepted phone recording is still being processed on this device.';
+      return 'The recording is still processing.';
     case 'analysis_stale':
-      return 'This recording was processed by an older app version. Process it again.';
+      return 'Processed by an older app version. Process it again.';
     case 'no_video':
-      return 'Accept a phone recording before generating an auto-scout draft.';
+      return 'Accept a phone recording first.';
     case 'no_calibration':
-      return 'Calibrate the phone\'s field view before processing the recording.';
+      return 'Calibrate the field view first.';
     case 'low_track_coverage':
-      return 'Tracking coverage is too low to trust the draft.';
+      return 'Too little tracking to trust a draft.';
     case 'team_not_resolved':
-      return 'Tracks exist, but this team was not resolved confidently.';
+      return 'Couldn\'t tell which track is this team.';
     case 'game_year_unsupported':
-      return 'Auto Draft does not support this season yet.';
+      return 'Auto Draft doesn\'t cover this season.';
     default:
-      return 'Auto Draft is not ready yet. Process the recording again or scout this match manually.';
+      return 'Not ready. Process the recording again or scout by hand.';
   }
 }
 
@@ -64,8 +64,8 @@ export function AutoScoutReviewPanel({
           <strong>{enabled ? 'Review auto-scout draft' : 'Manual scouting active'}</strong>
           <p>
             {enabled
-              ? 'Objective fields can be prefilled from an accepted phone recording, then reviewed before save.'
-              : 'Switch to Auto Draft to prefill supported fields with evidence.'}
+              ? 'Filled from your phone recording. Review before saving.'
+              : 'Fill fields from a phone recording.'}
           </p>
         </div>
         <button
@@ -86,18 +86,18 @@ export function AutoScoutReviewPanel({
           {draft ? (
             <p className="center-callout muted">
               {status === 'ready'
-                ? 'Draft is ready. Review the highlighted fields and save when you agree.'
+                ? 'Ready. Check the highlighted fields, then save.'
                 : status === 'low_confidence'
-                  ? 'Draft is usable, but one or more machine-filled fields are below the confidence threshold.'
+                  ? 'Usable, but some fields are low confidence.'
                   : status === 'approved'
-                    ? 'Draft approval is recorded. Saving stores the reviewed entry like any other scouting entry.'
+                    ? 'Approved. Save to keep it.'
                     : status === 'generating'
-                      ? 'Generating a draft from the accepted phone recording.'
-                      : 'No usable draft yet.'}
+                      ? 'Generating…'
+                      : 'No draft yet.'}
             </p>
           ) : (
             <p className="center-callout muted">
-              Generate a draft after choosing an event, match, and team.
+              Pick an event, match and team first.
             </p>
           )}
 

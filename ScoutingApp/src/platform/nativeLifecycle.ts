@@ -32,9 +32,9 @@ export async function startNativeLifecycle(): Promise<() => void> {
     const url = new URL(anchor.href, window.location.href);
     if (!['https:', 'http:'].includes(url.protocol) || url.origin === window.location.origin) return;
     event.preventDefault();
-    void Browser.open({ url: url.href }).catch(() => { window.alert('This link could not open. Please try again.'); });
+    void Browser.open({ url: url.href }).catch(() => { window.alert('Couldn\'t open the link.'); });
   };
-  const storageError = () => window.alert('Team access could not be updated in secure storage. Your saved scouting work is still here. Restart the app to try again.');
+  const storageError = () => window.alert('Couldn\'t save your team access. Your work is still here. Restart the app.');
   window.addEventListener('frcmob:secure-storage-error', storageError);
   document.addEventListener('click', openExternal);
   return () => {

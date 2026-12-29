@@ -29,9 +29,9 @@ export function SavedRuns() {
     }
   }, [availableId]);
   return (
-    <SurfaceCard title="Saved Runs" subtitle="Reopen a run to see its robot heatmaps and any analysis saved at sync. Runs belong to the workspace that recorded them." mobileCollapsible={false}>
+    <SurfaceCard title="Saved Runs" mobileCollapsible={false}>
       {error ? <p role="alert">{error}</p> : null}
-      {loading ? <p>Loading saved runs…</p> : sessions.length === 0 && !error ? <p>No saved runs for your current workspace on this device.</p> : null}
+      {loading ? <p>Loading saved runs…</p> : sessions.length === 0 && !error ? <p>No saved runs.</p> : null}
       <ul className="odr-saved-runs" aria-label="Saved runs">
         {sessions.map((session) => (
           <li key={session.id}>
@@ -40,7 +40,7 @@ export function SavedRuns() {
           </li>
         ))}
       </ul>
-      {selectedId && !selected && !loading ? <p className="odr-hint">This run is not available in your current workspace on this device.</p> : null}
+      {selectedId && !selected && !loading ? <p className="odr-hint">This run isn't on this device or belongs to another team.</p> : null}
       {selected ? <div id="saved-run-results" ref={resultsRef} className="odr-saved-results"><RunResults session={selected} /></div> : null}
     </SurfaceCard>
   );

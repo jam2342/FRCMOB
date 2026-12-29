@@ -37,7 +37,7 @@ export function gradePractice(answers: PracticeAnswers, practice: MatchPracticeR
     yours: answers.autoClimb ? 'Climbed' : 'No climb',
     official: autoOfficial == null ? '—' : autoOfficial > 0 ? 'Climbed' : 'No climb',
     verdict: autoOfficial == null ? 'unknown' : (autoOfficial > 0) === answers.autoClimb ? 'right' : 'off',
-    note: autoOfficial == null ? 'The official result has no auto climb for this robot.' : '',
+    note: autoOfficial == null ? 'No official auto climb for this robot.' : '',
   });
 
   const endOfficial = official.endgame_tower_points;
@@ -50,9 +50,9 @@ export function gradePractice(answers: PracticeAnswers, practice: MatchPracticeR
     official: officialLevels == null ? '—' : levelsText(officialLevels),
     verdict: officialLevels == null ? 'unknown' : officialLevels === yourLevels ? 'right' : 'off',
     note: officialLevels == null
-      ? 'The official result has no endgame climb for this robot.'
+      ? 'No official endgame climb for this robot.'
       : yourLevels === 0 && answers.endgame === 'parked'
-        ? 'Parking isn’t in the official climb points, so only whether it climbed is checked.'
+        ? 'Parking isn’t official, so only the climb is checked.'
         : '',
   });
 
@@ -68,8 +68,8 @@ export function gradePractice(answers: PracticeAnswers, practice: MatchPracticeR
     note: allianceFuel == null
       ? 'No official fuel count for this match.'
       : fuel > allianceFuel
-        ? 'More than the whole alliance scored: some of these were misses or another robot’s.'
-        : `That’s ${share}% of the alliance’s fuel. Only the alliance total is official, so this can’t be checked exactly.`,
+        ? 'More than the whole alliance scored.'
+        : `${share}% of the alliance’s fuel. Only the alliance total is official.`,
   });
   return checks;
 }

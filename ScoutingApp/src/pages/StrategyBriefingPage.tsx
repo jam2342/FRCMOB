@@ -181,57 +181,57 @@ function buildBriefing(
         team_key: profile.team_key,
         action: 'climb',
         confidence: 'Medium',
-        reason: `Endgame subscore ${metric(endgameScore, 0)}/100 — climb if there's time`,
+        reason: `Endgame subscore ${metric(endgameScore, 0)}/100: climb if there's time`,
       });
     } else {
       climbPlan.push({
         team_key: profile.team_key,
         action: 'keep_scoring',
         confidence: 'Low',
-        reason: `Endgame subscore ${metric(endgameScore, 0)}/100 — better to keep scoring`,
+        reason: `Endgame subscore ${metric(endgameScore, 0)}/100: keep scoring`,
       });
     }
   }
 
   // Offensive focus
-  let offensiveFocus = 'Keep scoring at a steady pace and hold on to fuel in traffic.';
+  let offensiveFocus = 'Keep a steady scoring pace.';
   if (throughputDiff != null && throughputDiff >= 8) {
-    offensiveFocus = `You out-score them: throughput ${signed(throughputDiff, 0)} (${metric(myThroughputAvg, 0)} vs ${metric(oppThroughputAvg, 0)}). Keep the pace up and stay off routes that risk fouls.`;
+    offensiveFocus = `You out-score them: throughput ${signed(throughputDiff, 0)} (${metric(myThroughputAvg, 0)} vs ${metric(oppThroughputAvg, 0)}). Keep it up and avoid fouls.`;
   } else if (throughputDiff != null && throughputDiff <= -8) {
-    offensiveFocus = `They out-score you: throughput ${signed(throughputDiff, 0)} (${metric(myThroughputAvg, 0)} vs ${metric(oppThroughputAvg, 0)}). Take shorter routes and cut empty trips to stay close.`;
+    offensiveFocus = `They out-score you: throughput ${signed(throughputDiff, 0)} (${metric(myThroughputAvg, 0)} vs ${metric(oppThroughputAvg, 0)}). Take shorter routes and cut empty trips.`;
   } else if (endgameDiff != null && endgameDiff >= 8) {
-    offensiveFocus = `Keep teleop close and win it in the endgame: endgame ${signed(endgameDiff, 0)} (${metric(myEndgameAvg, 0)} vs ${metric(oppEndgameAvg, 0)}).`;
+    offensiveFocus = `Win it in the endgame: ${signed(endgameDiff, 0)} (${metric(myEndgameAvg, 0)} vs ${metric(oppEndgameAvg, 0)}).`;
   } else if (autoDiff != null && autoDiff >= 8) {
-    offensiveFocus = `Score hard in auto: auto ${signed(autoDiff, 0)} (${metric(myAutoAvg, 0)} vs ${metric(oppAutoAvg, 0)}). An early lead takes pressure off later.`;
+    offensiveFocus = `Score hard in auto: ${signed(autoDiff, 0)} (${metric(myAutoAvg, 0)} vs ${metric(oppAutoAvg, 0)}).`;
   }
   if (winProb != null) {
     if (winProb >= 0.7) {
-      offensiveFocus += ` You're ${pct(winProb, 0)} to win, so play it safe rather than gamble.`;
+      offensiveFocus += ` You're ${pct(winProb, 0)} to win, so play it safe.`;
     } else if (winProb <= 0.35) {
-      offensiveFocus += ` You're ${pct(winProb, 0)} to win, so you'll need a faster pace and one big scoring swing to turn it around.`;
+      offensiveFocus += ` You're ${pct(winProb, 0)} to win, so you'll need a big swing.`;
     } else {
-      offensiveFocus += ` You're ${pct(winProb, 0)} to win: a clean start and endgame timing will likely decide it.`;
+      offensiveFocus += ` You're ${pct(winProb, 0)} to win: the start and endgame will likely decide it.`;
     }
   }
 
   // Defensive recommendation
-  let defensiveRec = 'Start on offense. Defend in short bursts only if an opponent keeps scoring unopposed.';
+  let defensiveRec = 'Start on offense. Defend only if an opponent scores unopposed.';
   if (defenseTarget && defenseTarget.rating) {
     const targetThroughput = defenseTarget.rating.subscores.throughput ?? 0;
     const targetVsAlliance = oppThroughputAvg != null ? targetThroughput - oppThroughputAvg : null;
     if (targetThroughput >= 72) {
-      defensiveRec = `Defend ${teamNum(defenseTarget.team_key)} now and then as they cross the field. Their throughput is ${metric(targetThroughput, 0)}/100`;
+      defensiveRec = `Defend ${teamNum(defenseTarget.team_key)} as they cross the field: throughput ${metric(targetThroughput, 0)}/100`;
       if (targetVsAlliance != null) {
         defensiveRec += ` (${signed(targetVsAlliance, 0)} vs their alliance average)`;
       }
-      defensiveRec += ', so stopping a few of their trips can swing teleop.';
+      defensiveRec += '. Stopping a few trips can swing teleop.';
     } else if (targetThroughput >= 60) {
-      defensiveRec = `Pressure ${teamNum(defenseTarget.team_key)} once your first trips are in. Their throughput is ${metric(targetThroughput, 0)}/100, so full-time defense is probably worth less than your own scoring.`;
+      defensiveRec = `Pressure ${teamNum(defenseTarget.team_key)} after your first trips: throughput ${metric(targetThroughput, 0)}/100. Full-time defense probably isn't worth it.`;
     } else {
-      defensiveRec = 'Their robots score about evenly, so focus on scoring and don\'t commit a robot to defense.';
+      defensiveRec = 'Their robots score about evenly. Skip defense and score.';
     }
   } else if (oppThroughputAvg != null && oppThroughputAvg < 58) {
-    defensiveRec = `Their average throughput is ${metric(oppThroughputAvg, 0)}/100. Defense can wait unless the match changes.`;
+    defensiveRec = `Their throughput averages ${metric(oppThroughputAvg, 0)}/100. Defense can wait.`;
   }
 
   const strategyWhy: string[] = [];
@@ -251,7 +251,7 @@ function buildBriefing(
   if (ratedCount < allProfiles.length) {
     const missing = allProfiles.length - ratedCount;
     strategyWhy.push(
-      `${missing} of ${allProfiles.length} robot${allProfiles.length === 1 ? '' : 's'} ${allProfiles.length === 1 ? 'has' : 'have'} few rated matches, so expect them to vary more than usual.`,
+      `${missing} of ${allProfiles.length} robot${allProfiles.length === 1 ? '' : 's'} ${allProfiles.length === 1 ? 'has' : 'have'} few rated matches, so expect surprises.`,
     );
   }
 
@@ -260,14 +260,14 @@ function buildBriefing(
   // Check for cold form opponents (could be underrated)
   for (const opp of opponents) {
     if (opp.form?.in_form_label === 'in_form') {
-      warnings.push(`${teamNum(opp.team_key)} is in form (${opp.form.recent_form.join('')}) and may beat these numbers.`);
+      warnings.push(`${teamNum(opp.team_key)} is in form (${opp.form.recent_form.join('')}).`);
     }
   }
   // Check if any ally has low confidence rating
   for (const ally of allies) {
     if (ally.rating && ally.rating.confidence_0_1 < 0.3) {
       warnings.push(
-        `Little data on ally ${teamNum(ally.team_key)} (rating confidence ${(ally.rating.confidence_0_1 * 100).toFixed(0)}%), so don't lock in their role yet.`,
+        `Little data on ${teamNum(ally.team_key)} (rating confidence ${(ally.rating.confidence_0_1 * 100).toFixed(0)}%).`,
       );
     }
   }
@@ -275,12 +275,12 @@ function buildBriefing(
     const ratingGap = strongest.rating.rating_0_100 - myProfile.rating.rating_0_100;
     if (ratingGap >= 12) {
       warnings.push(
-        `Top opponent ${teamNum(strongest.team_key)} is rated ${metric(ratingGap, 0)} above your robot (${metric(strongest.rating.rating_0_100, 0)} vs ${metric(myProfile.rating.rating_0_100, 0)}). Don't try to out-score them one on one.`,
+        `Top opponent ${teamNum(strongest.team_key)} is rated ${metric(ratingGap, 0)} above your robot (${metric(strongest.rating.rating_0_100, 0)} vs ${metric(myProfile.rating.rating_0_100, 0)}).`,
       );
     }
   }
   if (endgameDiff != null && endgameDiff <= -10) {
-    warnings.push(`Your endgame trails by ${metric(-endgameDiff, 0)}. Score early and start climbing sooner than usual.`);
+    warnings.push(`Your endgame trails by ${metric(-endgameDiff, 0)}. Climb early.`);
   }
 
   return {
@@ -383,7 +383,7 @@ export function StrategyBriefingPage() {
       setScheduleEventKey(key);
       setEventName(results[0].value.event_name || 'Selected event');
     } else {
-      setErrorText('Could not refresh the schedule. Try loading the event again.');
+      setErrorText('Couldn\'t refresh the schedule.');
     }
 
     if (results[1].status === 'fulfilled') {
@@ -488,7 +488,6 @@ export function StrategyBriefingPage() {
         {/* ---- Event + Team Selection ---- */}
         <SurfaceCard tourId="strategy-head"
           title={viewTitle(MATCH_HUB_VIEWS, '/match-center/strategy')}
-          subtitle="Your next matches: who you're with, who you're against, and what to watch."
           className="no-print"
           mobileCollapsible={false}
         >
@@ -541,15 +540,8 @@ export function StrategyBriefingPage() {
           {teamFromWorkspace ? (
             <p className="center-callout muted">
               {myTeamKey === teamFromWorkspace
-                ? "Your team's workspace sets this."
-                : `Briefing Team ${teamNum(myTeamKey)} for this visit; your workspace's team is ${teamNum(teamFromWorkspace)}.`}
-            </p>
-          ) : null}
-
-          {/* From the start, not once the schedule lands: appearing late pushed the page down. */}
-          {!myTeamKey ? (
-            <p className="center-callout muted" style={{ marginTop: '0.5rem' }}>
-              Enter your team number to generate briefings.
+                ? 'Set by your workspace.'
+                : `Your workspace's team is ${teamNum(teamFromWorkspace)}.`}
             </p>
           ) : null}
         </SurfaceCard>
@@ -557,16 +549,16 @@ export function StrategyBriefingPage() {
         {/* ---- Briefing Overview ---- */}
         {briefings.length > 0 ? (
           <SurfaceCard tourId="strategy-briefings"
-            title="Upcoming Match Briefings"
-            subtitle={`${briefings.length} match${briefings.length === 1 ? '' : 'es'} with tactical analysis for Team ${teamNum(myTeamKey)}.`}
+            title="Briefings"
+            subtitle={`${briefings.length} match${briefings.length === 1 ? '' : 'es'} for Team ${teamNum(myTeamKey)}`}
             right={
               <span style={{ display: 'inline-flex', gap: '0.5rem', alignItems: 'center' }}>
                 {!isMobile ? (
                 <button
                   type="button"
                   className="center-btn ghost no-print"
-                  onClick={() => void exportPrintableReport('strategy-briefings.html').catch(() => window.alert('The report could not be exported. Please try again.'))}
-                  title={isNativeApp() ? 'Save or share an offline HTML report' : 'Print or save the briefings as a PDF for the drive team clipboard'}
+                  onClick={() => void exportPrintableReport('strategy-briefings.html').catch(() => window.alert('Export failed. Try again.'))}
+                  title={isNativeApp() ? 'Save or share an offline HTML report' : 'Print, or save as a PDF'}
                 >
                   {isNativeApp() ? 'Save report' : 'Print / PDF'}
                 </button>
@@ -756,7 +748,7 @@ export function StrategyBriefingPage() {
                     {inWorkspace ? (
                       <StrategyBoard matchKey={briefing.match_key} ourAlliance={briefing.my_alliance} />
                     ) : (
-                      <p className="center-callout muted">Join your team on My Team to draw a plan your drive team can see.</p>
+                      <p className="center-callout muted">Join your team on My Team to draw a shared plan.</p>
                     )}
                   </div>
 
@@ -860,10 +852,10 @@ export function StrategyBriefingPage() {
           <SurfaceCard title={schedule.length === 0 ? 'Schedule Not Published' : myTeamPlaysHere ? 'No Upcoming Matches' : 'Not At This Event'}>
             <p className="center-callout muted">
               {schedule.length === 0
-                ? `${eventName || 'This event'} hasn't published its match schedule yet. Briefings appear once it does.`
+                ? `${eventName || 'This event'} hasn't published its schedule yet.`
                 : myTeamPlaysHere
-                ? `Team ${teamNum(myTeamKey)} has no matches left on the published schedule.`
-                : `Team ${teamNum(myTeamKey)} isn't on the schedule at ${eventName || 'this event'}. Pick one of its events above.`}
+                ? `Team ${teamNum(myTeamKey)} has no matches left.`
+                : `Team ${teamNum(myTeamKey)} isn't on the schedule at ${eventName || 'this event'}. Pick another event above.`}
             </p>
           </SurfaceCard>
         ) : null}

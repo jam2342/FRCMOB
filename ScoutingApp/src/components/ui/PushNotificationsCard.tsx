@@ -178,7 +178,7 @@ export function PushNotificationsCard() {
         await syncSubscription(subscription, prefs, generation);
         if (!cancelled && currentRevision === revision) setErrorText('');
       } catch {
-        if (!cancelled) setErrorText('Could not update alert coverage. Use Save preferences to try again.');
+        if (!cancelled) setErrorText('Couldn\'t update alerts. Tap Save preferences to retry.');
       }
     };
     const update = () => { void sync(); };
@@ -201,7 +201,7 @@ export function PushNotificationsCard() {
     try {
       const permission = await Notification.requestPermission();
       if (permission !== 'granted') {
-        setErrorText('Notification permission was denied. Enable it in your browser settings.');
+        setErrorText('Notifications are blocked. Allow them in your browser settings.');
         return;
       }
       disabledRef.current = false;
@@ -219,7 +219,7 @@ export function PushNotificationsCard() {
       setEndpoint(subscription.endpoint);
       setStatusText('Match alerts enabled for this device.');
     } catch (err) {
-      setErrorText((err as Error).message || 'Failed to enable notifications.');
+      setErrorText((err as Error).message || 'Couldn\'t turn on notifications.');
     } finally {
       setBusy(false);
     }
@@ -246,7 +246,7 @@ export function PushNotificationsCard() {
     } catch (err) {
       // Still subscribed, so automatic coverage updates may carry on.
       disabledRef.current = false;
-      setErrorText((err as Error).message || 'Failed to disable notifications.');
+      setErrorText((err as Error).message || 'Couldn\'t turn off notifications.');
     } finally {
       setBusy(false);
     }
@@ -262,13 +262,13 @@ export function PushNotificationsCard() {
       const subscription = await registration.pushManager.getSubscription();
       if (!subscription) {
         setSubscribed(false);
-        setErrorText('Subscription expired — enable notifications again.');
+        setErrorText('Expired. Turn notifications on again.');
         return;
       }
       await syncSubscription(subscription, prefs, generation);
       setStatusText('Notification preferences updated.');
     } catch (err) {
-      setErrorText((err as Error).message || 'Failed to update preferences.');
+      setErrorText((err as Error).message || 'Couldn\'t save preferences.');
     } finally {
       setBusy(false);
     }
@@ -291,25 +291,27 @@ export function PushNotificationsCard() {
   return (
     <SurfaceCard tourId="settings-alerts"
       title="Match Alerts"
-      subtitle="Push notifications before your favorite teams play and before your scouting shifts."
+      subtitle="Before your favorite teams play and your scouting shifts."
     >
       {!supported ? (
         <p className="center-callout muted">
-          {isNativeApp() ? 'Match alerts are not available in this app build yet.' : 'This browser does not support push notifications. On iPhone/iPad, install the app to your home screen first (Share → Add to Home Screen).'}
+          {isNativeApp() ? 'Not in this app build yet.' : 'This browser can\'t send alerts. On iPhone or iPad, first add FRCMOB to your Home Screen (Share → Add to Home Screen).'}
         </p>
       ) : configError ? (
         <p role="alert">Couldn&apos;t reach the server. <button type="button" className="center-btn ghost" onClick={() => setConfigRetry(value => value + 1)}>Retry</button></p>
       ) : serverConfigured === false ? (
         <p className="center-callout muted">
-          Match alerts aren&apos;t switched on for this site yet.
+          Not available yet.
         </p>
       ) : (
         <>
-          <p className="push-alerts-note">
-            {subscribed && scope
-              ? `Alerts cover ${scope.eventKey || 'no event selected'} and ${scope.teams.length ? scope.teams.map(team => team.replace(/^frc/, '#')).join(', ') : 'no favorite teams'}.`
-              : subscribed ? 'Checking alert coverage…' : 'Enable alerts for your current event and favorite teams.'}
-          </p>
+          {subscribed ? (
+            <p className="push-alerts-note">
+              {scope
+                ? `Alerts cover ${scope.eventKey || 'no event selected'} and ${scope.teams.length ? scope.teams.map(team => team.replace(/^frc/, '#')).join(', ') : 'no favorite teams'}.`
+                : 'Checking alert coverage…'}
+            </p>
+          ) : null}
           <div className="push-alerts-actions">
             {!subscribed ? (
               <button

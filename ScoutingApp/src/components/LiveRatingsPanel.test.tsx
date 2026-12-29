@@ -39,6 +39,6 @@ describe('LiveRatingsPanel', () => {
   it('says so when an event has no ratings yet', () => {
     setHook({ ratings: [] });
     render(<LiveRatingsPanel eventKey="2026arc" />);
-    expect(screen.getByText(/No ratings for this event yet/)).toBeInTheDocument();
+    expect(screen.getByText(/No ratings until matches are played/)).toBeInTheDocument();
   });
 });

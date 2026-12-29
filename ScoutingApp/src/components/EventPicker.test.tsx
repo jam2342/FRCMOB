@@ -104,7 +104,7 @@ describe('EventPicker', () => {
       });
     }
     expect(onSubmit).not.toHaveBeenCalled();
-    expect(screen.getByText(/No events match that/)).toBeInTheDocument();
+    expect(screen.getByText(/No matches\./)).toBeInTheDocument();
     fireEvent.change(input, { target: { value: '2026txhou' } });
     fireEvent.keyDown(input, { key: 'Enter' });
     await act(async () => {

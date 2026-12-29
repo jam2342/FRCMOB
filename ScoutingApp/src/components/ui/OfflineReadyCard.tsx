@@ -113,7 +113,6 @@ export function OfflineReadyCard({ compact = false }: { compact?: boolean }) {
   return (
     <SurfaceCard tourId="myteam-offline"
       title="Ready for no signal"
-      subtitle="Most event venues have little or no reception. Save what you need here while you have Wi-Fi."
       mobileCollapsible={false}
       className={compact ? 'offline-ready offline-ready--compact' : 'offline-ready'}
     >
@@ -155,11 +154,11 @@ export function OfflineReadyCard({ compact = false }: { compact?: boolean }) {
       </div>
       {!compact && isIos() && !isStandalone() ? (
         <p className="offline-ready__note">
-          First add FRCMOB to your Home Screen (Share → Add to Home Screen). Open it from the new icon, then save here. Safari and the Home Screen app keep separate saved data.
+          First add FRCMOB to your Home Screen (Share → Add to Home Screen) and open it from there. Safari's saved data doesn't carry over.
         </p>
       ) : null}
-      {storageProtected === false ? <p className="offline-ready__note">This browser may remove saved files when storage is low. Recheck this card before the event.</p> : null}
-      {storageLow ? <p className="offline-ready__note">This device has little browser storage available. Free some space before preparing the recorder.</p> : null}
+      {storageProtected === false ? <p className="offline-ready__note">This browser may delete saved files when storage is low. Check again before the event.</p> : null}
+      {storageLow ? <p className="offline-ready__note">Low on storage. Free some space first.</p> : null}
     </SurfaceCard>
   );
 }

@@ -13,17 +13,17 @@ afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 it('gives a scout-facing recorder error and retries without showing model paths', async () => {
   render(<MatchRecorder resolvePose={pose} onFrame={vi.fn()} />);
   fireEvent.click(screen.getByRole('button', {name:'Start recording'}));
-  expect(await screen.findByRole('alert')).toHaveTextContent('The robot detector could not load.');
+  expect(await screen.findByRole('alert')).toHaveTextContent("The robot detector didn't load.");
   expect(screen.queryByText(/private.onnx|VITE_ONDEVICE_MODEL_URL/)).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', {name:'Start recording'}));
   await screen.findByRole('alert');
   expect(createDeviceDetector).toHaveBeenCalledTimes(2);
-  expect(console.warn).toHaveBeenCalledWith('Robot detector could not load', expect.any(Error));
+  expect(console.warn).toHaveBeenCalledWith('Robot detector didn\'t load', expect.any(Error));
 });
 it('gives the same actionable failure for uploaded video', async () => {
   render(<VideoFileProcessor resolvePose={pose} onFrame={vi.fn()} onComplete={vi.fn()} />);
   fireEvent.change(screen.getByLabelText('Choose a video'), {target:{files:[new File(['clip'],'match.mp4',{type:'video/mp4'})]}});
-  await screen.findByText(/The robot detector could not load/);
+  await screen.findByText(/The robot detector didn't load/);
   expect(screen.queryByText(/private.onnx|VITE_ONDEVICE_MODEL_URL/)).not.toBeInTheDocument();
 });
 it('checks replacement approval before opening either capture source', async () => {

@@ -36,7 +36,7 @@ export function CameraCapture({ onCapture }: Props) {
     setError('');
     if (!navigator.mediaDevices?.getUserMedia) {
       if (mountedRef.current && startRequestRef.current === requestId) {
-        setError('Camera not available here — upload a frame instead.');
+        setError('No camera here. Upload a frame instead.');
       }
       return;
     }
@@ -66,7 +66,7 @@ export function CameraCapture({ onCapture }: Props) {
       if (streamRef.current === stream) releaseStream();
       else stream?.getTracks().forEach((t) => t.stop());
       if (mountedRef.current && startRequestRef.current === requestId) {
-        setError(err instanceof Error ? err.message : 'Could not access the camera.');
+        setError(err instanceof Error ? err.message : 'Couldn\'t open the camera.');
       }
     }
   }, [releaseStream]);

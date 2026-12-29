@@ -251,7 +251,7 @@ export function FavoritesPage() {
           scheduleMatches = scheduleResult.value.matches || [];
           eventName = scheduleResult.value.event_name || eventName;
         } else {
-          warnings.push('Schedule unavailable: try refreshing again.');
+          warnings.push('Couldn\'t load the schedule.');
         }
 
         if (teamsResult.status === 'fulfilled') {
@@ -263,14 +263,14 @@ export function FavoritesPage() {
             warnings.push(`Intel: ${warning}`);
           }
         } else {
-          warnings.push('Teams unavailable: try refreshing again.');
+          warnings.push('Couldn\'t load the teams.');
         }
 
         if (liveFormResult.status === 'fulfilled') {
           const statuses = Object.values(liveFormResult.value.team_statuses || {});
           liveTeamCount = statuses.filter((item) => item?.is_live).length;
         } else {
-          warnings.push('Live updates unavailable: try refreshing again.');
+          warnings.push('Couldn\'t load live updates.');
         }
 
         const liveMatches: EventScheduleItem[] = [];
@@ -398,7 +398,7 @@ export function FavoritesPage() {
             warnings.push(`Intel: ${String(warning)}`);
           }
         } catch {
-          error = 'Team data unavailable. Try refreshing again.';
+          error = 'Couldn\'t load the team.';
         }
 
           const card: FavoriteTeamCard = {
@@ -439,9 +439,9 @@ export function FavoritesPage() {
         if (!key) continue;
         if (result.status === 'fulfilled') {
           nextEventCards[key] = result.value;
-          errors.push(...result.value.warnings.filter((warning) => warning.includes('unavailable:')));
+          errors.push(...result.value.warnings.filter((warning) => !warning.startsWith('Intel: ')));
         } else {
-          errors.push('Could not refresh a saved event.');
+          errors.push('Couldn\'t refresh an event.');
         }
       }
 
@@ -453,7 +453,7 @@ export function FavoritesPage() {
           nextTeamCards[key] = result.value;
           if (result.value.error) errors.push(result.value.error);
         } else {
-          errors.push('Could not refresh a saved team.');
+          errors.push('Couldn\'t refresh a team.');
         }
       }
 
@@ -485,7 +485,7 @@ export function FavoritesPage() {
         for (const [key, card] of Object.entries(nextTeamCards)) {
           const old = previous[key];
           if (card.error && old?.data_available && old.event_context_key === card.event_context_key) {
-            nextTeamCards[key] = { ...old, error: `${card.error} Showing saved data; it may be out of date.` };
+            nextTeamCards[key] = { ...old, error: `${card.error} Saved copy, may be out of date.` };
           }
         }
         return { ...nextTeamCards };
@@ -683,7 +683,7 @@ export function FavoritesPage() {
     <div className="favorites-card-grid">
       {favoriteEvents.filter(key => !eventCards[key]).map(key => <p key={key} role="status">Loading {eventDisplayName(key)}…</p>)}
       {favoriteEvents.length === 0 ? (
-        <EmptyState compact title="No favorite events yet" description={isMobileLayout ? 'Tap "Add or edit" to pin one.' : 'Add one in Favorite Manager to start tracking it.'} />
+        <EmptyState compact title="No favorite events yet" description={isMobileLayout ? 'Tap "Add or edit" to pin one.' : 'Add one in Favorite Manager.'} />
       ) : null}
       {visibleEventCards.map((card) => {
         const nextMatch = card.upcoming_matches[0] || null;
@@ -697,7 +697,7 @@ export function FavoritesPage() {
               <Chip>{card.teams_count == null ? 'Teams unavailable' : `${card.teams_count} team${card.teams_count === 1 ? '' : 's'}`}</Chip>
               <Chip>{relativeFromTimestamp(card.last_updated_at)}</Chip>
             </div>
-            {card.stale ? <p className={`${styles.note} ${styles.noteWarning}`}>Showing saved data; it may be out of date.</p> : null}
+            {card.stale ? <p className={`${styles.note} ${styles.noteWarning}`}>Saved copy, may be out of date.</p> : null}
 
             {card.live_matches.length > 0 ? (
               <div className="center-stack-gap">
@@ -759,7 +759,7 @@ export function FavoritesPage() {
     <div className="favorites-card-grid">
       {favoriteTeams.filter(key => !teamCards[key]).map(key => <p key={key} role="status">Loading team {key.replace(/^frc/, '')}…</p>)}
       {favoriteTeams.length === 0 ? (
-        <EmptyState compact title="No favorite teams yet" description={isMobileLayout ? 'Tap "Add or edit" to pin one.' : 'Add one in Favorite Manager to start tracking it.'} />
+        <EmptyState compact title="No favorite teams yet" description={isMobileLayout ? 'Tap "Add or edit" to pin one.' : 'Add one in Favorite Manager.'} />
       ) : null}
       {visibleTeamCards.map((card) => (
         <article key={`favorite-team-card-${card.team_key}`} className="favorites-item-card team">
@@ -834,7 +834,6 @@ export function FavoritesPage() {
       <aside className="center-sidebar">
         <SurfaceCard tourId="favorites-manager"
           title="Favorite Manager"
-          subtitle="Pin teams and events, set rating context."
           className="favorites-manager-card"
         >
           <CardBody>
@@ -980,7 +979,7 @@ export function FavoritesPage() {
             // Three tabs over two empty cards said "nothing here" three times.
             <EmptyState
               title="Nothing pinned yet"
-              description="Pin events and teams to follow their matches and ratings here."
+              description="Pin events and teams to follow them here."
               action={<Button onClick={() => setMobileFinderOpen(true)}>Add favorites</Button>}
             />
           ) : (

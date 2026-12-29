@@ -10,12 +10,12 @@ import './OnDeviceRun.css';
 // The server sends a reason code; a scout needs to know what it means for them.
 function shiftPlayMissingText(reason: string): string {
   if (reason === 'shift1_active_alliance_unavailable' || reason === 'missing_shift1_active_alliance') {
-    return "Offense and defense need the match's official results to know which hub was active first, and they aren't posted yet. The heatmaps are ready now.";
+    return "Offense and defense need the official results, which aren't posted yet.";
   }
   if (reason === 'analysis_failed') {
-    return "Offense and defense couldn't be worked out for this run. The heatmaps are still ready.";
+    return "Couldn't work out offense and defense.";
   }
-  return "Offense and defense aren't available for this run. The heatmaps are still ready.";
+  return "No offense or defense for this run.";
 }
 
 // 1–5 segmented level bar for offense/defense.
@@ -61,7 +61,7 @@ function clock(seconds: number): string {
 export function RunResults({ session, syncing = false }: { session: StoredSession; syncing?: boolean }) {
   const workspaceId = useSyncExternalStore(subscribeWorkspaceSession, () => getWorkspaceSession()?.workspace.id ?? null);
   if (session.workspaceId != null && session.workspaceId !== workspaceId) {
-    return <p className="odr-hint">Join the workspace that recorded this run to view its results.</p>;
+    return <p className="odr-hint">Join the team that recorded this run to see it.</p>;
   }
   const result = session.syncResult;
   const teams = Object.entries(session.payload.pointsByTeam).filter(([, points]) => points.length > 0);
@@ -72,20 +72,20 @@ export function RunResults({ session, syncing = false }: { session: StoredSessio
       <p className="odr-hint">{scoutingMatchLabel(session.matchKey || '')} · {formatDayTime(session.createdAt)}</p>
       <p className="odr-summary"><strong>{teams.length}</strong> robot{teams.length === 1 ? '' : 's'} · <strong>{pointCount}</strong> saved positions · <strong>{session.payload.sampledFrameCount}</strong> analyzed frames</p>
       <p className="odr-hint" role="status">
-        {syncing ? 'Saved on this device. Syncing to your team…' : session.synced ? 'Synced to your team.' : 'Saved on this device. Waiting to sync.'}
+        {syncing ? 'Saved. Syncing…' : session.synced ? 'Synced to your team.' : 'Saved. Waiting to sync.'}
       </p>
-      <p className="odr-hint">Heatmaps show where the robots you identified were observed. Offense and defense are estimates from their movement during each shift. This run does not measure fuel scored or cycle times.</p>
+      <p className="odr-hint">Offense and defense are estimated from movement. Fuel and cycle times aren't measured.</p>
       {result ? (
         <>
-          <p className="odr-hint">Session {result.status} · quality {Math.round(result.quality_score * 100)}%{result.quality.eligible_for_review ? ' · ready for review' : ' · needs a closer look before it counts'} (at last sync)</p>
-          {result.status === 'provisional' ? <p className="odr-hint">Awaiting operator review. This run does not count toward team scouting until accepted.</p> : null}
-          {result.status === 'rejected' ? <p className="odr-error">This run was rejected at last sync and does not count toward team scouting.</p> : null}
-          {result.reused_run ? <p className="odr-hint">The server confirmed the same saved run; no duplicate was created.</p> : null}
-          {result.skipped_unknown_teams.length > 0 ? <p className="odr-error">Not uploaded: {result.skipped_unknown_teams.join(', ')}. Their saved positions remain on this device.</p> : null}
+          <p className="odr-hint">Session {result.status} · quality {Math.round(result.quality_score * 100)}%{result.quality.eligible_for_review ? ' · ready for review' : ' · needs a closer look'} (at last sync)</p>
+          {result.status === 'provisional' ? <p className="odr-hint">Awaiting review. Doesn't count until accepted.</p> : null}
+          {result.status === 'rejected' ? <p className="odr-error">Rejected. Doesn't count toward team scouting.</p> : null}
+          {result.reused_run ? <p className="odr-hint">Already on the server.</p> : null}
+          {result.skipped_unknown_teams.length > 0 ? <p className="odr-error">Not uploaded: {result.skipped_unknown_teams.join(', ')}. Their positions stay on this device.</p> : null}
         </>
       ) : null}
       {!result?.shift_play || Object.keys(result.shift_play).length === 0 ? (
-        <p className="odr-hint">{!session.synced ? 'Offense and defense estimates will appear after sync, when shift timing and enough track data are available.' : result?.shift_play_missing_reason ? shiftPlayMissingText(result.shift_play_missing_reason) : 'No saved offense or defense analysis for this run. The position heatmaps are still available.'}</p>
+        <p className="odr-hint">{!session.synced ? 'Offense and defense appear after sync.' : result?.shift_play_missing_reason ? shiftPlayMissingText(result.shift_play_missing_reason) : 'No offense or defense for this run.'}</p>
       ) : null}
       <div className="odr-robots">
         {teams.map(([teamKey, points]) => {
@@ -101,7 +101,7 @@ export function RunResults({ session, syncing = false }: { session: StoredSessio
                 <span className="odr-robot__team">{teamKey.replace(/^frc/i, 'Team ')}</span>
                 {shift ? <span className={`odr-badge odr-badge--${shift.alliance}`}>{shift.alliance}</span> : null}
               </div>
-              <p className="odr-hint">{points.length} saved positions{Number.isFinite(start) ? ` · observed ${clock(start)}–${clock(end)} on the match clock; gaps may exist` : ''}</p>
+              <p className="odr-hint">{points.length} saved positions{Number.isFinite(start) ? ` · observed ${clock(start)}–${clock(end)}, gaps possible` : ''}</p>
               <div>
                 <p className="odr-heatmap__title">Observed positions</p>
                 <FieldHeatmap data={positionHeatmap(points, teamKey)} />
@@ -125,7 +125,7 @@ export function RunResults({ session, syncing = false }: { session: StoredSessio
                     </div>
                   ) : null}
                 </>
-              ) : result?.shift_play ? <p className="odr-hint">Not enough data for offense or defense estimates for this robot.</p> : null}
+              ) : result?.shift_play ? <p className="odr-hint">Not enough data for offense or defense.</p> : null}
             </div>
           );
         })}

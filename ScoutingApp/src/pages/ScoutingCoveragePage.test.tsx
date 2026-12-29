@@ -11,7 +11,7 @@ afterEach(() => {cleanup(); localStorage.clear();});
 it('retries the same event when Load event is clicked', async () => {
   vi.mocked(getScoutingCoverage).mockRejectedValue(new Error('Could not load coverage'));
   render(<MemoryRouter initialEntries={['/?event=2026test']}><ScoutingCoveragePage /></MemoryRouter>);
-  await screen.findByText(/Could not refresh coverage/);
+  await screen.findByText(/Couldn't refresh/);
   fireEvent.click(screen.getByText('Load event'));
   await waitFor(() => expect(getScoutingCoverage).toHaveBeenCalledTimes(2));
 });

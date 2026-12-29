@@ -35,15 +35,15 @@ export function parseOfficialStats(raw: unknown): OfficialTeamStats | null {
 // from when nobody has scouted the team.
 export function officialMetricsNote(stats: OfficialTeamStats | null | undefined): string {
   if (!stats?.available) {
-    return 'This team has no official results this season yet.';
+    return 'No official results yet.';
   }
   const eventCount = stats.events.filter((event) => event.copr).length;
   // One line: a card subtitle that wrapped to three lines pushed the page down when it arrived.
   // Which numbers are estimates is on each number's own tag.
   if (stats.copr_matches > 0) {
-    return `From official results · ${stats.copr_matches} matches at ${eventCount} event${eventCount === 1 ? '' : 's'} this season`;
+    return `From official results · ${stats.copr_matches} matches at ${eventCount} event${eventCount === 1 ? '' : 's'}`;
   }
-  return 'From official results · climb only, no fuel estimates yet';
+  return 'From official results · climb only';
 }
 
 export function scoreAgainst(value: number | null | undefined, elite: number): number | null {

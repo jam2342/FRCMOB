@@ -73,7 +73,7 @@ export function TeamScoutingCard({ members }: { members?: WorkspaceMemberRecord[
     return (
       <SurfaceCard tourId="myteam-scouting"
         title="Team scouting"
-        subtitle="Pick the event your team is at. Assignments and scouting follow it."
+        subtitle="Assignments and scouting follow this event."
         mobileCollapsible={false}
       >
         <EventPicker
@@ -109,14 +109,13 @@ export function TeamScoutingCard({ members }: { members?: WorkspaceMemberRecord[
     ) : null}
     <SurfaceCard tourId="myteam-scouting"
       title={title}
-      subtitle={room.isLeader ? 'You can assign matches to everyone on your team.' : undefined}
       right={<Button size="sm" variant="quiet" onClick={() => setChangingEvent(true)}>Change event</Button>}
       mobileCollapsible={false}
     >
       <div className={styles.body}>
         {room.error ? <p className="center-callout warning" role="alert">{room.error}</p> : null}
         {room.fromSavedCopy && !room.online ? (
-          <p className="center-callout muted">You're offline. This is the last copy this phone saw.</p>
+          <p className="center-callout muted">Offline. This is the last saved copy.</p>
         ) : null}
         {room.schedule === null || room.scheduleError ? <ScheduleStatus error={room.scheduleError} loading={room.scheduleLoading} retry={room.retry} /> : null}
         {loading ? <p className={styles.note}>Opening your team's room…</p> : null}

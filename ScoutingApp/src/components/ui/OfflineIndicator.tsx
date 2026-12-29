@@ -68,7 +68,7 @@ function downloadLocalEntriesCsv() {
   });
 
   const date = new Date().toISOString().slice(0, 10);
-  void downloadCsv(`scouting-entries-offline-${date}.csv`, headers, rows).catch(() => window.alert('The export could not be saved. Your scouting entries are still on this phone.'));
+  void downloadCsv(`scouting-entries-offline-${date}.csv`, headers, rows).catch(() => window.alert('Export failed. Your reports are still on this phone.'));
 }
 
 /**

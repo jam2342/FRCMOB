@@ -28,7 +28,7 @@ describe('queueing writes on flaky wifi', () => {
     const api = await import('./api');
     await expect(
       api.upsertPitEntry({ event_key: '2026arc', team_key: 'frc254', payload: { drivetrain: 'swerve' } }),
-    ).rejects.toThrow(/queued/);
+    ).rejects.toThrow(/will send on its own/);
     expect(enqueue).toHaveBeenCalledTimes(1);
     expect(enqueue.mock.calls[0][0]).toMatchObject({ method: 'POST', url: '/api/pit-scouting' });
   });

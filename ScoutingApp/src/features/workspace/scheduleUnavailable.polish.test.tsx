@@ -5,7 +5,7 @@ import { ScoutingAssignPage } from '../../pages/ScoutingAssignPage';
 import { TeamScoutingCard } from './TeamScoutingCard';
 const room = vi.hoisted(() => ({
   schedule: null,
-  scheduleError: 'Could not load the match schedule.',
+  scheduleError: 'Couldn\'t load the schedule.',
   scheduleLoading: false,
   eventName: 'Week 0',
   status: 'ready',
@@ -24,7 +24,7 @@ vi.mock('../../components/PageViewBar', () => ({PageViewBar: () => null}));
 afterEach(() => {cleanup(); localStorage.clear(); room.isLeader=true; room.retry.mockClear();});
 it('withholds assignment empty states and coverage totals until the schedule is available', () => {
   render(<MemoryRouter initialEntries={['/?event=2026week0']}><ScoutingAssignPage /></MemoryRouter>);
-  expect(screen.getByRole('alert')).toHaveTextContent('Could not load the match schedule.');
+  expect(screen.getByRole('alert')).toHaveTextContent('Couldn\'t load the schedule.');
   expect(screen.queryByText('Slots assigned')).not.toBeInTheDocument();
   expect(screen.queryByText(/No schedule published|No matches assigned/)).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', {name:'Retry schedule'}));
@@ -33,6 +33,6 @@ it('withholds assignment empty states and coverage totals until the schedule is 
 it('withholds My Team empty-assignment claims when its schedule failed', () => {
   room.isLeader=false;
   render(<MemoryRouter initialEntries={['/?event=2026week0']}><TeamScoutingCard /></MemoryRouter>);
-  expect(screen.getByRole('alert')).toHaveTextContent('Could not load the match schedule.');
+  expect(screen.getByRole('alert')).toHaveTextContent('Couldn\'t load the schedule.');
   expect(screen.queryByText(/No upcoming matches|No matches assigned/)).not.toBeInTheDocument();
 });

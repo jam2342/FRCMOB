@@ -246,7 +246,7 @@ export async function enqueue(mutation: Omit<QueuedMutation, 'id' | 'queuedAt' |
     await saveQueuedItem(item);
   } catch {
     emitDropped({ reason: 'storage-failure', count: 1, labels: [item.label ?? 'Scouting changes'] });
-    throw new Error('This change could not be saved on this phone. Keep your form open and try again.');
+    throw new Error('Not saved on this phone. Keep your form open and try again.');
   }
   keepStorageForQueuedWork();
   emitChange((await readQueue()).filter((item) => !item.failure).length);

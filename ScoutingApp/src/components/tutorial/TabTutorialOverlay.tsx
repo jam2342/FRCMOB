@@ -334,7 +334,7 @@ export function TabTutorialOverlay({ scope, onClose }: TabTutorialOverlayProps) 
               ) : null}
             </>
           ) : (
-            <p className="tut-step-desc">No steps available for this section.</p>
+            <p className="tut-step-desc">No steps here.</p>
           )}
         </div>
 

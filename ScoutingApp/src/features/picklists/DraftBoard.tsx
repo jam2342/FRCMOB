@@ -68,20 +68,20 @@ export function DraftBoard({ eventKey, slots, ranked, rankedFromResults = false,
 
   if (!state.hasCaptains) {
     return (
-      <SurfaceCard tourId="picklist-draft" title="Draft board" subtitle="Follow alliance selection pick by pick." mobileCollapsible={false}>
+      <SurfaceCard tourId="picklist-draft" title="Draft board" mobileCollapsible={false}>
         <p className={styles.lead}>
           {!ranked?.length
-            ? 'The draft board needs the event rankings, and they have not loaded.'
+            ? 'Event rankings didn\'t load.'
             : rankedFromResults
-              ? 'TBA has no rankings for this event yet, so the top eight in the standings from the match results become captains. Check them against the field before you start.'
-              : 'The top eight in the rankings become captains of alliances 1 to 8.'}
+              ? 'No official rankings yet, so captains come from our match standings. Check them first.'
+              : 'The top eight become captains.'}
         </p>
         <Button
           variant="primary"
           disabled={!ranked?.length}
           onClick={() => {
             // A board missing a captain can still hold picks; seeding clears them.
-            if (state.picksMade && !window.confirm('Set captains from the rankings? Every pick on the board is cleared.')) return;
+            if (state.picksMade && !window.confirm('Set captains from the rankings? This clears every pick.')) return;
             seed('Captains set from the rankings');
           }}
         >
@@ -112,7 +112,7 @@ export function DraftBoard({ eventKey, slots, ranked, rankedFromResults = false,
       {onClock ? (
         <section className={styles.section} aria-label={`Pick for alliance ${onClock.alliance}`}>
           <h4 className={styles.heading}>Best available for alliance {onClock.alliance}</h4>
-          {best.length === 0 ? <p className={styles.lead}>Nobody left on our list. Pick from every team below.</p> : null}
+          {best.length === 0 ? <p className={styles.lead}>Your list is used up. Pick from all teams below.</p> : null}
           <ul className={styles.best}>
             {best.map((slot) => {
               const info = teamInfo.get(slot.team_key);
@@ -162,7 +162,7 @@ export function DraftBoard({ eventKey, slots, ranked, rankedFromResults = false,
         variant="quiet"
         disabled={!ranked?.length}
         onClick={() => {
-          if (window.confirm('Start selection over from the rankings? Every pick on the board is cleared.')) {
+          if (window.confirm('Start over from the rankings? This clears every pick.')) {
             seed('Selection restarted from the rankings');
           }
         }}

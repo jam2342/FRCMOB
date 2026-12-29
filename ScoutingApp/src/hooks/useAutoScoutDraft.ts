@@ -93,7 +93,7 @@ export function useAutoScoutDraft({
       setDraft(payload.draft);
       setError('');
     } catch (nextError) {
-      setError(normalizeError(nextError, 'Unable to load auto-scout draft.'));
+      setError(normalizeError(nextError, 'Couldn\'t load the draft.'));
       return false;
     } finally {
       refreshInFlightRef.current = false;
@@ -113,7 +113,7 @@ export function useAutoScoutDraft({
       setDraft(payload.draft);
       setError('');
     } catch (nextError) {
-      setError(normalizeError(nextError, 'Unable to generate auto-scout draft.'));
+      setError(normalizeError(nextError, 'Couldn\'t make a draft.'));
     } finally {
       setLoading(false);
     }
@@ -158,7 +158,7 @@ export function useAutoScoutDraft({
       setHeatmapData(payload);
       setHeatmapError('');
     } catch (nextError) {
-      setHeatmapError(normalizeError(nextError, 'Unable to load the recorded positions.'));
+      setHeatmapError(normalizeError(nextError, 'Couldn\'t load the recorded positions.'));
     } finally {
       setHeatmapLoading(false);
     }
@@ -241,7 +241,7 @@ export function useAutoScoutDraft({
         fieldOverrides: response.field_overrides ?? null,
       };
     } catch (nextError) {
-      setError(normalizeError(nextError, 'Unable to approve auto-scout draft.'));
+      setError(normalizeError(nextError, 'Couldn\'t approve the draft.'));
       throw nextError;
     } finally {
       setApproving(false);
@@ -259,7 +259,7 @@ export function useAutoScoutDraft({
       setDraft(response.draft);
       setError('');
     } catch (nextError) {
-      setError(normalizeError(nextError, 'Unable to reject auto-scout draft.'));
+      setError(normalizeError(nextError, 'Couldn\'t reject the draft.'));
     } finally {
       setLoading(false);
     }

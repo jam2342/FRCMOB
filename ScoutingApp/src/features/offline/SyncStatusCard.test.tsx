@@ -35,8 +35,8 @@ describe('recording sync status card', () => {
     await seed({ ...saved('1', 1), syncFailure: { kind: 'rejected', status: 409, at: 1 } }, { ...saved('2', 1), syncFailure: { kind: 'connection', at: 1 } });
     render(<SyncStatusCard />);
     await screen.findByText('0 scouting changes waiting · 2 recordings waiting');
-    expect(row('1').getByText(/server did not accept/)).toBeInTheDocument();
-    expect(row('2').getByText(/last upload lost its connection/)).toBeInTheDocument();
+    expect(row('1').getByText(/server refused/)).toBeInTheDocument();
+    expect(row('2').getByText(/Connection lost/)).toBeInTheDocument();
     expect(screen.getAllByRole('button', { name: 'Export recording' })).toHaveLength(2);
   });
 
@@ -45,7 +45,7 @@ describe('recording sync status card', () => {
     render(<SyncStatusCard />);
     await screen.findByText(/Saved for another team/);
     act(() => setWorkspaceSession({ token: 'fake-other-token', expiresAt: Date.now() / 1000 + 3600, workspace: { id: 2, name: 'Other Team', frc_team_number: 254 }, me: { id: 2, display_name: 'Scout', role: 'member' } }));
-    await screen.findByText(/waiting for the server to confirm/);
+    await screen.findByText(/waiting to upload/);
     expect(screen.queryByText(/Saved for another team/)).toBeNull();
   });
 

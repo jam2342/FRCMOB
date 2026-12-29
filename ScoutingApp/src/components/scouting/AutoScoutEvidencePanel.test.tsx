@@ -25,7 +25,7 @@ describe('AutoScoutEvidencePanel wording', () => {
     );
 
     expect(screen.getByText('Source: Phone recording')).toBeInTheDocument();
-    expect(screen.getByText(/check it manually before saving/i)).toBeInTheDocument();
+    expect(screen.getByText(/check this field yourself/i)).toBeInTheDocument();
     expect(screen.queryByText(/provenance|evidence refs/i)).toBeNull();
   });
 });

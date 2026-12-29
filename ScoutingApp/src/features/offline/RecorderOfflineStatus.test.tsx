@@ -12,10 +12,10 @@ beforeEach(() => {
 it('explains quota failures and lets the scout retry after freeing space', async () => {
   vi.mocked(prepareRecorderOffline).mockRejectedValueOnce(new DOMException('Full', 'QuotaExceededError'));
   render(<RecorderOfflineStatus />);
-  expect(await screen.findByText(/Device storage is full/)).toBeInTheDocument();
+  expect(await screen.findByText(/Storage is full/)).toBeInTheDocument();
   vi.mocked(recorderReadyOffline).mockResolvedValue(true);
   fireEvent.click(screen.getByRole('button', { name: 'Retry saving detector' }));
-  expect(await screen.findByText('Detector saved on this phone: works with no signal.')).toBeInTheDocument();
+  expect(await screen.findByText('Detector saved: works with no signal.')).toBeInTheDocument();
 });
 it('recovers when the initial readiness check fails before the download starts', async () => {
   vi.mocked(recorderReadyOffline).mockRejectedValueOnce(new Error('Fixture readiness failed'));

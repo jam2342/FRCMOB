@@ -34,7 +34,7 @@ it('removes old-event lists immediately and offers retry after a new-event failu
   expect(screen.queryByRole('combobox', { name: 'Select picklist' })).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Picked' })).not.toBeInTheDocument();
   await act(async () => reject(new Error('offline')));
-  await screen.findByText(/Could not load picklists/);
+  await screen.findByText(/Couldn't load picklists/);
   expect(screen.queryByText('No picklist yet')).not.toBeInTheDocument();
   vi.mocked(listPicklists).mockResolvedValue({picklists:[]} as never);
   fireEvent.click(screen.getByRole('button', { name: 'Retry picklists' }));
@@ -46,7 +46,7 @@ it('explains and retries failed team loading before enabling team actions', asyn
   vi.mocked(listPicklists).mockResolvedValue({picklists:[picklist]} as never);
   vi.mocked(getEventTeamsIntel).mockRejectedValueOnce(new Error('offline'));
   render(<MemoryRouter initialEntries={['/?event=2026old']}><PicklistPage /></MemoryRouter>);
-  await screen.findByText(/Could not load event teams/);
+  await screen.findByText(/Couldn't load the teams/);
   expect(screen.getByRole('button', { name: 'New from ratings' })).toBeDisabled();
   expect(await screen.findByRole('button', { name: 'Add missing teams' })).toBeDisabled();
   fireEvent.click(screen.getByRole('button', { name: 'Retry teams' }));

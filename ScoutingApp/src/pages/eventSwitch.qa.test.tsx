@@ -67,7 +67,7 @@ describe('QA: changing events while a request is pending', () => {
     // The old event's (empty) schedule is on screen, then must be gone once the new one fails.
     await screen.findByText('No schedule published yet.');
     fireEvent.click(screen.getByRole('button', { name: 'New event' }));
-    await screen.findByText('Could not refresh the schedule. Try loading the event again.');
+    await screen.findByText('Couldn\'t refresh the schedule.');
     expect(screen.getByTestId('selected-event')).toHaveTextContent('2026new');
     expect(screen.queryByText('No schedule published yet.')).toBeNull();
   });

@@ -96,9 +96,9 @@ function SetUpTeam() {
   const submitJoin = async (event: FormEvent) => {
     event.preventDefault();
     if (busy) return;
-    if (!joinName.trim()) { setError({form:'join',text:'Enter your name so your team knows who joined.'}); return; }
+    if (!joinName.trim()) { setError({form:'join',text:'Enter your name.'}); return; }
     const code = joinCode.toUpperCase().replace(/[OIL]/g, char => char === 'O' ? '0' : '1').replace(/[^A-Z0-9]/g, '');
-    if (!/^[0-9A-HJKMNP-TV-Z]{10}$/.test(code)) { setError({form:'join',text:'Enter the 10-character code from your team lead. Spaces and the dash are optional.'}); return; }
+    if (!/^[0-9A-HJKMNP-TV-Z]{10}$/.test(code)) { setError({form:'join',text:'Enter the 10-character code from your team lead.'}); return; }
     setBusy('join');
     setError(null);
     try {
@@ -116,7 +116,7 @@ function SetUpTeam() {
     if (busy) return;
     if (!workspaceName.trim() || !creatorName.trim()) { setError({form:'create',text:'Enter a workspace name and your name.'}); return; }
     const number = parseTeamNumber(teamNumber);
-    if (Number.isNaN(number)) { setError({form:'create',text:'Enter a valid team number using digits only, from 1 to 99999, or leave it blank.'}); return; }
+    if (Number.isNaN(number)) { setError({form:'create',text:'Enter a number from 1 to 99999, or leave it blank.'}); return; }
     if (!canCreate) return;
     setBusy('create');
     setError(null);
@@ -142,22 +142,20 @@ function SetUpTeam() {
     <>
       <SurfaceCard tourId="myteam-intro"
         title="My Team"
-        subtitle="A private space for your team's picklists, pit notes and scouting rooms. Events, ratings and predictions stay public for everyone."
         mobileCollapsible={false}
       >
         {revoked ? (
           <p className="center-callout warning">
-            Your access to your team's workspace ended. Ask your team lead for the current code to rejoin.
+            Your access ended. Ask your team lead for the current code.
           </p>
         ) : null}
         <p className="my-team__lede">
-          One person creates the workspace and shares its code. Everyone else joins with that code and their
-          name. No accounts or passwords.
+          Share picklists, pit notes and scouting with your team only. One person creates it, everyone else joins with the code. No accounts.
         </p>
       </SurfaceCard>
 
       <div className="my-team__setup-grid">
-        <SurfaceCard tourId="myteam-join" title="Join your team" subtitle="Got a code from your team lead?" mobileCollapsible={false}>
+        <SurfaceCard tourId="myteam-join" title="Join your team" mobileCollapsible={false}>
           <form className="my-team__form" onSubmit={submitJoin}>
             <FieldText
               label="Join code"
@@ -171,7 +169,6 @@ function SetUpTeam() {
             />
             <FieldText
               label="Your name"
-              hint="Shown to your team on assignments and entries."
               value={joinName}
               onChange={(event) => setJoinName(event.target.value)}
               autoComplete="nickname"
@@ -189,11 +186,11 @@ function SetUpTeam() {
             boxes and a security check, waits behind one tap. */}
         {isMobileLayout && !showCreate && error?.form !== 'create' ? (
           <p className="my-team__create-link">
-            Starting fresh for your team?{' '}
+            No code?{' '}
             <Button variant="quiet" size="sm" onClick={() => setShowCreate(true)}>Create a workspace</Button>
           </p>
         ) : (
-        <SurfaceCard tourId="myteam-create" title="Create a workspace" subtitle="Starting fresh for your team?" mobileCollapsible={false}>
+        <SurfaceCard tourId="myteam-create" title="Create a workspace" mobileCollapsible={false}>
           <form className="my-team__form" onSubmit={submitCreate}>
             <FieldText
               label="Workspace name"
@@ -220,9 +217,9 @@ function SetUpTeam() {
               required
             />
             {signupUnavailable || (signupPolicy?.required && !signupPolicy.site_key) ? (
-              <p className="center-callout warning" role="status">Workspace creation is temporarily unavailable. You can still join your team with its code.</p>
+              <p className="center-callout warning" role="status">Can't create workspaces right now. Joining still works.</p>
             ) : nativeChallenge ? (
-              <p className="my-team__note">Create your workspace in a browser to complete the security check, then join here with its code. <a href={shareableAppUrl('/my-team')} target="_blank" rel="noopener noreferrer">Open My Team in a browser</a></p>
+              <p className="my-team__note">Create it in a browser, then join here with the code. <a href={shareableAppUrl('/my-team')} target="_blank" rel="noopener noreferrer">Open My Team in a browser</a></p>
             ) : signupPolicy?.required && signupPolicy.site_key ? (
               <div className="my-team__challenge">
                 <TurnstileChallenge key={challengeAttempt} siteKey={signupPolicy.site_key} onToken={setChallengeToken} />
@@ -292,29 +289,27 @@ function JoinCodePanel({ code, isLeader, onRotate, busy }: {
         </div>
         <div className="my-team__qr">
           <canvas ref={qrRef} width={192} height={192} role="img" aria-label="QR code that opens the invite link" />
-          <p className="my-team__note">Or have a teammate scan this with their camera.</p>
+          <p className="my-team__note">Or scan this.</p>
         </div>
         {linkCopied === 'failed' ? (
-          <p className="my-team__note" role="alert">This browser blocked sharing and copying. Send the code above instead.</p>
+          <p className="my-team__note" role="alert">Couldn't share. Send the code above.</p>
         ) : null}
         {copied === 'failed' ? (
-          <p className="my-team__note" role="alert">This browser blocked copying. Write the code down or select it above.</p>
+          <p className="my-team__note" role="alert">Couldn't copy. Select the code above.</p>
         ) : null}
         <p className="my-team__note">
-          Share it with your scouts now. It's only shown once; if you lose it, make a new one. People already in the
-          workspace stay in.
+          Share it now: it's only shown once.
         </p>
       </div>
     );
   }
   if (!isLeader) {
-    return <p className="my-team__note">Ask a team leader for the code to invite someone.</p>;
+    return <p className="my-team__note">Ask a team leader for the code.</p>;
   }
   return (
     <div className="my-team__code-block">
       <p className="my-team__note">
-        Codes are shown only when they're made, so the old one isn't visible here. Make a new code to invite people;
-        the old code stops working and everyone already in stays in.
+        A new code replaces the old one. Everyone already in stays in.
       </p>
       <Button onClick={onRotate} loading={busy} disabled={busy}>Make a new code</Button>
     </div>
@@ -438,7 +433,7 @@ function TeamWorkspaceView() {
         mobileCollapsible={false}
       >
         {error || refreshError ? <p className="center-callout warning" role="alert">{error || refreshError}</p> : null}
-        <p className="my-team__lede">Only your team sees its picklists, pit notes and scouting.</p>
+        <p className="my-team__lede">Only your team sees what's in here.</p>
         {renaming ? (
           <form
             className="my-team__inline-form"
@@ -470,7 +465,7 @@ function TeamWorkspaceView() {
             onSubmit={async (event) => {
               event.preventDefault();
               const number = parseTeamNumber(teamNumber);
-              if (Number.isNaN(number)) { setError('Enter a valid team number using digits only, from 1 to 99999, or leave it blank.'); return; }
+              if (Number.isNaN(number)) { setError('Enter a number from 1 to 99999, or leave it blank.'); return; }
               if (!workspaceName.trim()) { setError('Enter a workspace name.'); return; }
               const ok = await run('workspace', () =>
                 updateMyWorkspace({
@@ -483,7 +478,7 @@ function TeamWorkspaceView() {
             }}
           >
             <FieldText label="Workspace name" value={workspaceName} onChange={(event) => setWorkspaceName(event.target.value)} maxLength={80} required />
-            <FieldText label="FRC team number" hint="Leave empty for none." inputMode="numeric" value={teamNumber} onChange={(event) => setTeamNumber(event.target.value)} maxLength={5} />
+            <FieldText label="FRC team number" hint="Optional." inputMode="numeric" value={teamNumber} onChange={(event) => setTeamNumber(event.target.value)} maxLength={5} />
             <div className="my-team__row-actions">
               <Button type="submit" variant="primary" loading={busy === 'workspace'}>Save</Button>
               <Button variant="quiet" onClick={() => setEditingWorkspace(false)}>Cancel</Button>
@@ -505,7 +500,7 @@ function TeamWorkspaceView() {
       </SurfaceCard>
 
       {isLeader ? (
-      <SurfaceCard tourId="myteam-invite" title="Invite scouts" subtitle="Anyone with the code can join this workspace." mobileCollapsible={false}>
+      <SurfaceCard tourId="myteam-invite" title="Invite scouts" mobileCollapsible={false}>
         <JoinCodePanel
           code={freshCode}
           isLeader={isLeader}
@@ -517,7 +512,7 @@ function TeamWorkspaceView() {
 
       <SurfaceCard tourId="myteam-members"
         title={state ? `Members (${members.length})` : 'Members'}
-        subtitle={isLeader ? 'Tap a member to change their role or remove them.' : undefined}
+        subtitle={isLeader ? 'Tap someone to change their role or remove them.' : undefined}
         mobileCollapsible={false}
       >
         {!state && !error ? <p className="my-team__note">Loading members…</p> : null}
@@ -565,7 +560,7 @@ function TeamWorkspaceView() {
 
       <SurfaceCard title="Leave workspace" mobileCollapsible={false}>
         <p className="my-team__note">
-          This device stops seeing your team's picklists, pit notes and rooms. You can rejoin with a current code.
+          You'll need a current code to come back.
         </p>
         <Button variant="danger" onClick={() => setLeaving('confirm')}>Leave workspace</Button>
       </SurfaceCard>
@@ -607,9 +602,9 @@ function TeamWorkspaceView() {
         }
       >
         {removeError ? <p className="center-callout warning" role="alert">{removeError}</p> : null}
-        <p>They lose access to this workspace on every device right away, including any open scouting room.</p>
+        <p>They lose access on every device right away.</p>
         <FieldCheckbox
-          label="Also make a new join code, so they can't rejoin with the old one"
+          label="Also change the join code, so they can't rejoin"
           checked={rotateOnRemove}
           onChange={(event) => setRotateOnRemove(event.target.checked)}
         />
@@ -630,9 +625,9 @@ function TeamWorkspaceView() {
         }
       >
         {leaving === 'last-member' ? (
-          <p>Nobody will be able to open this workspace's picklists, pit notes or rooms after you leave.</p>
+          <p>Nobody will be able to open this workspace again.</p>
         ) : (
-          <p>You'll need a current join code to come back.</p>
+          <p>You'll need a current code to come back.</p>
         )}
       </Modal>
     </>

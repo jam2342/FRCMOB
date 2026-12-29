@@ -131,7 +131,7 @@ it('retains successful event counts and schedule after a partial refresh failure
   expect(screen.getByText('1 match')).toBeInTheDocument();
   expect(screen.getByText('7 teams')).toBeInTheDocument();
   expect(screen.getByRole('link', { name: 'Qual 1' })).toHaveAttribute('href', '/match-center?event=2026test&match=2026test_qm1');
-  expect(screen.getByText('Showing saved data; it may be out of date.')).toBeInTheDocument();
+  expect(screen.getByText('Saved copy, may be out of date.')).toBeInTheDocument();
   expect(screen.queryByText('All published matches are complete.')).not.toBeInTheDocument();
 });
 it('shows unavailable team counts on failure and preserves a successful snapshot across repeated failures', async () => {
@@ -147,7 +147,7 @@ it('shows unavailable team counts on failure and preserves a successful snapshot
   await act(async () => { vi.advanceTimersByTime(10_000); });
   await act(async () => { vi.advanceTimersByTime(15_000); });
   expect(screen.getByText('1 event')).toBeInTheDocument();
-  expect(screen.getByText('Team data unavailable. Try refreshing again. Showing saved data; it may be out of date.')).toHaveAttribute('role', 'alert');
+  expect(screen.getByText('Couldn\'t load the team. Saved copy, may be out of date.')).toHaveAttribute('role', 'alert');
 });
 it.each([false, true])('distinguishes empty from completed schedules (completed=%s)', async completed => {
   api.getEventSchedule.mockResolvedValue({ event_name: 'Test', matches: completed ? [{ is_completed: true, scheduled_time: Date.now() / 1000, match_key: '2026test_qm1' }] : [] });

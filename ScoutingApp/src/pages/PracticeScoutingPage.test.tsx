@@ -33,7 +33,7 @@ it('scouts a played robot and checks the report against the official result', as
   fireEvent.click(screen.getByRole('radio', { name: '22' }));
   expect(await screen.findByText('Scout 22 · QM 7')).toBeInTheDocument();
   expect(getMatchPractice).toHaveBeenCalledWith('2026mndu_qm7', 'frc22');
-  expect(screen.getByText(/No video of this match is posted yet/)).toBeInTheDocument();
+  expect(screen.getByText(/No video posted yet/)).toBeInTheDocument();
 
   fireEvent.change(screen.getByLabelText('Endgame'), { target: { value: 'climb_level_1' } });
   fireEvent.click(screen.getByRole('button', { name: 'Check my report' }));
@@ -57,6 +57,6 @@ it("says so when the season's results can't be checked by robot", async () => {
   render(<MemoryRouter initialEntries={['/scouting/practice?event=2025mnmi']}><PracticeScoutingPage /></MemoryRouter>);
   fireEvent.change(await screen.findByLabelText('Match'), { target: { value: '2025mnmi_qm1' } });
   fireEvent.click(screen.getByRole('radio', { name: '1' }));
-  expect(await screen.findByText(/nothing to check against/)).toBeInTheDocument();
+  expect(await screen.findByText(/No per-robot results/)).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Check my report' })).not.toBeInTheDocument();
 });

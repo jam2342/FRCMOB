@@ -38,7 +38,7 @@ export function usePicklistEditor(workspaceId: number) {
     memory.set(key, draft);
     try { setItemMakingRoom(key, JSON.stringify(draft)); }
     catch {
-      draft.error = 'Device storage is full. Keep this tab open until your changes are shared.';
+      draft.error = 'Storage is full. Keep this tab open until your changes are shared.';
     }
   }, [workspaceId]);
 
@@ -51,7 +51,7 @@ export function usePicklistEditor(workspaceId: number) {
     setPending(Boolean(draft));
     setConflict(Boolean(draft?.conflict));
     setNotice(draft?.conflict
-      ? 'Another scout changed this list. Your edits are kept on this device. Choose which version to share.'
+      ? 'Someone else changed this list. Yours is kept here. Which one should your team see?'
       : draft?.error || (draft ? 'Changes kept on this device; waiting to share.' : ''));
   }, [read]);
 
@@ -84,8 +84,8 @@ export function usePicklistEditor(workspaceId: number) {
     } catch (err) {
       const latest = read(id);
       if (latest) persist({ ...latest, error: err instanceof QueuedForSyncError
-        ? 'Saved on this device for sync. Reopen this list after reconnecting to review the shared version.'
-        : `${(err as Error).message || 'Could not share changes.'} Your edits are kept on this device. Retry when ready.` });
+        ? 'Saved here. Reopen this list once you\'re online to sync it.'
+        : `${(err as Error).message || "Couldn't share your changes."} Your edits are kept here.` });
     } finally {
       flights.current.delete(id);
       if (active.current?.id === id) publish(read(id)?.doc ?? active.current);

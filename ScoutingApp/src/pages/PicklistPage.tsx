@@ -140,7 +140,7 @@ function PicklistWorkspacePage() {
       const teams = rankedTeamPool(payload.teams);
       if (loadSequence.current === sequence) setTeamPool(teams);
     } catch {
-      if (loadSequence.current === sequence) { setTeamPool([]); setTeamsError('Could not load event teams.'); }
+      if (loadSequence.current === sequence) { setTeamPool([]); setTeamsError('Couldn\'t load the teams.'); }
     } finally {
       if (loadSequence.current === sequence) setTeamsLoading(false);
     }
@@ -190,7 +190,7 @@ function PicklistWorkspacePage() {
         selectDoc(null);
       }
     } catch {
-      if (loadSequence.current === sequence) { setListsError(true); setErrorText('Could not load picklists.'); }
+      if (loadSequence.current === sequence) { setListsError(true); setErrorText('Couldn\'t load picklists.'); }
     } finally {
       if (loadSequence.current === sequence) setLoading(false);
     }
@@ -277,7 +277,7 @@ function PicklistWorkspacePage() {
       setActiveId(result.picklist.id);
       selectDoc(result.picklist);
     } catch (err) {
-      if (loadSequence.current === sequence) setErrorText((err as Error).message || 'Failed to create picklist.');
+      if (loadSequence.current === sequence) setErrorText((err as Error).message || 'Couldn\'t create the picklist.');
     } finally {
       if (loadSequence.current === sequence) setLoading(false);
     }
@@ -320,7 +320,7 @@ function PicklistWorkspacePage() {
       } catch (err) {
         restore();
         if (mountedRef.current && loadSequence.current === sequence) {
-          setErrorText(`Could not delete "${target.title}": ${(err as Error).message || 'the server did not answer'}. It is still here.`);
+          setErrorText(`Couldn't delete "${target.title}": ${(err as Error).message || 'the server did not answer'}.`);
         }
       } finally {
         if (mountedRef.current) setDeleting(false);
@@ -489,7 +489,7 @@ function PicklistWorkspacePage() {
           <button type="button" className="center-btn ghost" disabled={deleting || teamsLoading || !!teamsError || teamPool.length === 0} onClick={addMissingTeams}>
             Add missing teams
           </button>
-          <button type="button" className="center-btn ghost" onClick={() => void exportPrintableReport('picklist.html').catch(() => window.alert('The report could not be exported. Please try again.'))}>
+          <button type="button" className="center-btn ghost" onClick={() => void exportPrintableReport('picklist.html').catch(() => window.alert('Export failed. Try again.'))}>
             {isNativeApp() ? 'Save report' : 'Print / PDF'}
           </button>
           <button
@@ -514,14 +514,14 @@ function PicklistWorkspacePage() {
 
           <SurfaceCard tourId="picklist-head"
             title={viewTitle(COMPARE_VIEWS, '/compare/picklist')}
-            subtitle={isMobile && doc ? "Shared with your team · Saves automatically." : "Hand-ordered alliance selection list. Shared with your whole team — edits sync automatically."}
+            subtitle="Shared with your team. Saves as you go."
             className="no-print"
             mobileCollapsible={false}
           >
             {!isMobile || !doc ? eventPicker : null}
 
             {errorText ? <p className="center-callout warning" role="alert">{errorText}{listsError ? <> <button type="button" className="center-btn ghost" onClick={() => void fetchPicklists(eventKey, loadSequence.current)}>Retry picklists</button></> : null}</p> : null}
-            {teamsLoading ? <p role="status">Loading event teams. Team actions will be ready when loading finishes.</p> : teamsError ? <p className="center-callout warning" role="alert">{teamsError} Team actions are unavailable. <button type="button" className="center-btn ghost" onClick={() => void fetchTeams(eventKey, loadSequence.current)}>Retry teams</button></p> : eventKey && !teamPool.length ? <p>No teams listed for this event yet.</p> : null}
+            {teamsLoading ? <p role="status">Loading teams…</p> : teamsError ? <p className="center-callout warning" role="alert">{teamsError} <button type="button" className="center-btn ghost" onClick={() => void fetchTeams(eventKey, loadSequence.current)}>Retry teams</button></p> : eventKey && !teamPool.length ? <p>No teams listed for this event yet.</p> : null}
             {editor.notice ? (
               <div className="center-callout" role="status">
                 <p>{editor.notice}</p>
@@ -529,7 +529,7 @@ function PicklistWorkspacePage() {
                   <>
                     <button className="center-btn" type="button" onClick={editor.retry} disabled={saving || deleting}>Save my changes</button>
                     <button className="center-btn ghost" type="button" onClick={() => {
-                      if (window.confirm('Discard your local edits and show the shared version?')) editor.discard();
+                      if (window.confirm('Discard your edits and use the shared version?')) editor.discard();
                     }} disabled={saving || deleting}>Use shared version</button>
                   </>
                 ) : <button className="center-btn" type="button" onClick={editor.retry} disabled={saving || deleting}>Retry saving</button>}
@@ -582,8 +582,8 @@ function PicklistWorkspacePage() {
               title={doc.title}
               subtitle={
                 doc.live_mode
-                  ? `LIVE — ${pickedCount} picked, ${availableCount} still available. Tap a team as it gets picked or declines.`
-                  : `${slots.length} team${slots.length === 1 ? '' : 's'} ranked. Tap a rank number to move a team, or use the arrows.`
+                  ? `LIVE — ${pickedCount} picked, ${availableCount} left. Tap a team as it's picked or declines.`
+                  : `${slots.length} team${slots.length === 1 ? '' : 's'} ranked. Tap a number to move a team.`
               }
               right={
                 <span className="picklist-header-right">
@@ -602,7 +602,7 @@ function PicklistWorkspacePage() {
             >
               {slots.length === 0 ? (
                 <p className="center-callout muted">
-                  {teamsLoading ? 'Empty picklist. Loading event teams…' : teamsError ? 'Empty picklist. Retry loading event teams above to add them.' : !teamPool.length ? 'Empty picklist. No teams listed for this event yet.' : 'Empty picklist. Use “Add missing teams” to add the event teams.'}
+                  {teamsLoading ? 'Loading teams…' : teamsError ? 'Empty. Retry loading teams above.' : !teamPool.length ? 'Empty. No teams listed yet.' : 'Empty. Tap “Add missing teams”.'}
                 </p>
               ) : (
                 <ol className="picklist-rows" inert={deleting ? true : undefined}>
@@ -829,13 +829,12 @@ function PicklistWorkspacePage() {
           ) : eventKey && !loading && !listsError ? (
             <SurfaceCard tourId="picklist-empty"
               title="No picklist yet"
-              subtitle="Create one to start ranking teams."
               mobileCollapsible={false}
             >
               <EmptyState
                 compact
                 title="Start your list"
-                description="“From ratings” lists every team at this event by FRCMOB rating. Then put them in your order: tap a rank to move a team, use the arrows, or drag on a computer."
+                description="“From ratings” ranks every team here for you to reorder."
                 action={(
                   <span className="picklist-empty-actions">
                     <button

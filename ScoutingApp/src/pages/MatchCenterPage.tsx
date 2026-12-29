@@ -714,7 +714,7 @@ export function MatchCenterPage() {
       setStatusText(`Copied deep link for ${normalizeMatchKey(matchKey, eventKey).toUpperCase()}.`);
       return;
     }
-    setEventError('Unable to copy match link on this device/browser.');
+    setEventError('Couldn\'t copy the link.');
   }
 
   function openNextLiveMatch() {
@@ -748,7 +748,7 @@ export function MatchCenterPage() {
             <LiteStreamEmbed key={liveStream.embed_url} title={`Live stream for ${selectedEventKey}`} src={liveStream.embed_url} />
           </div>
         ) : (
-          <p className="center-callout muted">No stream embed available.</p>
+          <p className="center-callout muted">No stream here.</p>
         )}
       </SurfaceCard>
     );
@@ -805,7 +805,7 @@ export function MatchCenterPage() {
             {statusText !== 'Up to date' ? <span className="center-chip">{statusText}</span> : null}
             <span className="center-chip" title={`Refreshes every ${effectiveRefreshSec}s`}>Updated {relativeFromTimestamp(lastUpdatedAt)}</span>
           </div>
-          {eventError ? <p className="center-callout warning" title={eventError}>Some of this event's data didn't load. It retries on its own.</p> : null}
+          {eventError ? <p className="center-callout warning" title={eventError}>Some data didn't load. Retrying.</p> : null}
           <div className="center-actions-row primary-actions">
             <Link className="center-btn ghost" to={selectedEventKey ? `/events?event=${selectedEventKey}&tab=schedule` : '/events'} title="Go to Events">
               <CalendarIcon className="icon-inline" /> This event
@@ -869,7 +869,7 @@ export function MatchCenterPage() {
                   type="button"
                   className={`center-btn ghost ${autoJumpLive ? 'active' : ''}`.trim()}
                   onClick={() => setAutoJumpLive((current) => !current)}
-                  title="Automatically jump to a match when it becomes live"
+                  title="Jump to each match as it goes live"
                 >
                   {autoJumpLive ? 'Auto-Jump Live: ON' : 'Auto-Jump Live: OFF'}
                 </button>
@@ -905,11 +905,11 @@ export function MatchCenterPage() {
             ) : null}
             {!firstEventLoad && filteredMatches.length === 0 ? (
               eventError ? (
-                <EmptyState compact type="offline" title="Couldn't load the schedule" description="It retries on its own." />
+                <EmptyState compact type="offline" title="Couldn't load the schedule" description="Retrying." />
               ) : matchFilter.trim() ? (
-                <EmptyState compact title="Nothing fits this filter" description="Try another filter, or clear the search." />
+                <EmptyState compact title="Nothing fits this filter" description="Try another, or clear the search." />
               ) : (
-                <EmptyState compact title="No match schedule yet" description="Matches show here once the event publishes its schedule." />
+                <EmptyState compact title="No match schedule yet" />
               )
             ) : null}
             {visibleFilteredMatches.map((match) => {
@@ -1106,19 +1106,16 @@ export function MatchCenterPage() {
             <EmptyState
               compact
               title="This match didn't load"
-              description="The schedule couldn't be reached. It retries on its own."
+              description="Retrying."
             />
           </SurfaceCard>
         ) : null}
         {!selectedMatch && !(selectedEventKey && loadingEventData && scheduleRows.length === 0)
           && !(pendingMatchLabel && scheduleRows.length === 0 && eventError) ? (
-          <SurfaceCard title="No Match Selected" subtitle="Choose a match from the Finder.">
+          <SurfaceCard title="No match selected">
             <EmptyState
               compact
-              title="No match selected"
-              description={isMobileLayout
-                ? 'Pick a match to see its score, stream, teams and forecast.'
-                : 'Pick a match in the Finder to see its score, stream, teams and forecast.'}
+              title={isMobileLayout ? 'Which match?' : 'Pick one in the Finder'}
               action={isMobileLayout ? (
                 <button type="button" className="center-btn" onClick={() => setMobileFinderOpen(true)}>Pick a match</button>
               ) : undefined}
@@ -1184,7 +1181,7 @@ export function MatchCenterPage() {
                       <VideoIcon className="icon-inline" /> Open stream
                     </a>
                   ) : (
-                    <p className="fm-video-no-stream">No stream available for this match.</p>
+                    <p className="fm-video-no-stream">No stream for this match.</p>
                   )}
                 </div>
 
@@ -1250,7 +1247,7 @@ export function MatchCenterPage() {
             {!isMobileLayout ? (
             <div className="center-content-grid">
               {selectedIsLive ? (
-                renderLiveStreamCard('Live Broadcast', 'Stream replaces lineup while match is live.')
+                renderLiveStreamCard('Live Broadcast', 'Live now')
               ) : (
                 <SurfaceCard tourId="match-alliances" title="Alliances" compactable>
                   <div className="center-alliance-split">
@@ -1307,30 +1304,10 @@ export function MatchCenterPage() {
                       })}
                     </div>
                   </div>
-                  {selectedCompleted && selectedWinner && (
-                    <p className="center-callout muted">
-                      {selectedWinner === 'tie'
-                        ? 'Match ended in a tie.'
-                        : selectedMatch.winning_score != null ? `${titleizeKey(selectedWinner)} alliance won with ${selectedMatch.winning_score} points.` : `${titleizeKey(selectedWinner)} alliance won.`}
-                    </p>
-                  )}
                 </SurfaceCard>
               )}
 
-              {selectedIsLive ? (
-                <SurfaceCard title="Lineups" subtitle="Team lineups available in Teams tab." compactable>
-                  <p className="center-callout muted">
-                    Broadcast shown during live play. Use Teams tab for lineups.
-                  </p>
-                  <div className="center-actions-row">
-                    <button type="button" className="center-btn ghost" onClick={() => setActiveTab('teams')}>
-                      <UsersIcon className="icon-inline" /> Teams
-                    </button>
-                  </div>
-                </SurfaceCard>
-              ) : (
-                renderLiveStreamCard()
-              )}
+              {selectedIsLive ? null : renderLiveStreamCard()}
 
 
             </div>
@@ -1374,7 +1351,7 @@ export function MatchCenterPage() {
         ) : null}
 
         {selectedMatch && activeTab === 'teams' ? (
-            <SurfaceCard title="Team Context" hideTitleOnPhone subtitle="Rating and recent form for all six teams." compactable>
+            <SurfaceCard title="Team Context" hideTitleOnPhone compactable>
             <div className="center-team-card-grid">
               {selectedTeams.map((team) => {
                 const entry = liveStatusByTeam[team.team_key.toLowerCase()] || null;

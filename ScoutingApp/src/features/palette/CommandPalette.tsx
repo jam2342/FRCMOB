@@ -134,7 +134,7 @@ export function CommandPalette({ open, onClose, recentEvents, recentTeams, onSta
     }
     if (action === 'copy-link') {
       const copied = await copyTextToClipboard(shareableAppUrl(`${location.pathname}${location.search}`));
-      showToast({ message: copied ? 'Link copied' : 'Could not copy the link on this device', tone: copied ? 'success' : 'warning' });
+      showToast({ message: copied ? 'Link copied' : 'Couldn\'t copy the link', tone: copied ? 'success' : 'warning' });
       return;
     }
     if (action === 'my-team' && myTeamKey) {

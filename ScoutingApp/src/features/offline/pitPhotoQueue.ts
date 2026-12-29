@@ -41,7 +41,7 @@ export type EnqueueResult =
   | { ok: false; reason: 'full' | 'unavailable'; message: string };
 
 export const PIT_PHOTO_FULL_MESSAGE =
-  'This phone is holding as many photos as it can (40). Get signal so they upload, or delete some, before taking more.';
+  'This phone is full at 40 photos. Upload or delete some first.';
 export const PIT_PHOTO_UNAVAILABLE_MESSAGE =
   "This phone can't keep photos while offline (private window or blocked storage), so this one wasn't saved. Photos need signal; take it again once you're back online.";
 

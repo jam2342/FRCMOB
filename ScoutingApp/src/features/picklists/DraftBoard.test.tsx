@@ -41,14 +41,14 @@ describe('DraftBoard', () => {
     render(
       <DraftBoard eventKey="e" slots={LIST} ranked={RANKED} rankedFromResults eventTeams={RANKED} teamInfo={new Map()} ourTeamKey={null} onApply={vi.fn()} onOpenTeam={vi.fn()} />,
     );
-    expect(screen.getByText(/TBA has no rankings for this event yet/)).toBeInTheDocument();
+    expect(screen.getByText(/No official rankings yet/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Set captains from rankings' })).toBeEnabled();
   });
 
   it("can't start without rankings", () => {
     board(LIST, null);
     expect(screen.getByRole('button', { name: 'Set captains from rankings' })).toBeDisabled();
-    expect(screen.getByText(/needs the event rankings/)).toBeInTheDocument();
+    expect(screen.getByText(/rankings didn't load/)).toBeInTheDocument();
   });
 
   it('shows who is on the clock and records a pick from our best available', () => {

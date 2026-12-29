@@ -8,7 +8,7 @@ export function pastSeasonNote(eventKey: string | null | undefined, currentYear:
   const game = SEASON_GAMES[year];
   const label = game ? `${year} season · ${game}` : `${year} season`;
   if (year < FIRST_RATED_SEASON) {
-    return `${label}. FRCMOB ratings start in ${FIRST_RATED_SEASON}, so this event has results but no ratings or predictions.`;
+    return `${label}. Results only: ratings start in ${FIRST_RATED_SEASON}.`;
   }
   return `${label} · final ratings. They don't compare with ${currentYear}.`;
 }

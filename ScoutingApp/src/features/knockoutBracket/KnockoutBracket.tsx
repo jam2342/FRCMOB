@@ -98,7 +98,7 @@ function desktopLayout(card: number): Layout {
     heads,
     sections: [
       { top: 0, text: 'Upper bracket' },
-      { top: LOWER_TOP, text: 'Lower bracket', note: 'Lose in the upper bracket and you drop in here. Lose here and you\'re out.' },
+      { top: LOWER_TOP, text: 'Lower bracket', note: 'Upper-bracket losers drop here. Lose here and you\'re out.' },
     ],
   };
 }
@@ -248,8 +248,8 @@ export function KnockoutBracket({ bracket, onOpenMatch }: { bracket: DoubleElimB
           />
           <span className={styles.hint}>
             {half === 'upper'
-              ? 'Swipe sideways for later rounds. Losers drop to the lower bracket.'
-              : 'One loss here and an alliance is out. Swipe for the lower final.'}
+              ? 'Swipe for later rounds. Losers drop to the lower bracket.'
+              : 'Lose here and you\'re out. Swipe for the lower final.'}
           </span>
         </>
       ) : null}

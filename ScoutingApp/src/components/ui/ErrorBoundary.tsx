@@ -95,7 +95,7 @@ export class ErrorBoundary extends Component<Props, State> {
             {this.props.label ? `${this.props.label} failed to load` : 'Something went wrong'}
           </h2>
           <p className="error-boundary-message">
-            This page could not load. Try again, or reload the app if it keeps happening.
+            This page didn't load. Try again, or reload the app.
           </p>
           <button onClick={this.handleRetry} className="error-boundary-retry">
             Try again

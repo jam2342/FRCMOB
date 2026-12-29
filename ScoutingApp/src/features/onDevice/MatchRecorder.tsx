@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { CalibrationError } from './calibrationError';
 import { SEASON } from '../../config/season';
 import { readBumperColour } from './bumperColour';
 import { captureRobotThumbs } from './robotThumb';
@@ -88,7 +89,7 @@ export function MatchRecorder({
     } catch (err) {
       if (mountedRef.current) {
         setDetectorState('error');
-        console.warn('Robot detector could not load', err);
+        console.warn('Robot detector didn\'t load', err);
       }
       return null;
     }
@@ -178,9 +179,8 @@ export function MatchRecorder({
         setDetections((n) => n + dets.length);
       }
     } catch (err) {
-      const message = err instanceof Error ? err.message : '';
-      if (/re-calibrate/i.test(message)) {
-        setCameraError(message);
+      if (err instanceof CalibrationError) {
+        setCameraError(err.message);
         stopCamera();
       }
     }
@@ -208,7 +208,7 @@ export function MatchRecorder({
     if (!detector) return;
     if (!navigator.mediaDevices?.getUserMedia) {
       if (mountedRef.current && startRequestRef.current === requestId) {
-        setCameraError('Camera not available on this device.');
+        setCameraError('No camera on this device.');
       }
       return;
     }
@@ -243,7 +243,7 @@ export function MatchRecorder({
       if (streamRef.current === stream) releaseStream();
       else stream?.getTracks().forEach((t) => t.stop());
       if (mountedRef.current && startRequestRef.current === requestId) {
-        setCameraError(err instanceof Error ? err.message : 'Could not access the camera.');
+        setCameraError(err instanceof Error ? err.message : 'Couldn\'t open the camera.');
       }
     }
   }, [ensureDetector, loop, releaseStream, onBeforeCapture]);
@@ -261,7 +261,7 @@ export function MatchRecorder({
       {detectorState === 'loading' ? <p className="muted">Loading detector model…</p> : null}
       {detectorState === 'error' ? (
         <p className="field-calibration__error" role="alert">
-          The robot detector could not load. Reconnect and try Start recording again. Before going offline, prepare the recorder on this device.
+          The robot detector didn't load. Reconnect and start again. Next time, save it for offline first.
         </p>
       ) : null}
       {cameraError ? <p className="field-calibration__error">{cameraError}</p> : null}

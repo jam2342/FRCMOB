@@ -53,7 +53,7 @@ export function EventForecast({ eventKey, onOpenTeam }: Props) {
   if (data?.unavailable === 'season_not_rated') {
     return (
       <SurfaceCard title="Forecast" subtitle={subtitle} compactable>
-        <EmptyState compact title="No forecast for this season" description="FRCMOB ratings start in 2026, so earlier seasons have results but no forecasts." />
+        <EmptyState compact title="No forecast before 2026" />
       </SurfaceCard>
     );
   }
@@ -119,10 +119,10 @@ export function EventForecast({ eventKey, onOpenTeam }: Props) {
   return (
     <SurfaceCard expandable title="Forecast" subtitle={subtitle} compactable>
       {!data && !failed ? <SkeletonBlock rows={6} compact /> : null}
-      {failed ? <EmptyState compact type="offline" title="Couldn't load the forecast" description="It retries when you come back to this tab." /> : null}
-      {data && data.teams.length === 0 ? <EmptyState compact title="No teams yet" description="The forecast starts once the team list is out." /> : null}
+      {failed ? <EmptyState compact type="offline" title="Couldn't load the forecast" /> : null}
+      {data && data.teams.length === 0 ? <EmptyState compact title="No teams yet" description="Starts once the team list is out." /> : null}
       {data && data.teams.length > 0 && !data.simulated ? (
-        <EmptyState compact title="No qualification matches here" description="This event is playoffs only, so there are no rankings to forecast." />
+        <EmptyState compact title="Playoffs only, so no rankings to forecast" />
       ) : null}
       {data && data.teams.length > 0 && data.simulated ? (
         <Table
