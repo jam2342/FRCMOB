@@ -90,6 +90,9 @@ def _configure_logging() -> None:
         root_logger.setLevel(level)
     else:
         root_logger.setLevel(level)
+    # Two info lines per tick of every job was three quarters of the log; missed and
+    # failed ticks are warnings and errors.
+    logging.getLogger("apscheduler.executors").setLevel(max(level, logging.WARNING))
 
 _configure_logging()
 logger = logging.getLogger(__name__)

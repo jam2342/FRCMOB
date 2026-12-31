@@ -41,7 +41,8 @@ class EventTeamHistoriesTests(DBTestCase):
         by_team = {team["team_key"]: team for team in payload["teams"]}
         self.assertEqual(by_team["frc1"]["history_count"], 3)
         self.assertEqual(by_team["frc2"]["history_count"], 1)
-        self.assertEqual({game["event_key"] for game in by_team["frc1"]["previous_games"]}, {"2026before"})
+        # frc1 made 10 a minute before this event and 99 at it; only the earlier ones count.
+        self.assertEqual(by_team["frc1"]["averages"]["fuel_scoring_rate"], 10.0)
 
     def test_current_event_included_when_asked(self):
         payload = routes_scouting.get_event_team_histories("2026now", history_limit=6, exclude_current_event=False, db=self.db)

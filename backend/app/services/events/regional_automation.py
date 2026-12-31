@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import json
 import logging
-import uuid
 from datetime import date, datetime, timezone
 from typing import Any, Iterable
 
@@ -14,6 +13,7 @@ from sqlalchemy.orm import Session
 from app.core.config import settings
 from app.core.security import sanitize_external_error
 from app.services.events.pipeline import post_compute_event, refresh_event
+from app.services.redis_lock import RedisLock
 from app.services.utils import (
     automation_redis_key,
     decode_redis_float,
@@ -355,10 +355,8 @@ def run_regional_automation_tick(
             "next_run_earliest_at": datetime.fromtimestamp(next_run_ts, tz=timezone.utc).isoformat(),
         }
 
-    lock_token = uuid.uuid4().hex
-    lock_ttl = max(AUTOMATION_LOCK_TTL_SEC, interval_seconds)
-    lock_acquired = bool(redis_conn.set(lock_key, lock_token, nx=True, ex=lock_ttl))
-    if not lock_acquired:
+    lock = RedisLock(redis_conn, lock_key, max_hold_sec=max(AUTOMATION_LOCK_TTL_SEC, interval_seconds))
+    if not lock.acquire():
         return {
             "ok": True,
             "status": "locked",
@@ -438,14 +436,7 @@ def run_regional_automation_tick(
             "result": run_result,
         }
     finally:
-        current_lock = redis_conn.get(lock_key)
-        current_value = (
-            current_lock.decode("utf-8", errors="ignore")
-            if isinstance(current_lock, bytes)
-            else str(current_lock or "")
-        )
-        if current_value == lock_token:
-            redis_conn.delete(lock_key)
+        lock.release()
 
 
 def rate_events_before_play(db: Session, season: int) -> dict[str, Any]:

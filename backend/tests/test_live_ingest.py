@@ -6,6 +6,7 @@ from app.core.config import settings
 from app.db import models
 from app.services import scheduler
 from app.services.events import live_ingest
+from app.services.scoring.alliance_results import upsert_alliance_results
 from app.services.simulation.event_sim import QualMatch, Standing, simulate
 from tests.conftest import DBTestCase
 
@@ -50,6 +51,24 @@ class LiveIngestTests(DBTestCase):
         self.assertEqual([c.kwargs["event_key"] for c in refresh.call_args_list], ["2026busy", "2026fresh"])
         self.assertEqual([c.kwargs["event_key"] for c in rebuild.call_args_list], ["2026busy"])
         self.assertEqual((result["changed"], result["rebuilt"], result["errors"]), (["2026busy"], ["2026busy"], []))
+
+    def test_a_corrected_score_rebuilds_ratings_and_an_unchanged_one_does_not(self):
+        def payload(score):
+            return [{"key": "2026busy_qm9", "alliances": {"red": {"team_keys": [], "score": score}, "blue": {"team_keys": [], "score": 90}}}]
+
+        def tick(score):
+            def refresh(db, *, event_key, run_post_compute):
+                if event_key == "2026busy":
+                    upsert_alliance_results(db, event_key=event_key, season_year=2026, matches=payload(score))
+                    db.commit()
+                return {"status": "processed"}
+
+            with mock.patch.object(live_ingest, "refresh_event", side_effect=refresh), \
+                    mock.patch.object(live_ingest, "post_compute_event", return_value={"ratings": {"ok": True}}):
+                return live_ingest.ingest_events_in_play(self.db, self.tba, now=NOW)["changed"]
+
+        self.assertEqual([tick(score) for score in (100, 100, 140, 140, 100)],
+                         [["2026busy"], [], ["2026busy"], [], ["2026busy"]])
 
     def test_a_failing_event_does_not_stop_the_others(self):
         statuses = {"2026busy": {"status": "ingest_failed"}, "2026fresh": {"status": "processed"}}

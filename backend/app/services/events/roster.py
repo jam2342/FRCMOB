@@ -32,6 +32,12 @@ def write_event(db: Session, event_key: str, payload: dict[str, Any]) -> None:
 
 def write_teams(db: Session, teams: list[Any]) -> set[str]:
     written = set()
+    keys = [stored_team_key(team["key"]) or team["key"].strip() for team in teams if isinstance(team, dict) and isinstance(team.get("key"), str)]
+    # Loaded so the merges below find them without a query each.
+    _stored = (
+        db.query(models.Team).filter(models.Team.team_key.in_(keys)).all(),
+        db.query(models.TeamProfile).filter(models.TeamProfile.team_key.in_(keys)).all(),
+    )
     for team in teams:
         raw_key = team.get("key") if isinstance(team, dict) else None
         if not isinstance(raw_key, str) or not raw_key.strip():

@@ -148,7 +148,7 @@ class QAPipelineRegressionTests(DBTestCase):
 
     def _breakdown(self):
         return routes_scouting.get_team_breakdown(
-            "frc1", event_key="2026qa", match_limit=20, event_limit=400, track_limit=800, db=self.db,
+            "frc1", event_key="2026qa", match_limit=20, track_limit=800, db=self.db,
         )
 
     def test_breakdown_shows_official_matches(self):

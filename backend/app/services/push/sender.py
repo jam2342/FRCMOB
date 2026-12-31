@@ -6,9 +6,10 @@
 
 import json
 import logging
-from typing import Any
+from typing import Any, Literal
 from urllib.parse import urlsplit
 
+from requests.exceptions import RequestException
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
@@ -37,6 +38,10 @@ PUSH_SERVICE_HOSTS = (
 )
 PUSH_SERVICE_HOST_SUFFIXES = (".push.apple.com", ".notify.windows.com", ".push.services.mozilla.com")
 PUSH_SEND_TIMEOUT_SEC = 10
+
+# "unavailable": the push service timed out or answered 429/5xx, so sending again later can
+# work. "rejected": it won't.
+PushOutcome = Literal["sent", "unavailable", "rejected"]
 
 
 def push_endpoint_allowed(endpoint: str) -> bool:
@@ -68,27 +73,27 @@ def send_web_push(
     db: Session,
     subscription: models.PushSubscription,
     payload: dict[str, Any],
-) -> bool:
-    # Send one notification. Returns True on success. Disables the
-    # subscription after repeated permanent failures (endpoint gone).
+) -> PushOutcome:
+    # Send one notification. Deletes a subscription whose endpoint is gone and disables one
+    # that keeps being refused; an outage at the push service counts against nobody.
     global _MISSING_DEP_WARNED
     if not push_configured():
         if not _MISSING_DEP_WARNED:
             logger.warning("Web push skipped: %s", push_unavailable_reason())
             _MISSING_DEP_WARNED = True
-        return False
+        return "rejected"
 
     if not push_endpoint_allowed(subscription.endpoint):
         # Stored before the endpoint check existed; never send there.
         logger.warning("Push endpoint not on a known push service; deleting subscription %s", subscription.id)
         db.delete(subscription)
-        return False
+        return "rejected"
 
     keys = subscription.keys if isinstance(subscription.keys, dict) else {}
     if not valid_subscription_keys(keys):
         logger.warning("Invalid push encryption keys; deleting subscription %s", subscription.id)
         db.delete(subscription)
-        return False
+        return "rejected"
     subscription_info = {
         "endpoint": subscription.endpoint,
         "keys": {
@@ -107,14 +112,17 @@ def send_web_push(
         )
         if subscription.failure_count:
             subscription.failure_count = 0
-        return True
+        return "sent"
     except WebPushException as exc:  # type: ignore[misc]
         status_code = getattr(getattr(exc, "response", None), "status_code", None)
         if status_code in (404, 410):
             # Endpoint permanently gone — drop the subscription.
             logger.info("Push endpoint gone (%s); deleting subscription %s", status_code, subscription.id)
             db.delete(subscription)
-            return False
+            return "rejected"
+        if isinstance(status_code, int) and (status_code == 429 or status_code >= 500):
+            logger.warning("Push service unavailable (%s) for subscription %s", status_code, subscription.id)
+            return "unavailable"
         subscription.failure_count = int(subscription.failure_count or 0) + 1
         max_failures = max(1, settings.push_subscription_max_failures)
         if subscription.failure_count >= max_failures:
@@ -126,7 +134,10 @@ def send_web_push(
             )
         else:
             logger.warning("Push send failed for subscription %s: %s", subscription.id, exc)
-        return False
+        return "rejected"
+    except RequestException as exc:
+        logger.warning("Push service unreachable for subscription %s: %s", subscription.id, exc)
+        return "unavailable"
     except Exception:
         logger.exception("Unexpected push send failure for subscription %s", subscription.id)
-        return False
+        return "rejected"

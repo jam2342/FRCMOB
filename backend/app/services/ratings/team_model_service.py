@@ -18,6 +18,7 @@ from app.core.config import settings
 from app.db import models
 from app.services.ratings.constants import season_baseline
 from app.services.ratings.replay import MatchResult, Prediction, load_season
+from app.services.ratings.run_history import RunHistory
 from app.services.ratings.strength import MatchPoints
 from app.services.ratings.team_model import SeasonTeamModel, TeamModelParams
 
@@ -38,13 +39,14 @@ class SeasonRun:
     changes: dict[tuple[str, str], list[tuple[str, float, float]]] = field(default_factory=dict)
     seconds: float = 0.0
     # What this run replayed and the starting beliefs it used, so the next run can carry
-    # on from here when new results only add matches at the end (see _compute).
+    # on from here when the matches before a new result are unchanged (see _compute).
     results: list[MatchResult] = field(default_factory=list)
     setup: tuple = ()
     state_results_sha256: str | None = None
 
 
 _cache: dict[int, tuple[tuple, SeasonRun]] = {}
+_history: dict[int, RunHistory] = {}
 _lock = threading.Lock()
 
 
@@ -179,7 +181,6 @@ def _fork(run: SeasonRun) -> SeasonRun:
         before_match=dict(run.before_match),
         played_total=dict(run.played_total),
         played_here=dict(run.played_here),
-        robots_here={key: list(value) for key, value in run.robots_here.items()},
         changes={key: list(value) for key, value in run.changes.items()},
         results=list(run.results),
         setup=run.setup,
@@ -206,15 +207,20 @@ def _compute(db: Session, season: int, fingerprint: tuple) -> SeasonRun:
 
 
 def _compute_unlocked(db: Session, season: int, fingerprint: tuple) -> SeasonRun:
-    # A full replay takes ~10 s for a season, and during an event every new result
-    # would redo it. New results almost always come after every replayed match, so the
-    # previous run is extended with just those; anything else (a corrected score, new
-    # priors) replays the season from the start.
+    # A full replay takes ~20 s of a worker's time and slows every request it serves
+    # meanwhile, and during an event every new result would redo it. So a run carries on from
+    # the newest earlier one whose matches are unchanged; only an old correction or new
+    # priors replay the season from the start.
     started = time.perf_counter()
+    with _lock:
+        cached = _cache.get(season)
+        history = _history.setdefault(season, RunHistory())
+        if not _compatible_run(cached, fingerprint):
+            history = _history[season] = RunHistory()
     from app.services.ratings import state_serving
     served = state_serving.active_version(db, season)
     if served is not None:
-        run = state_serving.build(db, season, served)
+        run = state_serving.build(db, season, served, history=history)
         logger.info("team_model.state_run season=%s version=%s matches=%d seconds=%.2f", season, served.id, len(run.before_match), run.seconds)
         with _lock:
             _cache[season] = (fingerprint, run)
@@ -225,21 +231,16 @@ def _compute_unlocked(db: Session, season: int, fingerprint: tuple) -> SeasonRun
     baseline = season_baseline(season)
     setup = season_prior_multipliers(db, season, baseline)
     results = load_season(db, season, evaluation_split=False).results
-    with _lock:
-        cached = _cache.get(season)
-    previous = cached[1] if _compatible_run(cached, fingerprint) else None
-    if (
-        previous is not None
-        and previous.setup == setup
-        and len(results) >= len(previous.results)
-        and results[: len(previous.results)] == previous.results
-    ):
-        run, start = _fork(previous), len(previous.results)
-    else:
-        run, start = _fresh_run(season, baseline, setup), 0
+    resumed = history.resume(results, lambda run: isinstance(run, SeasonRun) and run.setup == setup)
+    run = _fork(resumed) if resumed is not None else _fresh_run(season, baseline, setup)
+    start = len(run.results)
+    checkpoint, checkpoint_at = None, history.checkpoint_at(start, len(results))
     model = run.model
     played_here, played_total = run.played_here, run.played_total
-    for result in results[start:]:
+    for index, result in enumerate(results[start:], start=start):
+        if index == checkpoint_at:
+            checkpoint = _fork(run)
+            checkpoint.results = results[:index]
         card = result.card
         teams = card.red + card.blue
         prediction = model.predict(card)
@@ -255,8 +256,10 @@ def _compute_unlocked(db: Session, season: int, fingerprint: tuple) -> SeasonRun
         for team in teams:
             played_here[(team, card.event_key)] = played_here.get((team, card.event_key), 0) + 1
             played_total[team] = played_total.get(team, 0) + 1
+    # From every match, not just the new ones: TBA's auto estimates move earlier matches too.
+    for result in results:
         for team, mp in result.robots.items():
-            run.robots_here.setdefault((team, card.event_key), []).append(mp)
+            run.robots_here.setdefault((team, result.card.event_key), []).append(mp)
     run.results = results
     run.seconds = round(time.perf_counter() - started, 2)
     logger.info(
@@ -265,6 +268,7 @@ def _compute_unlocked(db: Session, season: int, fingerprint: tuple) -> SeasonRun
     )
     with _lock:
         _cache[season] = (fingerprint, run)
+        history.add(run, resumed, checkpoint)
     return run
 
 
@@ -305,3 +309,4 @@ def correction_features(model: SeasonTeamModel, card, prediction, seen: int, bef
 def clear_cache() -> None:
     with _lock:
         _cache.clear()
+        _history.clear()

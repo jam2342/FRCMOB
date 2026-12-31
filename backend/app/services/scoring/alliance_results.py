@@ -104,6 +104,8 @@ def upsert_alliance_results(db: Session, *, event_key: str, season_year: int, ma
         key.lower(): key
         for (key,) in db.query(models.Match.match_key).filter(models.Match.event_key == event_key)
     }
+    # Loaded so the merges below find them without a query each.
+    _stored = db.query(models.MatchAllianceResult).filter(models.MatchAllianceResult.event_key == event_key).all()
     written = 0
     for match in matches:
         if not isinstance(match, dict):

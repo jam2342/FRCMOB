@@ -467,7 +467,6 @@ type EventTeamsHistoryTeam = {
   country: string | null;
   history_count: number;
   averages: MetricAverages | null;
-  previous_games: TeamHistoryFinding[];
 };
 
 export type EventTeamsHistoryResponse = {
@@ -498,7 +497,6 @@ export type TeamBreakdownResponse = {
   };
   metric_coverage?: Record<string, MetricCoverageInfo>;
   official_stats?: OfficialTeamStats | null;
-  event_type_counts: Array<{ event_type: string; count: number }>;
   recent_matches: Array<
     TeamHistoryFinding & {
       analysis_run_id: number;
@@ -2351,7 +2349,6 @@ export async function getTeamBreakdown(
 ): Promise<TeamBreakdownResponse> {
   const params = new URLSearchParams({
     match_limit: "20",
-    event_limit: "500",
     track_limit: "1000",
   });
   if (eventKey) params.set("event_key", eventKey);

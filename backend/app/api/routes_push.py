@@ -185,7 +185,7 @@ def send_test(payload: PushEndpointRequest, db: Session = Depends(get_db)):
         raise HTTPException(status_code=404, detail="Subscription not found")
     if not _test_send_allowed(endpoint):
         raise HTTPException(status_code=429, detail="Test sent a moment ago. Try again in a few minutes.")
-    ok = send_web_push(
+    outcome = send_web_push(
         db,
         row,
         {
@@ -196,6 +196,6 @@ def send_test(payload: PushEndpointRequest, db: Session = Depends(get_db)):
         },
     )
     db.commit()
-    if not ok:
+    if outcome != "sent":
         raise HTTPException(status_code=502, detail="Push delivery failed")
     return {"ok": True}

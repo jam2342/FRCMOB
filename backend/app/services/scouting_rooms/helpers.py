@@ -161,10 +161,7 @@ def weighted_recent_mean(
         return None
     return round(weighted_sum / total_weight, 3)
 
-def compute_averages(
-    findings: list[models.TeamMatchFinding],
-    climb_fallback_by_match: dict[str, float] | None = None,
-) -> dict | None:
+def compute_averages(findings: list[models.TeamMatchFinding]) -> dict | None:
     if not findings:
         return None
     recent_findings = findings[:RECENT_STATS_MATCH_WINDOW]
@@ -183,13 +180,6 @@ def compute_averages(
             if finding.climb_success_prob is not None
             else None
         )
-        fallback = (
-            climb_fallback_by_match.get(finding.match_key)
-            if climb_fallback_by_match is not None
-            else None
-        )
-        if fallback is not None and (climb_value is None or fallback > climb_value):
-            climb_value = float(fallback)
         if climb_value is None:
             continue
         weight = weight_for_recent_index(index)
@@ -208,38 +198,6 @@ def compute_averages(
     }
 
 # ── Climb helpers ─────────────────────────────────────────────
-
-def infer_climb_from_match_events(
-    match_events: list[models.MatchEvent],
-) -> dict[str, float]:
-    per_match_flags: dict[str, dict[str, bool]] = {}
-    for event in match_events:
-        event_type = (event.event_type or "").strip().lower()
-        if "climb" not in event_type:
-            continue
-        flags = per_match_flags.setdefault(
-            event.match_key,
-            {"attempt": False, "success": False},
-        )
-
-        if any(token in event_type for token in ("success", "high", "mid", "low", "level", "travers")):
-            flags["success"] = True
-            continue
-
-        meta = event.meta if isinstance(event.meta, dict) else {}
-        if float(meta.get("points") or 0.0) > 0.0:
-            flags["success"] = True
-            continue
-
-        flags["attempt"] = True
-
-    inferred: dict[str, float] = {}
-    for match_key, flags in per_match_flags.items():
-        if flags["success"]:
-            inferred[match_key] = 1.0
-        elif flags["attempt"]:
-            inferred[match_key] = 0.35
-    return inferred
 
 def normalize_climb_level_token(value: object) -> str | None:
     if isinstance(value, bool):
@@ -313,30 +271,16 @@ def extract_climb_status_token(summary: dict[str, Any]) -> object:
 def weighted_climb_source_summary(
     indexed_findings: list[tuple[int, models.TeamMatchFinding]],
     source_label: str,
-    *,
-    climb_fallback_by_match: dict[str, float] | None = None,
 ) -> dict[str, object]:
     weighted_sum = 0.0
     total_weight = 0.0
     matches_with_signal = 0
-    matches_with_fallback_signal = 0
     for index, finding in indexed_findings:
         climb_value = (
             float(finding.climb_success_prob)
             if finding.climb_success_prob is not None
             else None
         )
-        fallback_value = (
-            climb_fallback_by_match.get(finding.match_key)
-            if climb_fallback_by_match is not None
-            else None
-        )
-        if (
-            isinstance(fallback_value, (int, float))
-            and (climb_value is None or float(fallback_value) > float(climb_value))
-        ):
-            climb_value = float(fallback_value)
-            matches_with_fallback_signal += 1
         if climb_value is None:
             continue
         matches_with_signal += 1
@@ -350,14 +294,9 @@ def weighted_climb_source_summary(
         "climb_success_prob": climb_avg,
         "matches_considered": len(indexed_findings),
         "matches_with_signal": matches_with_signal,
-        "matches_with_fallback_signal": matches_with_fallback_signal,
     }
 
-def compute_climb_level_capability(
-    findings: list[models.TeamMatchFinding],
-    *,
-    climb_fallback_by_match: dict[str, float] | None = None,
-) -> dict[str, object]:
+def compute_climb_level_capability(findings: list[models.TeamMatchFinding]) -> dict[str, object]:
     recent_findings = findings[:RECENT_STATS_MATCH_WINDOW]
     counts = {"level1": 0, "level2": 0, "level3": 0}
     matches_with_level = 0
@@ -372,13 +311,6 @@ def compute_climb_level_capability(
             matches_with_level += 1
             continue
         climb_value = float(finding.climb_success_prob) if finding.climb_success_prob is not None else None
-        fallback = (
-            climb_fallback_by_match.get(finding.match_key)
-            if climb_fallback_by_match is not None
-            else None
-        )
-        if isinstance(fallback, (int, float)) and (climb_value is None or float(fallback) > float(climb_value)):
-            climb_value = float(fallback)
         if climb_value is not None and climb_value >= 0.8:
             matches_with_success_no_level += 1
 
@@ -411,11 +343,7 @@ def compute_climb_level_capability(
         "matches_considered": len(recent_findings),
     }
 
-def compute_climb_sources(
-    findings: list[models.TeamMatchFinding],
-    *,
-    climb_fallback_by_match: dict[str, float] | None = None,
-) -> dict[str, object]:
+def compute_climb_sources(findings: list[models.TeamMatchFinding]) -> dict[str, object]:
     if not findings:
         return {
             "overall_climb_success_prob": None,
@@ -425,11 +353,7 @@ def compute_climb_sources(
 
     recent_findings = findings[:RECENT_STATS_MATCH_WINDOW]
     indexed_recent = list(enumerate(recent_findings))
-    overall = weighted_climb_source_summary(
-        indexed_recent,
-        "all_sources",
-        climb_fallback_by_match=climb_fallback_by_match,
-    )
+    overall = weighted_climb_source_summary(indexed_recent, "all_sources")
     official_only = weighted_climb_source_summary(
         [
             (index, finding)
@@ -441,10 +365,7 @@ def compute_climb_sources(
     return {
         "overall_climb_success_prob": overall.get("climb_success_prob"),
         "official_score_breakdown": official_only,
-        "level_capability": compute_climb_level_capability(
-            recent_findings,
-            climb_fallback_by_match=climb_fallback_by_match,
-        ),
+        "level_capability": compute_climb_level_capability(recent_findings),
     }
 
 # ── Finding serialization & filtering ────────────────────────

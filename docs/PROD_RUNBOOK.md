@@ -94,10 +94,12 @@ metrics.
 | `/health/deep` `ok` | false | API, database, Redis or env validation broken |
 | Regional automation `last_run_at` | older than 14 h | Scheduler stalled or locked |
 | `/home/ubuntu/backups/backup.log` | no dump in 2 h | Hourly backup broken |
+| same log | `dump offsite FAILED`, or no `neon ok` / `neon unchanged` in a day | Off-site copy broken |
 | On-device detector holdout mAP@0.5 | < 0.71 | Detector drifted or regressed |
 
-The scheduler runs inside each uvicorn process; a Redis lock per job keeps one copy
-running. If Redis is down the lock fails open and a job can briefly run twice, which is
+The scheduler runs inside each uvicorn process. In Redis, each job's interval is claimed
+once across the workers and a lock keeps one copy running; a worker that dies frees its
+lock within a minute. If Redis is down the lock fails open and a job can briefly run twice, which is
 harmless but noisy.
 
 ## Monthly: re-validate the detector

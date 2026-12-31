@@ -16,7 +16,8 @@ from app.services.ratings.component_spec import get_spec
 from app.services.ratings.constants import SEASON_BASELINES
 from app.services.ratings.state_bootstrap import BOOTSTRAP_RECIPE, validate_bootstrap, validate_params
 from app.services.ratings.state_fitting import feature
-from app.services.ratings.state_inputs import inputs_for
+from app.services.ratings.run_history import RunHistory
+from app.services.ratings.state_inputs import load_inputs
 from app.services.ratings.total_adapter import TotalStateAdapter
 
 # The bootstrap and the weekly versions of the recipe frozen for 2027 (PR #161).
@@ -186,7 +187,13 @@ def comparator(db, run):
     if getattr(run, "_comparator", None) is None:
         row = db.get(models.RatingCalibration, run.version_id)
         _params, _layers, bootstrap = resolve(db, row)
-        run._comparator = run if bootstrap.id == row.id else build(db, run.season, bootstrap, now=run.built_at)
+        if bootstrap.id == row.id:
+            run._comparator = run
+        else:
+            history = _comparator_history.setdefault((db.get_bind(), run.season), RunHistory())
+            with history.lock:
+                if run._comparator is None:
+                    run._comparator = build(db, run.season, bootstrap, now=run.built_at, history=history)
     return run._comparator
 
 
@@ -196,20 +203,55 @@ def comparator_forecast(boot, card):
     return {"p": features.win_prob, "red_points": features.red_points, "blue_points": features.blue_points, "version": boot.version_id}
 
 
-def build(db, season, row, *, now=None):
+def _fork(run, adapter):
+    # A copy to extend, so requests can keep reading the kept run meanwhile. The adapter is new
+    # for this build's rookies; what the replay taught it comes from the kept run.
+    learned = copy.deepcopy(run.model)
+    learned.inner.rookies, learned.rookies = adapter.inner.rookies, adapter.rookies
+    return StateSeasonRun(
+        run.season, learned, run.version_id, run.layers, before_match=dict(run.before_match), played_total=dict(run.played_total),
+        played_here=dict(run.played_here), changes={key: list(value) for key, value in run.changes.items()},
+        results=run.results, setup=run.setup, stored_anchors=run.stored_anchors, first=run.first, built_at=run.built_at)
+
+
+def _resumable(run, row, adapter, first):
+    # The same version and season start, and no team it has already placed changed between
+    # rookie and not (that only sets a team's first belief).
+    return (isinstance(run, StateSeasonRun) and run.version_id == row.id and run.first == first
+            and not (run.model.rookies ^ adapter.rookies) & run.model.inner.latest.keys())
+
+
+# The bootstrap comparator's own runs, per database and season.
+_comparator_history: dict = {}
+
+
+def build(db, season, row, *, now=None, history=None):
+    # With a history, carries on from its newest run whose matches are unchanged: every new
+    # result replayed the whole season.
     started = time.perf_counter()
     params, fitted, bootstrap = resolve(db, row)
     built_at = int(now if now is not None else time.time())
     # Only results ingested before the build: identical live, and as-of correct in a replay.
-    inputs, _, _ = inputs_for(db, int(season), built_at, bootstrap.params["context"], updated_before=built_at)
+    inputs, _ = load_inputs(db, int(season), built_at, bootstrap.params["context"], updated_before=built_at)
     adapter = ServingAdapter(inputs.model(params), get_spec(int(season)))
     stored = row.params.get("anchors") if row.recipe != BOOTSTRAP_RECIPE else None
-    run = StateSeasonRun(int(season), adapter, row.id, fitted, setup=("state", row.id), stored_anchors=tuple(stored) if stored else None)
     results = inputs.research.season.results
     first = min((r.card.event_start for r in results), default=0)
+    history = history if history is not None else RunHistory()
+    resumed = history.resume(results, lambda kept: _resumable(kept, row, adapter, first))
+    if resumed is not None:
+        run = _fork(resumed, adapter)
+        adapter = run.model
+    else:
+        run = StateSeasonRun(int(season), adapter, row.id, fitted, setup=("state", row.id), stored_anchors=tuple(stored) if stored else None)
     run.first = first
     run.built_at = built_at
-    for result in results:
+    start = len(run.results)
+    checkpoint, checkpoint_at = None, history.checkpoint_at(start, len(results))
+    for index, result in enumerate(results[start:], start=start):
+        if index == checkpoint_at:
+            checkpoint = _fork(run, adapter)
+            checkpoint.results = results[:index]
         card = result.card
         teams = card.red+card.blue
         prediction = adapter.predict(card)
@@ -223,4 +265,5 @@ def build(db, season, row, *, now=None):
             run.played_total[team] = run.played_total.get(team, 0)+1
     run.results = results
     run.seconds = round(time.perf_counter()-started, 2)
+    history.add(run, resumed, checkpoint)
     return run

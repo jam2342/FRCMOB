@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import copy
+
 from app.db import models
 from app.services.events.ingest import upsert_score_breakdown_truth
 from tests.conftest import DBTestCase
@@ -68,9 +70,6 @@ class ScoreBreakdownIngestSemanticsTests(DBTestCase):
         self.assertTrue(all(row.cycle_time_sec is None for row in rows.values()))
         self.assertEqual(rows["frc1"].summary["status"]["auto_allocation"], "event_auto_fuel_copr")
         self.assertIsNotNone(rows["frc1"].fuel_scoring_rate)
-        auto_event = self.db.query(models.MatchEvent).filter_by(team_key="frc1", event_type="auto_points_scored").one()
-        self.assertEqual(auto_event.meta["estimated_points"], 60.0)
-        self.assertNotIn("official_points", auto_event.meta)
 
     def test_official_final_scores_are_persisted_for_outcome_labels(self):
         assert self.db is not None
@@ -114,3 +113,61 @@ class ScoreBreakdownIngestSemanticsTests(DBTestCase):
         blue = self.db.query(models.TeamMatchFinding).filter_by(team_key="frc4").one()
         self.assertEqual(blue.climb_success_prob, 0.0)
         self.assertIsNone(blue.cycle_time_sec)
+
+    def _rows(self) -> dict[tuple[str, str], tuple]:
+        # Columns, not objects: SQLite hands a deleted row's id to the next one.
+        self.db.flush()
+        f = models.TeamMatchFinding
+        return {
+            (match_key, team_key): tuple(values)
+            for match_key, team_key, *values in self.db.query(
+                f.match_key, f.team_key, f.alliance, f.station, f.fuel_scoring_rate, f.auto_contribution, f.climb_success_prob, f.summary)
+        }
+
+    def _ids(self) -> dict[str, set[int]]:
+        ids: dict[str, set[int]] = {}
+        for match_key, row_id in self.db.query(models.TeamMatchFinding.match_key, models.TeamMatchFinding.id):
+            ids.setdefault(match_key, set()).add(row_id)
+        return ids
+
+    def _ingest(self, matches: list[dict], **coprs: float) -> dict:
+        return upsert_score_breakdown_truth(
+            self.db, event_key="2026test", season_year=2026, matches=matches,
+            auto_fuel_copr_by_team={f"frc{n}": coprs.get(f"frc{n}", 10.0) for n in range(1, 7)},
+        )
+
+    def test_repeated_and_partial_ingests_end_where_one_ingest_of_the_last_payload_does(self):
+        # f(f(x)) = f(x), and the stored rows depend only on the last payload, never the path.
+        self.db.add(models.Match(match_key="2026test_qm2", event_key="2026test", comp_level="qm", set_number=1, match_number=2))
+        self.db.flush()
+        one, two = self._match(), {**self._match(), "key": "2026test_qm2"}
+        corrected = copy.deepcopy(two)
+        corrected["alliances"]["red"]["score"] = 341
+        corrected["score_breakdown"]["red"]["hubScore"]["teleopCount"] = 190
+        without_breakdown = {**two, "score_breakdown": None}
+
+        self._ingest([one, two])
+        first, ids = self._rows(), self._ids()
+        again = self._ingest([one, two])
+        self.assertEqual((again["inserted_runs"], again["cleared_runs"], again["unchanged_matches"]), (0, 0, 2))
+        self.assertEqual((self._rows(), self._ids()), (first, ids))
+
+        fixed = self._ingest([one, corrected])
+        self.assertEqual((fixed["inserted_runs"], fixed["cleared_runs"], fixed["unchanged_matches"]), (1, 1, 1))
+        self.assertEqual(self._ids()["2026test_qm1"], ids["2026test_qm1"])
+        by_path = self._rows()
+        self.assertEqual({key for key in by_path if by_path[key] != first[key]}, {("2026test_qm2", f"frc{n}") for n in range(1, 7)})
+        clear = self._ingest([])
+        self.assertEqual((clear["cleared_runs"], self._rows()), (2, {}))
+        self._ingest([one, corrected])
+        self.assertEqual(self._rows(), by_path)
+
+        self._ingest([one, without_breakdown])
+        self.assertEqual({key for key, _team in self._rows()}, {"2026test_qm1"})
+
+        # The event's auto split moves every match that uses it, and only the auto column.
+        self._ingest([one, two], frc1=60.0)
+        moved = self._rows()
+        self.assertEqual({key for key in moved if moved[key] != first[key]}, {(m, f"frc{n}") for m in ("2026test_qm1", "2026test_qm2") for n in (1, 2, 3)})
+        self.assertEqual(self.db.query(models.AnalysisRun).count(), 2)
+        self.assertEqual(self.db.query(models.AnalysisRunContext).count(), 2)

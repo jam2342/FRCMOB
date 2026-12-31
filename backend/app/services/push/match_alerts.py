@@ -179,7 +179,7 @@ def run_match_alert_tick(db: Session) -> dict[str, Any]:
                     if dedupe_key in notified:
                         continue
                     team_number = team_key.removeprefix("frc")
-                    ok = send_web_push(
+                    outcome = send_web_push(
                         db,
                         sub,
                         {
@@ -189,9 +189,11 @@ def run_match_alert_tick(db: Session) -> dict[str, Any]:
                             "url": f"/match-center?event={event_key}",
                         },
                     )
+                    if outcome == "unavailable":
+                        continue  # not marked, so the next tick tries again
                     notified[dedupe_key] = now_ts
                     changed = True
-                    if ok:
+                    if outcome == "sent":
                         sent_count += 1
 
                 # Scouting shift alerts.
@@ -201,7 +203,7 @@ def run_match_alert_tick(db: Session) -> dict[str, Any]:
                         assignment = assignment_by_match.get(match.match_key)
                         if assignment is not None:
                             team_number = str(assignment.team_key or "").removeprefix("frc")
-                            ok = send_web_push(
+                            outcome = send_web_push(
                                 db,
                                 sub,
                                 {
@@ -211,13 +213,17 @@ def run_match_alert_tick(db: Session) -> dict[str, Any]:
                                     "url": "/scouting/assignments",
                                 },
                             )
-                            notified[dedupe_key] = now_ts
-                            changed = True
-                            if ok:
+                            if outcome != "unavailable":
+                                notified[dedupe_key] = now_ts
+                                changed = True
+                            if outcome == "sent":
                                 sent_count += 1
 
             if changed:
                 sub.notified = _prune_notified(notified)
+        # Per event: the rollback above, for a later event TBA can't answer, used to undo
+        # these marks and send the same alerts again every minute.
+        db.commit()
 
     db.commit()
     return {"ok": True, "subscriptions": len(subs), "sent": sent_count}
