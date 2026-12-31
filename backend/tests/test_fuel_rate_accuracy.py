@@ -32,7 +32,7 @@ class FuelRateAccuracyTests(unittest.TestCase):
     def test_compute_averages_recovers_legacy_capped_rates_from_cycle_time(self):
         finding = _finding(match_key="qm1", fuel_scoring_rate=16.0, cycle_time_sec=(120.0 / 90.0))
 
-        averages = routes_scouting._compute_averages([finding])
+        averages = routes_scouting.compute_averages([finding])
         self.assertIsNotNone(averages)
         assert averages is not None
 
@@ -42,17 +42,17 @@ class FuelRateAccuracyTests(unittest.TestCase):
     def test_serialize_finding_returns_uncapped_rate(self):
         finding = _finding(match_key="qm2", fuel_scoring_rate=16.0, cycle_time_sec=(120.0 / 90.0))
 
-        payload = routes_scouting._serialize_finding(finding, match_time=0)
+        payload = routes_scouting.serialize_finding(finding, match_time=0)
         self.assertAlmostEqual(float(payload.get("fuel_scoring_rate") or 0.0), 45.0, places=3)
         self.assertIsNone(payload["cycle_time_sec"])
 
     def test_legacy_official_auto_is_not_shown_as_robot_output(self):
         finding = _finding(match_key="qm3", fuel_scoring_rate=45.0, cycle_time_sec=1.5)
         finding.auto_contribution = 30.0
-        averages = routes_scouting._compute_averages([finding])
+        averages = routes_scouting.compute_averages([finding])
         self.assertIsNone(averages["cycle_time_sec"])
         self.assertIsNone(averages["auto_contribution"])
-        self.assertIsNone(routes_scouting._serialize_finding(finding, match_time=0)["auto_contribution"])
+        self.assertIsNone(routes_scouting.serialize_finding(finding, match_time=0)["auto_contribution"])
 
 
 if __name__ == "__main__":

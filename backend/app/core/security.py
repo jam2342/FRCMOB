@@ -76,10 +76,10 @@ def _build_stable_dev_ephemeral_token_secret() -> bytes:
     deployment_fingerprint = "|".join(
         [
             str(Path(__file__).resolve().parents[2]),
-            str(settings.app_env or ""),
-            str(settings.database_url or ""),
-            str(settings.redis_url or ""),
-            str(settings.security.admin_api_header or ""),
+            settings.app_env,
+            settings.database_url,
+            settings.redis_url,
+            settings.admin_api_header,
         ]
     )
     return hashlib.sha256(deployment_fingerprint.encode("utf-8", errors="ignore")).digest()
@@ -95,7 +95,7 @@ def _safe_compare_secret(provided: str, expected: str) -> bool:
 # window raises an ops alert. It used to lock every key out until the window rolled
 # over, but anyone could spend the budget with 20 bad headers on /health and keep the
 # operator locked out (2026-10-30); per-caller limits can't tell the operator apart
-# behind the Vercel rewrite. Guessing is stopped by the key itself instead: production
+# from others on a shared address. Guessing is stopped by the key itself instead: production
 # refuses to start with one shorter than ADMIN_KEY_MIN_LENGTH.
 ADMIN_KEY_FAILURE_BUDGET = 20
 ADMIN_KEY_MIN_LENGTH = 32
@@ -114,18 +114,11 @@ def _admin_key_window(now: float | None = None) -> str:
 
 
 def _record_admin_key_failure() -> None:
-    client = _admin_key_failure_redis()
-    if client is None:
-        return
+    from app.services.cache import count_up
+
     key = _admin_key_window()
-    try:
-        count = int(client.incr(key))
-        if count == 1:
-            client.expire(key, ADMIN_KEY_FAILURE_WINDOW_SEC * 2)
-        if count == ADMIN_KEY_FAILURE_BUDGET:
-            logger.warning("security.admin_key_failure_budget_reached window=%s", key)
-    except Exception:
-        logger.warning("admin key failure budget unavailable", exc_info=True)
+    if count_up(_admin_key_failure_redis(), key, ADMIN_KEY_FAILURE_WINDOW_SEC * 2) == ADMIN_KEY_FAILURE_BUDGET:
+        logger.warning("security.admin_key_failure_budget_reached window=%s", key)
 
 
 def _admin_key_matches(provided: str, expected: str) -> bool:
@@ -146,12 +139,12 @@ def _secret_to_bytes(value: str | None) -> bytes:
         return token.encode("utf-8", errors="surrogatepass")
 
 def _token_secret_bytes() -> bytes:
-    explicit = _secret_to_bytes(settings.security.admin_session_token_secret)
+    explicit = _secret_to_bytes(settings.admin_session_token_secret)
     if explicit:
         return explicit
-    if bool(settings.is_production_like):
+    if settings.is_production_like:
         return b""
-    fallback = _secret_to_bytes(settings.security.admin_api_key)
+    fallback = _secret_to_bytes(settings.admin_api_key)
     if fallback:
         return fallback
     logger.warning(
@@ -254,33 +247,27 @@ def normalize_room_role(value: str | None) -> str:
     # Unknown/malformed role must fail to the least-privileged role, not write access.
     return ROOM_ROLE_VIEWER
 
-def issue_admin_session_token(*, ttl_sec: int | None = None, principal: str = "admin") -> dict[str, Any]:
+def _issue_token(claims: dict[str, Any], *, ttl_sec: int, shortest: int, longest: int) -> dict[str, Any]:
     now_ts = int(time.time())
-    configured_ttl = int(settings.security.admin_session_ttl_sec or 7200)
-    resolved_ttl = int(ttl_sec or configured_ttl)
-    resolved_ttl = max(60, min(resolved_ttl, 24 * 3600))
-    expires_ts = now_ts + resolved_ttl
-    payload = {
-        "typ": "admin_session",
-        "sid": secrets.token_hex(12),
-        "principal": str(principal or "admin")[:64],
-        "iat": now_ts,
-        "exp": expires_ts,
-    }
+    ttl = max(shortest, min(int(ttl_sec), longest))
+    expires_ts = now_ts + ttl
     return {
-        "token": _signed_payload_token(payload),
+        "token": _signed_payload_token({**claims, "iat": now_ts, "exp": expires_ts}),
         "expires_at_unix": expires_ts,
         "expires_at": datetime.fromtimestamp(expires_ts, tz=timezone.utc).isoformat(),
-        "ttl_sec": resolved_ttl,
+        "ttl_sec": ttl,
     }
 
-def parse_admin_session_token(token: str | None) -> dict[str, Any] | None:
+def _token_claims(token: str | None, kind: str) -> dict[str, Any] | None:
     payload = _verify_signed_payload_token(token)
-    if not payload:
-        return None
-    if str(payload.get("typ") or "") != "admin_session":
-        return None
-    return payload
+    return payload if payload and payload.get("typ") == kind else None
+
+def issue_admin_session_token(*, ttl_sec: int | None = None, principal: str = "admin") -> dict[str, Any]:
+    claims = {"typ": "admin_session", "sid": secrets.token_hex(12), "principal": str(principal or "admin")[:64]}
+    return _issue_token(claims, ttl_sec=ttl_sec or settings.admin_session_ttl_sec, shortest=60, longest=24 * 3600)
+
+def parse_admin_session_token(token: str | None) -> dict[str, Any] | None:
+    return _token_claims(token, "admin_session")
 
 def issue_room_access_token(
     *,
@@ -290,65 +277,33 @@ def issue_room_access_token(
     ttl_sec: int | None = None,
     workspace_member_id: int | None = None,
 ) -> dict[str, Any]:
-    now_ts = int(time.time())
-    configured_ttl = int(settings.security.scouting_room_access_ttl_sec or 43200)
-    resolved_ttl = int(ttl_sec or configured_ttl)
-    resolved_ttl = max(300, min(resolved_ttl, 7 * 24 * 3600))
-    expires_ts = now_ts + resolved_ttl
     normalized_role = normalize_room_role(role)
-    payload = {
+    claims = {
         "typ": "room_access",
         "rid": secrets.token_hex(10),
         "room_key": str(room_key or "").strip().lower()[:48],
         "scout_profile": str(scout_profile or "").strip()[:40],
         "role": normalized_role,
-        "iat": now_ts,
-        "exp": expires_ts,
     }
     if workspace_member_id is not None:
-        payload["mid"] = int(workspace_member_id)
-    return {
-        "token": _signed_payload_token(payload),
-        "role": normalized_role,
-        "expires_at_unix": expires_ts,
-        "expires_at": datetime.fromtimestamp(expires_ts, tz=timezone.utc).isoformat(),
-        "ttl_sec": resolved_ttl,
-    }
+        claims["mid"] = int(workspace_member_id)
+    issued = _issue_token(claims, ttl_sec=ttl_sec or settings.scouting_room_access_ttl_sec, shortest=300, longest=7 * 24 * 3600)
+    return {**issued, "role": normalized_role}
 
 def parse_room_access_token(token: str | None) -> dict[str, Any] | None:
-    payload = _verify_signed_payload_token(token)
-    if not payload:
-        return None
-    if str(payload.get("typ") or "") != "room_access":
-        return None
-    return payload
+    return _token_claims(token, "room_access")
 
 
 def issue_workspace_access_token(*, workspace_id: int, member_key: str, ttl_sec: int | None = None) -> dict[str, Any]:
     # Identifies a member, nothing more: the role and whether the member was removed
     # are read from the database on every request, so neither can go stale here.
-    now_ts = int(time.time())
-    resolved_ttl = int(ttl_sec or settings.team_workspace_access_ttl_sec or 15552000)
-    resolved_ttl = max(3600, min(resolved_ttl, 400 * 24 * 3600))
-    expires_ts = now_ts + resolved_ttl
-    payload = {
-        "typ": "workspace_access",
-        "wid": int(workspace_id),
-        "mk": str(member_key or "")[:64],
-        "iat": now_ts,
-        "exp": expires_ts,
-    }
-    return {
-        "token": _signed_payload_token(payload),
-        "expires_at_unix": expires_ts,
-        "expires_at": datetime.fromtimestamp(expires_ts, tz=timezone.utc).isoformat(),
-        "ttl_sec": resolved_ttl,
-        "header": WORKSPACE_ACCESS_HEADER,
-    }
+    claims = {"typ": "workspace_access", "wid": int(workspace_id), "mk": str(member_key or "")[:64]}
+    issued = _issue_token(claims, ttl_sec=ttl_sec or settings.team_workspace_access_ttl_sec, shortest=3600, longest=400 * 24 * 3600)
+    return {**issued, "header": WORKSPACE_ACCESS_HEADER}
 
 def parse_workspace_access_token(token: str | None) -> dict[str, Any] | None:
-    payload = _verify_signed_payload_token(token)
-    if not payload or str(payload.get("typ") or "") != "workspace_access":
+    payload = _token_claims(token, "workspace_access")
+    if not payload:
         return None
     try:
         payload["wid"] = int(payload.get("wid"))
@@ -397,11 +352,11 @@ def request_has_admin_session(request: Request) -> bool:
     return parse_admin_session_token(token) is not None
 
 def admin_api_key_authorized(candidate_key: str) -> bool:
-    if not bool(settings.security.enforce_admin_auth_for_writes):
+    if not settings.enforce_admin_auth_for_writes:
         return True
-    expected = str(settings.security.admin_api_key or "").strip()
+    expected = settings.admin_api_key
     if not expected:
-        return not bool(settings.is_production_like)
+        return not settings.is_production_like
     return _admin_key_matches(str(candidate_key or "").strip(), expected)
 
 def request_has_explicit_admin_credential(request: Request) -> bool:
@@ -411,19 +366,19 @@ def request_has_explicit_admin_credential(request: Request) -> bool:
     # environment grant admin can demand the credential itself.
     if request_has_admin_session(request):
         return True
-    expected = str(settings.security.admin_api_key or "").strip()
+    expected = settings.admin_api_key
     if not expected:
         return False
-    header_name = str(settings.security.admin_api_header or "X-Admin-Key").strip() or "X-Admin-Key"
+    header_name = settings.admin_api_header
     return _admin_key_matches(str(request.headers.get(header_name) or "").strip(), expected)
 
 def request_has_admin_access(request: Request) -> bool:
-    if not bool(settings.security.enforce_admin_auth_for_writes):
+    if not settings.enforce_admin_auth_for_writes:
         return True
-    expected = str(settings.security.admin_api_key or "").strip()
+    expected = settings.admin_api_key
     if not expected:
         # Fail-closed outside dev/testing when admin key is not configured.
-        return not bool(settings.is_production_like)
+        return not settings.is_production_like
     return request_has_explicit_admin_credential(request)
 
 def on_device_sync_identity(request: Request) -> tuple[bool, str]:
@@ -462,7 +417,7 @@ def on_device_sync_identity(request: Request) -> tuple[bool, str]:
     return False, "n"
 
 def require_write_access(operation: str) -> None:
-    if settings.security.public_readonly_mode:
+    if settings.public_readonly_mode:
         raise HTTPException(
             status_code=403,
             detail=f"{operation} is disabled in public mode.",
@@ -472,7 +427,7 @@ def require_admin_access(request: Request, operation: str) -> None:
     if request_has_admin_access(request):
         return
 
-    header_name = str(settings.security.admin_api_header or "X-Admin-Key").strip() or "X-Admin-Key"
+    header_name = settings.admin_api_header
     # 403 Forbidden — the server understood the request but refuses to authorise it.
     # 401 is for unauthenticated requests and requires a WWW-Authenticate challenge header.
     raise HTTPException(
@@ -489,7 +444,7 @@ def enforce_write_request_access(request: Request) -> None:
 
     request_path = str(getattr(request.url, "path", "") or "").strip()
 
-    if settings.security.public_readonly_mode:
+    if settings.public_readonly_mode:
         raise HTTPException(
             status_code=403,
             detail="Write endpoints are disabled in public mode.",
@@ -501,7 +456,7 @@ def enforce_write_request_access(request: Request) -> None:
     if request_has_admin_access(request):
         return
 
-    header_name = str(settings.security.admin_api_header or "X-Admin-Key").strip() or "X-Admin-Key"
+    header_name = settings.admin_api_header
     raise HTTPException(
         status_code=403,
         detail=(

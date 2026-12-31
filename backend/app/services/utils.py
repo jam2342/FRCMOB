@@ -106,14 +106,6 @@ def _mean(values: list[float]) -> float | None:
         return None
     return sum(values) / len(values)
 
-def _std(values: list[float]) -> float | None:
-    # Calculate standard deviation, return None if insufficient data.
-    if len(values) < 2:
-        return 0.0 if values else None
-    avg = sum(values) / len(values)
-    variance = sum((value - avg) ** 2 for value in values) / len(values)
-    return math.sqrt(max(0.0, variance))
-
 def automation_redis_key(scope: str, season: int, key_type: str) -> str:
     return f"automation:{scope}:season:{season}:{key_type}"
 

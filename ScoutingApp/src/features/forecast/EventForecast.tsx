@@ -7,6 +7,7 @@ import { Table } from '../../components/ui/primitives';
 import { metric, pct } from '../../pages/centerUtils';
 import styles from './EventForecast.module.css';
 import { teamNumberText } from '../../utils/keys';
+import { TeamButton } from '../../components/TeamButton';
 
 type Props = {
   eventKey: string;
@@ -77,9 +78,9 @@ export function EventForecast({ eventKey, onOpenTeam }: Props) {
               key: 'team_key',
               label: 'Team',
               render: (row) => (
-                <button type="button" className="center-inline-link" data-team-peek={row.team_key} data-team-peek-event={eventKey} onClick={() => onOpenTeam(row.team_key)}>
+                <TeamButton teamKey={row.team_key} eventKey={eventKey} onOpen={onOpenTeam}>
                   {teamLabel(row.team_key)}
-                </button>
+                </TeamButton>
               ),
             },
             { key: 'ranking_score', label: 'Ranking score', numeric: true, render: (row) => metric(row.ranking_score ?? null, 2) },
@@ -133,9 +134,9 @@ export function EventForecast({ eventKey, onOpenTeam }: Props) {
               key: 'team_key',
               label: 'Team',
               render: (row) => (
-                <button type="button" className="center-inline-link" data-team-peek={row.team_key} data-team-peek-event={eventKey} onClick={() => onOpenTeam(row.team_key)}>
+                <TeamButton teamKey={row.team_key} eventKey={eventKey} onOpen={onOpenTeam}>
                   #{teamNumberText(row.team_key)}
-                </button>
+                </TeamButton>
               ),
             },
             { key: 'current_rank', label: 'Now', numeric: true, sortable: true, width: '70px', render: (row) => row.current_rank ?? '—' },

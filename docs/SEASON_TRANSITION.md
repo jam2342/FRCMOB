@@ -69,14 +69,13 @@ entry; do not touch the 2026 entry.**
   collide).
 
 ### `backend/app/services/season_config.py`
-Currently flat `REBUILT_*` constants (`REBUILT_TRANSITION_SHIFT_SEC`,
-`REBUILT_ALLIANCE_SHIFT_SEC`, `REBUILT_ALLIANCE_SHIFT_COUNT`,
-`REBUILT_ENDGAME_WINDOW_SEC`, `REBUILT_HUB_SCORE_GRACE_SEC`) plus
-`shift_active_alliance()` / `rebuilt_active_hub_duration_sec()`.
+Two `REBUILT_*` constants (`REBUILT_TRANSITION_SHIFT_SEC`,
+`REBUILT_HUB_SCORE_GRACE_SEC`) and `rebuilt_active_hub_duration_sec()`. The season
+itself comes from the game config; a missing or broken config stops the deploy.
 
 `require_known_season_rules()` is now the central fail-closed guard: future
 seasons are rejected until their rules are deliberately implemented. Keep the
-guard in every season-specific scoring, truth, ratings, and phase entrypoint. It
+guard in every season-specific scoring, truth and ratings entrypoint. It
 compares against `REBUILT_SEASON_YEAR` today, so accepting 2027 means changing it to
 the set of seasons that have a rules adapter, not just bumping the number.
 

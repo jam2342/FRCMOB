@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import unittest
 
-import app.api.routes_teams  # noqa: F401  (loads first, as the app does; media imports it)
 from app.api.teams import media
 
 

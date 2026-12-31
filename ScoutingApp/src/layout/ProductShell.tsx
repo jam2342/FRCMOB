@@ -53,11 +53,7 @@ import { eventKeyFromMatchKey, isEventKey, isTeamKey, normalizeKey, parseTeamKey
 import { buildEventPath, buildEventSearchPath, buildMatchCenterPath, buildTeamCenterPath } from '../utils/paths';
 
 
-// Each item carries its icon, so the collapsed rail has something to show.
-// Collapsed, every link used to render a 14x3px dash via ::before — eight
-// identical dashes, which is a nav you cannot read.
-// The tour (its steps and mascot) loads only when someone opens it; it no longer
-// starts on its own, so it was ~50 KB of every first page load for nothing.
+// The tour (its steps and mascot, ~50 KB) loads only when someone opens it.
 const TabTutorialOverlay = lazy(() =>
   import('../components/tutorial/TabTutorialOverlay').then((module) => ({ default: module.TabTutorialOverlay })),
 );
@@ -257,12 +253,6 @@ export function ProductShell() {
   // A page without a tour counts as seen: nothing to autoplay or offer there.
   const activeTutorialSeen = activeScope ? hasSeenTutorial(activeScope) : true;
   /* Whether the page on screen actually has a finder column.
-   *
-   * This used to be a list of path prefixes matched with startsWith, so
-   * '/scouting' also matched /scouting/pit, /coverage, /calibrate, /record,
-   * /assignments and /auto-paths — none of which have a finder. Twelve of the
-   * app's twenty-four routes offered a "Collapse Finder" button for a finder
-   * that was not there.
    *
    * Observed rather than declared: a page that adds or removes its finder
    * cannot forget to update a list it does not know exists, and the finder
@@ -802,9 +792,7 @@ export function ProductShell() {
               {queueSize > 0 ? <span className="ps-network-queue-badge">{queueSize}</span> : null}
             </span>
             ) : null}
-            {/* Desktop: the page's event, match and team sit in the header row itself. They
-                used to fill a second bar under it, with a "Recent" row below that: ~160px of
-                chrome before any content (design review, 2026-11). */}
+            {/* Desktop: the page's event, match and team sit in the header row itself. */}
             {isDesktopSidebarViewport ? contextChips : null}
             {/* No theme button on phones: it's set once, in Settings, and it was the loudest
                 thing in a 64px bar that should hold the page's way out (search). */}
@@ -958,8 +946,7 @@ export function ProductShell() {
           <OfflineIndicator />
           {isShowingOfflineData ? <StaleDataNotice /> : null}
           {pwaInstall.canPrompt && !isDesktopSidebarViewport && (location.pathname === '/home' || location.pathname.startsWith('/home/')) ? (
-            // A quiet card in line with the cards below it. It used to be the loudest thing on
-            // Home (a green gradient and border) and sat 8px off to the right.
+            // A quiet card in line with the cards below it.
             <div className="ps-pwa-install-banner">
               <DownloadIcon className="ps-pwa-icon" size={18} />
               <span>Get the app for offline use.</span>

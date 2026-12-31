@@ -1,19 +1,15 @@
 import { Link } from 'react-router-dom';
 import { SurfaceCard } from '../components/ui/SurfaceCard';
 import {
-  AUTHOR_NAME,
-  AUTHOR_SITE_URL,
   CLOUDFLARE_PRIVACY_URL,
   GOOGLE_PRIVACY_URL,
-  LEGAL_CONTACT_LABEL,
-  LEGAL_CONTACT_URL,
   LEGAL_EFFECTIVE_DATE,
   TURNSTILE_PRIVACY_URL,
   TWITCH_PRIVACY_URL,
-  VERCEL_ANALYTICS_PRIVACY_URL,
   YOUTUBE_TERMS_URL,
 } from './legalContent';
 import './LegalPage.css';
+import { BuiltBy, ContactLink } from './LegalContact';
 
 export function PrivacyPolicyPage() {
   return (
@@ -196,10 +192,8 @@ export function PrivacyPolicyPage() {
               The website at frcmob.com counts page views with Cloudflare Web Analytics, under the
               Cloudflare privacy policy linked below. It uses no cookies or local storage and does not fingerprint you or keep your IP
               address; each page view records the page, the referring site, country, browser and
-              device type, and page-load timings. The old scouting-app-iryg.vercel.app address used{' '}
-              <a href={VERCEL_ANALYTICS_PRIVACY_URL} target="_blank" rel="noopener noreferrer">Vercel Web Analytics</a>
-              , which works the same way, until it closes. Both are turned off if your browser sends
-              Do Not Track or Global Privacy Control, and neither is used in the mobile app.
+              device type, and page-load timings. It is turned off if your browser sends Do Not Track or
+              Global Privacy Control, and it is not used in the mobile app.
             </p>
           </section>
 
@@ -207,8 +201,7 @@ export function PrivacyPolicyPage() {
             <h4>Infrastructure providers</h4>
             <p>
               The app runs on third-party infrastructure that necessarily processes data in order to
-              host it: Cloudflare hosts the website and carries its traffic (Vercel did until the move to
-              frcmob.com), an Oracle Cloud server in the United States runs the
+              host it: Cloudflare hosts the website and carries its traffic, an Oracle Cloud server in the United States runs the
               API with its Postgres database and Redis cache, Neon keeps an off-site database backup,
               and your browser vendor&apos;s push service delivers notifications. These providers act
               as processors for storage and delivery; they are not permitted to use the data for their
@@ -282,19 +275,11 @@ export function PrivacyPolicyPage() {
             <h4>Contact</h4>
             <p>
               Questions, corrections, or deletion requests —{' '}
-              <a href={LEGAL_CONTACT_URL} target="_blank" rel="noopener noreferrer">
-                {LEGAL_CONTACT_LABEL}
-              </a>
+              <ContactLink />
               . Please do not include personal information in a public issue; say what you need
               removed and we will follow up.
             </p>
-            <p>
-              FRCMOB is built and maintained by{' '}
-              <a href={AUTHOR_SITE_URL} target="_blank" rel="noopener noreferrer">
-                {AUTHOR_NAME}
-              </a>
-              .
-            </p>
+            <BuiltBy />
           </section>
         </SurfaceCard>
 

@@ -353,7 +353,7 @@
   }
 }
 
-/* The bubble bobs while the guide talks; it used to pulse a green ring too. */
+/* The bubble bobs while the guide talks. */
 @keyframes tut-guide-bubble-talk {
   0%, 100% {
     transform: translateY(0);

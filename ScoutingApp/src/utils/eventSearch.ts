@@ -1,6 +1,7 @@
 import { getSuggestedEvents, searchEvents, type EventSearchItem } from '../api';
 import { getEventSearchIndexSnapshot, mergeEventsIntoSearchIndex } from './eventSearchIndex';
 import { SEASON } from '../config/season';
+import { normalizeKey } from './keys';
 
 const TOKEN_ALIASES: Record<string, string> = {
   house: 'houston',
@@ -238,15 +239,18 @@ export async function smartSearchEvents(
   const context = buildQueryVariants(rawQuery);
   const candidatesByKey = new Map<string, EventSearchItem>();
 
-  for (const indexed of getEventSearchIndexSnapshot()) {
-    const key = String(indexed.event_key || '').toLowerCase();
-    if (key && !candidatesByKey.has(key)) candidatesByKey.set(key, indexed);
-  }
+  const addNew = (events: Iterable<EventSearchItem>) => {
+    for (const event of events) {
+      const key = normalizeKey(event.event_key);
+      if (key && !candidatesByKey.has(key)) candidatesByKey.set(key, event);
+    }
+  };
 
+  addNew(getEventSearchIndexSnapshot());
+  // The caller's own copy of an event wins over the saved index.
   for (const seed of options?.seedEvents || []) {
-    const key = String(seed.event_key || '').toLowerCase();
-    if (!key) continue;
-    candidatesByKey.set(key, seed);
+    const key = normalizeKey(seed.event_key);
+    if (key) candidatesByKey.set(key, seed);
   }
 
   const variantQueries = context.variants.slice(0, maxNetworkVariants);
@@ -254,11 +258,7 @@ export async function smartSearchEvents(
     const variantResponses = await Promise.allSettled(variantQueries.map((query) => searchEvents(query)));
     for (const response of variantResponses) {
       if (response.status !== 'fulfilled') continue;
-      for (const event of response.value.events || []) {
-        const key = String(event.event_key || '').toLowerCase();
-        if (!key) continue;
-        if (!candidatesByKey.has(key)) candidatesByKey.set(key, event);
-      }
+      addNew(response.value.events || []);
       mergeEventsIntoSearchIndex(response.value.events || []);
     }
   }
@@ -267,11 +267,7 @@ export async function smartSearchEvents(
     try {
       const suggested = await getSuggestedEvents(preferredYear, fallbackYear, 120);
       mergeEventsIntoSearchIndex(suggested.events || []);
-      for (const event of suggested.events || []) {
-        const key = String(event.event_key || '').toLowerCase();
-        if (!key) continue;
-        if (!candidatesByKey.has(key)) candidatesByKey.set(key, event);
-      }
+      addNew(suggested.events || []);
     } catch {
       // Keep search responsive even if suggested-events fetch fails.
     }

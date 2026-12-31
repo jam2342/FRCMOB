@@ -4,7 +4,7 @@ import { SurfaceCard } from '../../components/ui/SurfaceCard';
 import { Button } from '../../components/ui/primitives';
 import { ListIcon } from '../../components/ui/Icons';
 import { useWorkspace } from '../workspace/useWorkspace';
-import { PitQueue } from './PitQueue';
+import { PitNotice, PitQueue } from './PitQueue';
 import { buildQueueRows } from './pitTeams';
 import type { PitTeam } from './pitTeams';
 import { usePitAssignments } from './usePitAssignments';
@@ -88,12 +88,7 @@ export function PitTeamPicker({ eventKey, teams, entriesByTeam, selectedTeam, fo
             <span className="pit-selected-team__change-label">Change team</span>
           </Button>
         </div>
-        {assignments.notice ? (
-          <p className={queueStyles.banner} role="status">
-            <span>{assignments.notice.text}</span>
-            <button type="button" className={queueStyles.dismiss} onClick={assignments.dismissNotice}>Dismiss</button>
-          </p>
-        ) : null}
+        <PitNotice assignments={assignments} />
       </>
     );
   }

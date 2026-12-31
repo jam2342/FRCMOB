@@ -1,5 +1,5 @@
 # Production once ran for five months with the backend stopped and nobody noticed.
-# This checks the live site end to end (Vercel rewrite -> VM -> Postgres/Redis).
+# This checks the live site end to end (Cloudflare -> VM -> Postgres/Redis).
 # A failed scheduled run emails whoever last edited the cron.
 # Every 6 hours keeps it to ~120 Actions minutes a month.
 name: uptime
@@ -23,7 +23,7 @@ jobs:
         run: |
           body=$(curl -fsS --max-time 60 --retry 2 --retry-delay 20 \
             https://frcmob.com/api/health/deep) || {
-            echo "::error::Live API unreachable through the Vercel rewrite (backend VM down or IP changed?)"
+            echo "::error::Live API unreachable through Cloudflare (backend VM down or IP changed?)"
             exit 1
           }
           printf '%s' "$body" | python3 -c '

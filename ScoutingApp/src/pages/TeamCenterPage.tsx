@@ -46,7 +46,7 @@ import { MOBILE_LAYOUT_BREAKPOINT, useMobileLayout } from '../hooks/useMobileLay
 import { Button, Chip, Stat, Table, type TableColumn } from '../components/ui/primitives';
 import { SEASON_BENCHMARKS } from '../config/season';
 import { fieldName } from '../config/gameFields';
-import { isRobotSignal, officialMetricsNote, plainSignalLabel, ratingRangeLabel, scoreAgainst, signalRankLabel, signedChange } from './teamCenterOfficial';
+import { officialMetricsNote, ratingRangeLabel, scoreAgainst, signalRankLabel, signedChange } from './teamCenterOfficial';
 import { usePageVisibility } from '../hooks/usePageVisibility';
 import { useSingleFlightPolling, type SingleFlightPollReason } from '../hooks/useSingleFlightPolling';
 import {
@@ -73,7 +73,6 @@ import {
   FlameIcon,
   ClockIcon,
   ExternalLinkIcon,
-  ChevronDownIcon,
   ChevronRightIcon,
   SearchIcon,
   ScoreboardIcon,
@@ -95,6 +94,7 @@ import { eventKeyFromMatchKey, normalizeKey, normalizeMatchKey, parseTeamKey, te
 import { byScheduledTime } from '../utils/matchOrder';
 import { messageOf } from '../utils/messageOf';
 import { buildEventPath, buildMatchCenterPath } from '../utils/paths';
+import { ShowMore } from '../components/ShowMore';
 
 const BASE_TEAM_TABS = ['overview', 'performance', 'events', 'media'] as const;
 /* titleizeKey turns 'events' into "Events", which is also the name of a
@@ -379,10 +379,6 @@ export function TeamCenterPage() {
 
   const [loadingTeamData, setLoadingTeamData] = useState(false);
   const [statusText, setStatusText] = useState('Enter a team number.');
-  /* A list, not a pipe-joined string. This used to render as
-     "Intel: … | Intel: … | Intel: …" — a machine-joined line with its
-     delimiter showing, in the middle of the page. They are separate
-     messages, so they are separate list items. */
   const [errorMessages, setErrorMessages] = useState<string[]>([]);
   // A typo in the Team box, not a failed load.
   const [teamInputError, setTeamInputError] = useState('');
@@ -1001,9 +997,6 @@ export function TeamCenterPage() {
     [scheduleVisibleCount, sortedScheduleRowsWithDifficulty],
   );
 
-  /* Opponent-EPA range used to be desktop-only <small> text under the
-     difficulty pill and the phone showed only the average, so the two views
-     disagreed about what the difficulty was based on. It is one column now. */
   const scheduleColumns: TableColumn<(typeof visibleScheduleRowsWithDifficulty)[number]>[] = [
     {
       key: 'match',
@@ -1346,8 +1339,7 @@ export function TeamCenterPage() {
             <Link className="center-btn ghost" to={buildEventPath(selectedEventKey)} title="Go to Events">
               <CalendarIcon className="icon-inline" /> This event
             </Link>
-            {/* This used to open Match Center with no team, landing on an unrelated match.
-                The team's own schedule here lives on the Event history tab. */}
+            {/* The team's own schedule here lives on the Event history tab. */}
             <button
               type="button"
               className="center-btn ghost"
@@ -1681,11 +1673,11 @@ export function TeamCenterPage() {
                   </SurfaceCard>
 
                   <SurfaceCard tourId="team-strengths" title="Strengths" compactable>
-                    {teamRating?.pros?.some((signal) => isRobotSignal(signal.label)) ? (
+                    {teamRating?.pros?.length ? (
                       <ul className="center-simple-list">
-                        {teamRating.pros.filter((signal) => isRobotSignal(signal.label)).slice(0, isMobileLayout ? 3 : 6).map((signal) => (
+                        {teamRating.pros.slice(0, isMobileLayout ? 3 : 6).map((signal) => (
                           <li key={`pro-${signal.label}`}>
-                            <span>{plainSignalLabel(signal.label)}</span>
+                            <span>{signal.label}</span>
                             <span className="muted">{signal.rationale || signalRankLabel(signal.percentile, 'strength')}</span>
                           </li>
                         ))}
@@ -1696,13 +1688,13 @@ export function TeamCenterPage() {
                   </SurfaceCard>
 
                   {/* An empty "No risks flagged." card on a phone was a screen of nothing. */}
-                  {isMobileLayout && !teamRating?.cons?.some((signal) => isRobotSignal(signal.label)) ? null : (
+                  {isMobileLayout && !teamRating?.cons?.length ? null : (
                   <SurfaceCard title="Risks" compactable>
-                    {teamRating?.cons?.some((signal) => isRobotSignal(signal.label)) ? (
+                    {teamRating?.cons?.length ? (
                       <ul className="center-simple-list">
-                        {teamRating.cons.filter((signal) => isRobotSignal(signal.label)).slice(0, isMobileLayout ? 3 : 6).map((signal) => (
+                        {teamRating.cons.slice(0, isMobileLayout ? 3 : 6).map((signal) => (
                           <li key={`con-${signal.label}`}>
-                            <span>{plainSignalLabel(signal.label)}</span>
+                            <span>{signal.label}</span>
                             <span className="muted">{signal.rationale || signalRankLabel(signal.percentile, 'risk')}</span>
                           </li>
                         ))}
@@ -1917,8 +1909,6 @@ export function TeamCenterPage() {
                       <p className="center-callout muted">No competitions found.</p>
                     ) : (
                       <div className="center-list-stack">
-                        {/* The card is the button: each one used to end in its own full-width
-                            "Open event" button. */}
                         {teamCompetitions.registered_events.map((event) => (
                           <button
                             key={`competition-${event.event_key}`}
@@ -1957,9 +1947,6 @@ export function TeamCenterPage() {
                     ) : null}
                     {scheduleRowsWithDifficulty.length > 0 ? (
                       <>
-                        {/* One render at every width. The sort chips used to be
-                            inside the mobile branch, so a desktop visitor could
-                            not sort the schedule at all. */}
                         <div className="center-sort-chip-row" role="toolbar" aria-label="Schedule difficulty sorting">
                           {(
                             [
@@ -2022,17 +2009,7 @@ export function TeamCenterPage() {
                         />
                       </>
                     ) : null}
-                    {sortedScheduleRowsWithDifficulty.length > visibleScheduleRowsWithDifficulty.length ? (
-                      <div className="center-actions-row">
-                        <button
-                          type="button"
-                          className="center-btn ghost"
-                          onClick={() => setScheduleVisibleCount((prev) => prev + TEAM_SCHEDULE_AUTO_CHUNK_SIZE)}
-                        >
-                          <ChevronDownIcon className="icon-inline" /> Show More Schedule Rows ({visibleScheduleRowsWithDifficulty.length}/{sortedScheduleRowsWithDifficulty.length})
-                        </button>
-                      </div>
-                    ) : null}
+                    <ShowMore noun="Schedule Rows" shown={visibleScheduleRowsWithDifficulty.length} total={sortedScheduleRowsWithDifficulty.length} onMore={() => setScheduleVisibleCount((prev) => prev + TEAM_SCHEDULE_AUTO_CHUNK_SIZE)} icon />
                   </SurfaceCard>
                 </div>
 

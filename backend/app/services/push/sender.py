@@ -53,14 +53,14 @@ def push_endpoint_allowed(endpoint: str) -> bool:
 def push_configured() -> bool:
     return bool(
         _PYWEBPUSH_AVAILABLE
-        and str(settings.vapid_public_key or "").strip()
-        and str(settings.vapid_private_key or "").strip()
+        and settings.vapid_public_key.strip()
+        and settings.vapid_private_key.strip()
     )
 
 def push_unavailable_reason() -> str | None:
     if not _PYWEBPUSH_AVAILABLE:
         return "pywebpush is not installed on the backend."
-    if not str(settings.vapid_public_key or "").strip() or not str(settings.vapid_private_key or "").strip():
+    if not settings.vapid_public_key.strip() or not settings.vapid_private_key.strip():
         return "VAPID_PUBLIC_KEY / VAPID_PRIVATE_KEY are not configured."
     return None
 
@@ -100,9 +100,9 @@ def send_web_push(
         webpush(
             subscription_info=subscription_info,
             data=json.dumps(payload, default=str),
-            vapid_private_key=str(settings.vapid_private_key).strip(),
-            vapid_claims={"sub": str(settings.vapid_subject or "https://frcmob.com").strip()},
-            ttl=int(settings.push_ttl_sec or 1800),
+            vapid_private_key=settings.vapid_private_key.strip(),
+            vapid_claims={"sub": settings.vapid_subject.strip()},
+            ttl=settings.push_ttl_sec,
             timeout=PUSH_SEND_TIMEOUT_SEC,
         )
         if subscription.failure_count:
@@ -116,7 +116,7 @@ def send_web_push(
             db.delete(subscription)
             return False
         subscription.failure_count = int(subscription.failure_count or 0) + 1
-        max_failures = max(1, int(settings.push_subscription_max_failures or 8))
+        max_failures = max(1, settings.push_subscription_max_failures)
         if subscription.failure_count >= max_failures:
             subscription.enabled = False
             logger.warning(

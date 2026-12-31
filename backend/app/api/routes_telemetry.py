@@ -19,7 +19,7 @@ from fastapi import APIRouter, HTTPException, Request, Response
 
 from app.core.config import settings
 from app.core.security import require_admin_access
-from app.services.cache import get_cache
+from app.services.cache import count_up, get_cache
 
 logger = logging.getLogger(__name__)
 
@@ -64,7 +64,7 @@ def _bucket(value: float, edges: tuple[float, ...]) -> str:
 def _client_fingerprint(request: Request) -> str:
     forwarded = str(request.headers.get("x-forwarded-for") or "").split(",")[0].strip()
     address = forwarded or (request.client.host if request.client else "")
-    salt = str(getattr(settings, "admin_session_token_secret", "") or "frcmob-vitals")
+    salt = settings.admin_session_token_secret or "frcmob-vitals"
     return hashlib.sha256(f"{salt}|{address}".encode("utf-8")).hexdigest()[:24]
 
 
@@ -114,10 +114,8 @@ def _count(request: Request, fields: list[str], *, prefix: str, per_minute: int,
         return Response(status_code=204)
     try:
         limit_key = f"{prefix}rl:{_client_fingerprint(request)}"
-        beacons = client.incr(limit_key)
-        if beacons == 1:
-            client.expire(limit_key, 60)
-        if beacons > per_minute:
+        beacons = count_up(client, limit_key, 60)
+        if beacons is None or beacons > per_minute:
             return Response(status_code=204)
         day_key = f"{prefix}{datetime.now(timezone.utc):%Y%m%d}"
         if fields and int(client.hlen(day_key) or 0) >= max_fields:

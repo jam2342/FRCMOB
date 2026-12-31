@@ -81,6 +81,15 @@ RULES = {
     "how a match is written (match_label)": (r'"(?:Qual|Playoff|Quals|Semis|Final) \{|f"(?:QM|SF|Q|M|F) ?\{', set()),
     "the order of the levels (match_sort_key)": (r'"qm": ?0', {"services/utils.py"}),
     "reading a UTC time (parse_utc, as_utc)": (r"replace\(tzinfo=timezone\.utc\)", {"services/utils.py"}),
+    "counting toward a limit (count_up)": (
+        # The ops check's lock streak is no limit: every sighting renews it.
+        r"\.incr\(",
+        {"services/ops_monitoring.py"},
+    ),
+    # Settings declares every name, type and default once; re-stating them is how two defaults drift apart.
+    "reading a setting (settings.name)": (r"getattr\(\s*settings\b|\b(?:int|float|str)\(settings\.\w+\)", set()),
+    "which season it is (CURRENT_SEASON_YEAR)": (r"load_game_config\(\)\.season_year", {"services/season_config.py"}),
+    "building a team's intel (team_payload)": (r"def (?:build_team_intel_payload|build_event_teams_intel_payload)", {"services/intel/team_payload.py"}),
     "an unusable room table (_needs_table)": (r"Apply database migration", {"api/routes_scouting_rooms.py"}),
 }
 

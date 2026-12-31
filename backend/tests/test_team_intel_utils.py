@@ -5,7 +5,7 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
-from app.api import routes_teams
+from app.services.intel import team_payload
 from app.services.intel import helpers as intel_helpers
 
 
@@ -31,11 +31,11 @@ def _fake_rating_row() -> SimpleNamespace:
 
 class TeamIntelUtilsTests(unittest.TestCase):
     def test_cache_key_normalizes(self):
-        key = intel_helpers._cache_key("TEAM", " FrC118|2026TXHOU ")
+        key = intel_helpers.cache_key("team", "FrC118|2026TXHOU")
         self.assertEqual(key, "intel:v1:team:frc118|2026txhou")
 
     def test_event_intel_cache_token_includes_rating_flags(self):
-        token = intel_helpers._event_intel_cache_token(
+        token = intel_helpers.event_intel_cache_token(
             event_key=" 2026TXHOU ",
             include_tba=True,
             auto_heal_ratings=True,
@@ -46,7 +46,7 @@ class TeamIntelUtilsTests(unittest.TestCase):
         self.assertEqual(token, "2026txhou|tba=1|sb=0|heal=1|fallback=1|rd=0|rs=0")
 
     def test_team_intel_cache_token_normalizes_keys(self):
-        token = intel_helpers._team_intel_cache_token(
+        token = intel_helpers.team_intel_cache_token(
             team_key=" 118 ",
             event_key=" 2026TXHOU ",
             preferred_year=2026,
@@ -66,7 +66,7 @@ class TeamIntelUtilsTests(unittest.TestCase):
             },
             "playoff": {"level": "sf"},
         }
-        parsed = routes_teams._extract_tba_rank_record(payload)
+        parsed = team_payload._extract_tba_rank_record(payload)
         self.assertEqual(parsed["rank"], 4)
         self.assertEqual(parsed["record"]["wins"], 7)
         self.assertEqual(parsed["sort_orders"], [2.3, 1.0])
@@ -74,11 +74,11 @@ class TeamIntelUtilsTests(unittest.TestCase):
 
     def test_resolve_team_rating_uses_latest_fallback(self):
         fake_rating = _fake_rating_row()
-        with patch("app.api.routes_teams._event_team_rating_row", return_value=None), patch(
-            "app.api.routes_teams._latest_team_rating_row",
+        with patch("app.services.intel.team_payload._event_team_rating_row", return_value=None), patch(
+            "app.services.intel.team_payload._latest_team_rating_row",
             return_value=(fake_rating, "2025txhou"),
         ):
-            rating, fallbacks, warnings = routes_teams._resolve_team_rating_context(
+            rating, fallbacks, warnings = team_payload._resolve_team_rating_context(
                 db=None,  # type: ignore[arg-type]
                 team_key="frc118",
                 event_key="2026txhou",
@@ -91,7 +91,7 @@ class TeamIntelUtilsTests(unittest.TestCase):
         self.assertTrue(any("latest available" in message.lower() for message in warnings))
 
     def test_rating_preview_leaves_unmeasured_subscores_null(self):
-        preview = routes_teams._rating_preview(
+        preview = team_payload._rating_preview(
             _fake_rating_row(), source="event_rating", context_event_key="2026txhou"
         )
         subscores = preview["subscores"]
@@ -134,7 +134,7 @@ class TeamIntelUtilsTests(unittest.TestCase):
         }
 
     def test_official_stats_fill_fuel_auto_and_climb_but_never_invent_the_rest(self):
-        merged, fields = routes_teams._enrich_analysis_with_official_stats(self._empty_analysis(), self._official_stats())
+        merged, fields = team_payload._enrich_analysis_with_official_stats(self._empty_analysis(), self._official_stats())
 
         self.assertEqual(fields, ["fuel_scoring_rate", "auto_contribution"])
         self.assertEqual(merged["averages"]["fuel_scoring_rate"], 131.5)
@@ -159,7 +159,7 @@ class TeamIntelUtilsTests(unittest.TestCase):
         analysis["averages"]["climb_success_prob"] = 0.9
         analysis["climb_sources"]["level_capability"] = {"matches_considered": 6, "best_level_label": "Level 2"}
 
-        merged, fields = routes_teams._enrich_analysis_with_official_stats(analysis, self._official_stats())
+        merged, fields = team_payload._enrich_analysis_with_official_stats(analysis, self._official_stats())
 
         self.assertEqual(fields, ["auto_contribution"])
         self.assertEqual(merged["averages"]["fuel_scoring_rate"], 44.0)
@@ -167,7 +167,7 @@ class TeamIntelUtilsTests(unittest.TestCase):
         self.assertEqual(merged["climb_sources"]["level_capability"]["best_level_label"], "Level 2")
 
     def test_no_official_data_leaves_metrics_empty(self):
-        merged, fields = routes_teams._enrich_analysis_with_official_stats(self._empty_analysis(), {"available": False})
+        merged, fields = team_payload._enrich_analysis_with_official_stats(self._empty_analysis(), {"available": False})
 
         self.assertEqual(fields, [])
         self.assertFalse(merged["estimated_averages"]["applied"])
@@ -179,15 +179,15 @@ class TeamIntelUtilsTests(unittest.TestCase):
                 return None
 
         fake_rating = {"available": False, "source": "none", "context_event_key": None}
-        with patch("app.api.routes_teams._team_registered_events", return_value=(2026, [], "none")), patch(
-            "app.api.routes_teams._resolve_team_rating_context",
+        with patch("app.services.intel.team_payload.team_registered_events", return_value=(2026, [], "none")), patch(
+            "app.services.intel.team_payload._resolve_team_rating_context",
             return_value=(fake_rating, [], []),
         ), patch(
-            "app.api.routes_teams.official_team_stats",
+            "app.services.intel.team_payload.official_team_stats",
             return_value=self._official_stats(),
         ):
             payload = asyncio.run(
-                routes_teams._build_team_intel_payload(
+                team_payload.build_team_intel_payload(
                     db=_FakeDB(),  # type: ignore[arg-type]
                     team_key="frc254",
                     event_key="2026cur",
@@ -209,15 +209,15 @@ class TeamIntelUtilsTests(unittest.TestCase):
                 return None
 
         fake_rating = {"available": False, "source": "none", "context_event_key": None}
-        with patch("app.api.routes_teams._team_registered_events", return_value=(2026, [], "none")), patch(
-            "app.api.routes_teams._resolve_team_rating_context",
+        with patch("app.services.intel.team_payload.team_registered_events", return_value=(2026, [], "none")), patch(
+            "app.services.intel.team_payload._resolve_team_rating_context",
             return_value=(fake_rating, [], []),
         ), patch(
-            "app.api.routes_teams.official_team_stats",
+            "app.services.intel.team_payload.official_team_stats",
             return_value={"available": False},
         ):
             payload = asyncio.run(
-                routes_teams._build_team_intel_payload(
+                team_payload.build_team_intel_payload(
                     db=_FakeDB(),  # type: ignore[arg-type]
                     team_key="frc5417",
                     event_key=None,

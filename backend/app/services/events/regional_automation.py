@@ -6,7 +6,7 @@ import json
 import logging
 import uuid
 from datetime import date, datetime, timezone
-from typing import Any
+from typing import Any, Iterable
 
 import redis
 from sqlalchemy.orm import Session
@@ -15,8 +15,8 @@ from app.core.config import settings
 from app.core.security import sanitize_external_error
 from app.services.events.pipeline import post_compute_event, refresh_event
 from app.services.utils import (
-    automation_redis_key as _automation_redis_key,
-    decode_redis_float as _decode_redis_float,
+    automation_redis_key,
+    decode_redis_float,
 )
 from app.tba.client import TBAClient
 
@@ -49,13 +49,16 @@ def _normalize_country_value(country: str | None) -> str:
     return _COUNTRY_ALIASES.get(value, value)
 
 def _supported_region_countries() -> set[str]:
-    raw = str(getattr(settings, "automation_regional_countries", "USA,Canada") or "")
+    raw = settings.automation_regional_countries
     tokens = {
         _normalize_country_value(token)
         for token in raw.split(",")
         if token.strip()
     }
     return {token for token in tokens if token} or {"usa", "canada"}
+
+def _events_by_key(events: Iterable[dict]) -> dict[str, dict]:
+    return {event["key"]: event for event in events if isinstance(event.get("key"), str) and event["key"]}
 
 def _in_region(payload: dict) -> bool:
     return _normalize_country_value(payload.get("country")) in _supported_region_countries()
@@ -84,7 +87,7 @@ def _event_refreshed_at(redis_conn: redis.Redis, event_keys: list[str]) -> dict[
     return {
         key: parsed
         for key, raw in zip(event_keys, values)
-        if (parsed := _decode_redis_float(raw)) is not None
+        if (parsed := decode_redis_float(raw)) is not None
     }
 
 
@@ -101,7 +104,7 @@ def _events_due_for_refresh(events: list[dict], today_utc: date) -> tuple[list[d
     # Refresh what can still change: never-refreshed events and ones that ended in the
     # last few days. Settled events get a capped re-check, longest-unchecked first, so
     # a full pass spreads over several ticks instead of re-ingesting everything each time.
-    settle_days = max(0, int(settings.automation_regional_settle_days))
+    settle_days = max(0, settings.automation_regional_settle_days)
     keys = [str(event.get("key")) for event in events if isinstance(event.get("key"), str)]
     try:
         refreshed_at = _event_refreshed_at(redis.from_url(settings.redis_url), keys)
@@ -126,7 +129,7 @@ def _events_due_for_refresh(events: list[dict], today_utc: date) -> tuple[list[d
         else:
             settled.append((last, event))
     settled.sort(key=lambda item: item[0])
-    recheck_cap = max(0, int(settings.automation_regional_max_rechecks_per_tick))
+    recheck_cap = max(0, settings.automation_regional_max_rechecks_per_tick)
     rechecks = [event for _, event in settled[:recheck_cap]]
     return due + rechecks, len(settled) - len(rechecks)
 
@@ -164,86 +167,35 @@ def run_regional_post_event_breakdowns(
                 f"Unexpected TBA events payload for season {target_season}",
             )
 
+        team_keys: set[str] = set()
         if include_all_events:
-            candidate_events_local: dict[str, dict] = {}
-            for event in season_events:
-                event_key = event.get("key")
-                if isinstance(event_key, str) and event_key:
-                    candidate_events_local[event_key] = event
-            completed_events_local: list[dict] = []
-            for event in candidate_events_local.values():
-                if _is_event_completed(event, today_utc, include_ended_today):
-                    completed_events_local.append(event)
-            completed_events_local.sort(
-                key=lambda payload: (
-                    payload.get("end_date") or "",
-                    payload.get("key") or "",
-                )
-            )
-            return set(), candidate_events_local, completed_events_local
-
-        in_region_events = [
-            event
-            for event in season_events
-            if _in_region(event)
-        ]
-
-        in_region_team_keys_local: set[str] = set()
-        for event in in_region_events:
-            event_key = event.get("key")
-            if not isinstance(event_key, str) or not event_key:
-                continue
-            try:
-                teams = tba.event_teams(event_key)
-            except Exception as exc:
-                logger.warning(
-                    "Regional automation failed to fetch teams for event %s: %s",
-                    event_key,
-                    exc,
-                )
-                continue
-            for team in teams:
-                team_key = team.get("key")
-                if isinstance(team_key, str) and team_key and _in_region(team):
-                    in_region_team_keys_local.add(team_key)
-            if len(in_region_team_keys_local) >= max_teams:
-                break
-
-        candidate_events_local: dict[str, dict] = {}
-        for event in in_region_events:
-            event_key = event.get("key")
-            if isinstance(event_key, str) and event_key:
-                candidate_events_local[event_key] = event
-
-        if include_out_of_region_events_for_in_region_teams:
-            for team_key in sorted(in_region_team_keys_local)[:max_teams]:
+            candidates = _events_by_key(season_events)
+        else:
+            candidates = _events_by_key(event for event in season_events if _in_region(event))
+            for event_key in candidates:
                 try:
-                    team_events = tba.team_events(team_key, target_season)
+                    teams = tba.event_teams(event_key)
                 except Exception as exc:
-                    logger.warning(
-                        "Regional automation failed to fetch season events for team %s: %s",
-                        team_key,
-                        exc,
-                    )
+                    logger.warning("Regional automation failed to fetch teams for event %s: %s", event_key, exc)
                     continue
-                if not isinstance(team_events, list):
-                    continue
-                for event in team_events:
-                    event_key = event.get("key")
-                    if isinstance(event_key, str) and event_key:
-                        candidate_events_local.setdefault(event_key, event)
+                team_keys.update(
+                    team["key"] for team in teams if isinstance(team.get("key"), str) and team["key"] and _in_region(team)
+                )
+                if len(team_keys) >= max_teams:
+                    break
+            if include_out_of_region_events_for_in_region_teams:
+                for team_key in sorted(team_keys)[:max_teams]:
+                    try:
+                        team_events = tba.team_events(team_key, target_season)
+                    except Exception as exc:
+                        logger.warning("Regional automation failed to fetch season events for team %s: %s", team_key, exc)
+                        continue
+                    if isinstance(team_events, list):
+                        candidates = {**_events_by_key(team_events), **candidates}
 
-        completed_events_local: list[dict] = []
-        for event in candidate_events_local.values():
-            if _is_event_completed(event, today_utc, include_ended_today):
-                completed_events_local.append(event)
-        completed_events_local.sort(
-            key=lambda payload: (
-                payload.get("end_date") or "",
-                payload.get("key") or "",
-            )
-        )
-        return in_region_team_keys_local, candidate_events_local, completed_events_local
+        completed = [event for event in candidates.values() if _is_event_completed(event, today_utc, include_ended_today)]
+        completed.sort(key=lambda event: (event.get("end_date") or "", event.get("key") or ""))
+        return team_keys, candidates, completed
 
     requested_season = season
     effective_season = requested_season
@@ -310,6 +262,41 @@ def run_regional_post_event_breakdowns(
         "events": event_results,
     }
 
+def regional_automation_status(season: int, *, min_interval_minutes: int | None = None) -> dict[str, Any]:
+    # When the automation last ran, what came of it, and whether the next run is due.
+    interval_minutes = max(1, int(min_interval_minutes or settings.automation_regional_interval_minutes))
+    conn = redis.from_url(settings.redis_url, socket_connect_timeout=5, socket_timeout=5, decode_responses=True)
+    last_run_ts, raw_result, lock = (
+        conn.get(automation_redis_key("regional", season, name)) for name in ("last_run_ts", "last_result", "lock")
+    )
+    last_run_ts = decode_redis_float(last_run_ts)
+    next_run_ts = last_run_ts + interval_minutes * 60 if last_run_ts is not None else None
+    try:
+        last_result = json.loads(raw_result or "null")
+    except ValueError:
+        last_result = {"raw": raw_result}
+
+    def iso(ts: float | None) -> str | None:
+        return datetime.fromtimestamp(ts, tz=timezone.utc).isoformat() if ts is not None else None
+
+    return {
+        "ok": True,
+        "season": season,
+        "enabled": settings.automation_regional_enabled,
+        "interval_minutes": interval_minutes,
+        "locked": lock is not None,
+        "due_now": next_run_ts is None or datetime.now(timezone.utc).timestamp() >= next_run_ts,
+        "last_run_at": iso(last_run_ts),
+        "next_run_earliest_at": iso(next_run_ts),
+        "last_result": last_result if isinstance(last_result, dict) else None,
+        "caps": {
+            "include_all_events": settings.automation_regional_include_all_events,
+            "max_events": settings.automation_regional_max_events,
+            "max_teams": settings.automation_regional_max_teams,
+        },
+    }
+
+
 def run_regional_automation_tick(
     *,
     season: int,
@@ -346,11 +333,11 @@ def run_regional_automation_tick(
     now_ts = datetime.now(timezone.utc).timestamp()
 
     redis_conn = redis.from_url(settings.redis_url)
-    last_run_key = _automation_redis_key("regional", season, "last_run_ts")
-    last_result_key = _automation_redis_key("regional", season, "last_result")
-    lock_key = _automation_redis_key("regional", season, "lock")
+    last_run_key = automation_redis_key("regional", season, "last_run_ts")
+    last_result_key = automation_redis_key("regional", season, "last_result")
+    lock_key = automation_redis_key("regional", season, "lock")
 
-    last_run_ts = _decode_redis_float(redis_conn.get(last_run_key))
+    last_run_ts = decode_redis_float(redis_conn.get(last_run_key))
     seconds_since_last_run = None if last_run_ts is None else max(0.0, now_ts - last_run_ts)
     if (
         not force_tick
@@ -383,33 +370,33 @@ def run_regional_automation_tick(
         run_result = run_regional_post_event_breakdowns(
             season=season,
             include_all_events=(
-                bool(settings.automation_regional_include_all_events)
+                settings.automation_regional_include_all_events
                 if include_all_events is None
                 else include_all_events
             ),
             include_out_of_region_events_for_in_region_teams=(
-                bool(settings.automation_regional_include_out_of_region_events)
+                settings.automation_regional_include_out_of_region_events
                 if include_out_of_region_events_for_in_region_teams is None
                 else include_out_of_region_events_for_in_region_teams
             ),
             include_ended_today=(
-                bool(settings.automation_regional_include_ended_today)
+                settings.automation_regional_include_ended_today
                 if include_ended_today is None
                 else include_ended_today
             ),
             allow_previous_season_fallback=(
-                bool(settings.automation_regional_season_fallback_enabled)
+                settings.automation_regional_season_fallback_enabled
                 if allow_previous_season_fallback is None
                 else allow_previous_season_fallback
             ),
             max_events=(
-                int(settings.automation_regional_max_events) if max_events is None else int(max_events)
+                settings.automation_regional_max_events if max_events is None else int(max_events)
             ),
             max_teams=(
-                int(settings.automation_regional_max_teams) if max_teams is None else int(max_teams)
+                settings.automation_regional_max_teams if max_teams is None else int(max_teams)
             ),
             run_post_compute=(
-                bool(settings.automation_regional_run_post_compute)
+                settings.automation_regional_run_post_compute
                 if run_post_compute is None
                 else run_post_compute
             ),

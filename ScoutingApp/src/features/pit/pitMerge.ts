@@ -5,7 +5,7 @@ import { PIT_FORM_SECTIONS } from '../../config/gameFields';
 // field had no answer. The "base" is the server's answers when this scout started.
 
 export type Answers = Record<string, unknown>;
-export type PitChange = { from?: unknown; to?: unknown };
+type PitChange = { from?: unknown; to?: unknown };
 export type PitChanges = Record<string, PitChange>;
 
 const blank = (value: unknown) => value === undefined || value === null;

@@ -62,6 +62,9 @@ class _FakeRedis:
         self.values[key] = str(int(self.values.get(key, "0")) + 1)
         return int(self.values[key])
 
+    def eval(self, _script, _numkeys, key, _ttl):  # noqa: ANN001
+        return self.incr(key)
+
     def expire(self, key, seconds):  # noqa: ANN001
         return True
 
@@ -92,7 +95,7 @@ class _DbCase(unittest.TestCase):
         self.SessionLocal = sessionmaker(bind=self.engine, autoflush=False, autocommit=False)
         Base.metadata.create_all(self.engine)
         self.redis = _FakeRedis()
-        patcher = mock.patch.object(workspace_limits, "get_cache", return_value=mock.Mock(redis_client=self.redis))
+        patcher = mock.patch.object(workspace_limits, "get_cache", return_value=mock.Mock(redis_client=self.redis, set=lambda key, value, ttl: self.redis.set(key, value)))
         patcher.start()
         self.addCleanup(patcher.stop)
 

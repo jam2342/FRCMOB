@@ -10,16 +10,14 @@ import { isNativeApp } from './platform/runtime';
 import { startNativeLifecycle } from './platform/nativeLifecycle';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { Analytics } from '@vercel/analytics/react';
 import './index.css';
 import RootApp from './RootApp';
 import { startAutoFlush } from './utils/offlineQueue';
 import { startOnDeviceSyncAutoFlush } from './features/onDevice/sync';
 import { preloadEventSearchIndex } from './utils/eventSearchIndex';
 import { scheduleIdleWork } from './utils/idle';
-import { startRum, trackingAllowed } from './perf/rum';
-import { onVercelHost, startWebAnalytics } from './perf/webAnalytics';
-import { startHostMove } from './platform/hostMove';
+import { startRum } from './perf/rum';
+import { startWebAnalytics } from './perf/webAnalytics';
 import { startCspReports } from './perf/cspReports';
 import { startIntentPrefetch } from './features/prefetch/intentPrefetch';
 import { startMatchPreload } from './features/prefetch/matchPreload';
@@ -61,8 +59,6 @@ if (!isNativeApp() && 'serviceWorker' in navigator) {
 }
 
 async function bootstrap() {
-  // The old address hands over to frcmob.com once nothing here still needs syncing.
-  startHostMove();
   bootstrapNativeEphemeralAccess();
   await bootstrapWorkspaceSession();
   await bootstrapNativeQueue();
@@ -85,8 +81,6 @@ async function bootstrap() {
   createRoot(document.getElementById('root')!).render(
     <StrictMode>
       <RootApp />
-      {/* Same opt-out as our own timings (DNT/GPC), so the Privacy Policy holds for both. */}
-      {!isNativeApp() && onVercelHost() ? <Analytics beforeSend={(event) => (trackingAllowed() ? event : null)} /> : null}
     </StrictMode>,
   );
 

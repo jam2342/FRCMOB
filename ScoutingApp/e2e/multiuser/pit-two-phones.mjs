@@ -12,7 +12,7 @@ const APP = process.env.MULTI_APP;
 const API = process.env.MULTI_API;
 const EVENT = process.env.MULTI_EVENT || '2026azrl';
 if (!APP || !API) throw new Error('Set MULTI_APP and MULTI_API (see the top of this file).');
-if (/frcmob\.com|vercel\.app/.test(APP + API)) throw new Error('Refusing to write to production.');
+if (/frcmob\.com/.test(APP + API)) throw new Error('Refusing to write to production.');
 
 const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
 const results = [];

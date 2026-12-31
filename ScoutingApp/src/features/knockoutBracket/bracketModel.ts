@@ -27,7 +27,7 @@ export type BracketMatch = {
   done: boolean;
 };
 
-export type BracketFinals = {
+type BracketFinals = {
   matchKey: string | null;
   red: BracketSide;
   blue: BracketSide;

@@ -16,17 +16,17 @@ export type Calibration = {
   rmseM: number; // reprojection error over the taps, in field metres
 };
 
-// Solve the 8x8 linear system A·h = b by Gaussian elimination with partial pivoting.
-function solveLinear(a: number[][], b: number[]): number[] {
+// Gauss-Jordan with partial pivoting. Null when there is no single answer: an ordinary event for
+// a RANSAC sample, an error for a scout's taps.
+export function solveLinear(a: number[][], b: number[]): number[] | null {
   const n = b.length;
-  // augmented matrix
   const m = a.map((row, i) => [...row, b[i]]);
   for (let col = 0; col < n; col++) {
     let pivot = col;
     for (let r = col + 1; r < n; r++) {
       if (Math.abs(m[r][col]) > Math.abs(m[pivot][col])) pivot = r;
     }
-    if (Math.abs(m[pivot][col]) < 1e-12) throw new Error('degenerate calibration (collinear taps?)');
+    if (Math.abs(m[pivot][col]) < 1e-12) return null;
     [m[col], m[pivot]] = [m[pivot], m[col]];
     for (let r = 0; r < n; r++) {
       if (r === col) continue;
@@ -34,22 +34,24 @@ function solveLinear(a: number[][], b: number[]): number[] {
       for (let c = col; c <= n; c++) m[r][c] -= f * m[col][c];
     }
   }
-  return m.map((row, i) => row[n] / row[i]);
+  const solution = m.map((row, i) => row[n] / row[i]);
+  return solution.every(Number.isFinite) ? solution : null;
 }
 
-// Exact homography mapping src -> dst from 4 correspondences.
-function homographyFrom4(src: Point[], dst: Point[]): Mat3 {
-  const a: number[][] = [];
-  const b: number[] = [];
-  for (let i = 0; i < 4; i++) {
+// Each point pair gives two equations in h11..h32 (h33 is fixed to 1).
+export function homographyEquations(src: Point[], dst: Point[], count: number): { rows: number[][]; rhs: number[] } {
+  const rows: number[][] = [];
+  const rhs: number[] = [];
+  for (let i = 0; i < count; i++) {
     const { x, y } = src[i];
     const { x: u, y: v } = dst[i];
-    a.push([x, y, 1, 0, 0, 0, -u * x, -u * y]);
-    b.push(u);
-    a.push([0, 0, 0, x, y, 1, -v * x, -v * y]);
-    b.push(v);
+    rows.push([x, y, 1, 0, 0, 0, -u * x, -u * y], [0, 0, 0, x, y, 1, -v * x, -v * y]);
+    rhs.push(u, v);
   }
-  const h = solveLinear(a, b); // h11..h32 (h33 fixed to 1)
+  return { rows, rhs };
+}
+
+export function toHomography(h: number[]): Mat3 {
   return [
     [h[0], h[1], h[2]],
     [h[3], h[4], h[5]],
@@ -57,13 +59,27 @@ function homographyFrom4(src: Point[], dst: Point[]): Mat3 {
   ];
 }
 
-export function projectPoint(h: Mat3, x: number, y: number): Point {
+// Exact homography mapping src -> dst from 4 correspondences.
+function homographyFrom4(src: Point[], dst: Point[]): Mat3 {
+  const { rows, rhs } = homographyEquations(src, dst, 4);
+  const h = solveLinear(rows, rhs);
+  if (!h) throw new Error('degenerate calibration (collinear taps?)');
+  return toHomography(h);
+}
+
+export function projectOrNull(h: Mat3, x: number, y: number): Point | null {
   const denom = h[2][0] * x + h[2][1] * y + h[2][2];
-  if (Math.abs(denom) < 1e-12) throw new Error('point projects to infinity');
+  if (Math.abs(denom) < 1e-12) return null;
   return {
     x: (h[0][0] * x + h[0][1] * y + h[0][2]) / denom,
     y: (h[1][0] * x + h[1][1] * y + h[1][2]) / denom,
   };
+}
+
+export function projectPoint(h: Mat3, x: number, y: number): Point {
+  const point = projectOrNull(h, x, y);
+  if (!point) throw new Error('point projects to infinity');
+  return point;
 }
 
 export function invert3(m: Mat3): Mat3 {

@@ -13,6 +13,7 @@ from typing import Any
 from sqlalchemy.orm import Session
 
 from app.db import models
+from app.services.season_config import CURRENT_SEASON_YEAR
 
 # The game each season was played with; add the new one at kickoff (SEASON_TRANSITION.md).
 SEASON_GAMES: dict[int, str] = {
@@ -31,9 +32,7 @@ def season_of(event_key: str) -> int | None:
 
 
 def current_season() -> int:
-    from app.services.scouting_rooms.scope import active_game_season_year
-
-    return int(active_game_season_year())
+    return CURRENT_SEASON_YEAR
 
 
 def is_rated(season: int | None) -> bool:

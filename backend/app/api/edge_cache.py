@@ -35,7 +35,7 @@ class Policy:
 POLICIES = {
     # Changes with every match: live scores, rankings, predictions. 15 s because the
     # backend refreshes live TBA data only every 15 s (TBA_LIVE_CACHE_TTL_SEC): a
-    # shorter edge life re-fetched the same answer and spent Vercel's origin quota.
+    # shorter edge life re-fetched the same answer for nothing.
     "live": Policy(15, 15),
     # Changes when ratings are rebuilt.
     "event": Policy(60, 600),
@@ -142,7 +142,7 @@ def policy_for(path: str, query_string: str) -> Policy | None:
 
 
 def _has_credentials(headers: list[tuple[bytes, bytes]]) -> bool:
-    admin_header = str(getattr(settings.security, "admin_api_header", "") or "X-Admin-Key").strip().lower().encode()
+    admin_header = settings.admin_api_header.lower().encode()
     for name, value in headers:
         # Authorization too: security.py accepts an admin session as a Bearer token.
         if name.lower() in (admin_header, b"x-admin-key", b"x-admin-session", b"authorization", b"x-workspace-access", b"x-room-access-token") and value.strip():
@@ -193,7 +193,7 @@ class EdgeCacheMiddleware:
             if message["type"] == "http.response.start":
                 headers = MutableHeaders(raw=list(message.get("headers") or []))
                 # Decide before forwarding any headers, even for streaming bodies.
-                edge_header = str(settings.edge_cache_header or "CDN-Cache-Control")
+                edge_header = settings.edge_cache_header
                 controls = ",".join(headers.getlist("cache-control")).lower()
                 public = (
                     policy is not None and message.get("status") == 200 and "set-cookie" not in headers

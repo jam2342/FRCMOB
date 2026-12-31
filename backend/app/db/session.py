@@ -18,13 +18,13 @@ def _normalized_database_url(raw_url: str) -> str:
     return value
 
 
-DATABASE_URL = _normalized_database_url(str(settings.db.url or ""))
+DATABASE_URL = _normalized_database_url(settings.database_url)
 IS_NEON_POOLER = ("neon.tech" in DATABASE_URL) and ("-pooler." in DATABASE_URL)
 
-pool_size = max(1, settings.db.pool_size)
-max_overflow = max(0, settings.db.max_overflow)
-pool_recycle = max(30, settings.db.pool_recycle_sec)
-pool_timeout = max(3, settings.db.pool_timeout_sec)
+pool_size = max(1, settings.db_pool_size)
+max_overflow = max(0, settings.db_max_overflow)
+pool_recycle = max(30, settings.db_pool_recycle_sec)
+pool_timeout = max(3, settings.db_pool_timeout_sec)
 
 connect_args: dict[str, object] = {}
 if IS_NEON_POOLER:
@@ -54,7 +54,7 @@ SessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False)
 sql_logger = logging.getLogger("app.sql")
 
 
-if bool(settings.db_slow_query_logging_enabled):
+if settings.db_slow_query_logging_enabled:
     @event.listens_for(engine, "before_cursor_execute")
     def _before_cursor_execute(conn, cursor, statement, parameters, context, _executemany):
         context._query_start_time = time.perf_counter()
@@ -68,13 +68,13 @@ if bool(settings.db_slow_query_logging_enabled):
         elapsed_ms = (time.perf_counter() - started) * 1000.0
         slow_threshold_ms = max(
             1.0,
-            float(settings.db_slow_query_threshold_ms or 80.0),
+            settings.db_slow_query_threshold_ms,
         )
         if elapsed_ms < slow_threshold_ms:
             return
         max_chars = max(
             80,
-            int(settings.db_slow_query_max_sql_chars or 220),
+            settings.db_slow_query_max_sql_chars,
         )
         normalized_sql = " ".join(str(statement or "").split())
         if len(normalized_sql) > max_chars:

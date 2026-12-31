@@ -5,7 +5,6 @@ import unittest
 from app.services.scoring.truth import (
     DEFAULT_TBA_PHASES,
     DEFAULT_TBA_SCORING_POINTS,
-    REBUILT_HUB_SCORE_GRACE_SEC,
     _coalesce_float,
     _first_non_null,
     _is_yes,
@@ -16,6 +15,7 @@ from app.services.scoring.truth import (
     _sum_optional,
     _tower_points_from_status,
 )
+from app.services.season_config import REBUILT_HUB_SCORE_GRACE_SEC
 from app.services.utils import sum_of
 
 class CoalesceFloatTests(unittest.TestCase):

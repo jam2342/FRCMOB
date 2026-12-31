@@ -50,6 +50,20 @@ function lastSeen(iso: string | null): string {
   return `seen ${Math.round(hours / 24)}d ago`;
 }
 
+function WorkspaceFields({ name, onName, number, onNumber }: {
+  name: string;
+  onName: (value: string) => void;
+  number: string;
+  onNumber: (value: string) => void;
+}) {
+  return (
+    <>
+      <FieldText label="Workspace name" placeholder="Eagle Robotics Scouting" value={name} onChange={(event) => onName(event.target.value)} maxLength={80} required />
+      <FieldText label="FRC team number" hint="Optional." inputMode="numeric" value={number} onChange={(event) => onNumber(event.target.value)} maxLength={5} />
+    </>
+  );
+}
+
 function SetUpTeam() {
   const revoked = workspaceEndReason() === 'revoked';
   const isMobileLayout = useMobileLayout();
@@ -189,22 +203,7 @@ function SetUpTeam() {
         ) : (
         <SurfaceCard tourId="myteam-create" title="Create a workspace" mobileCollapsible={false}>
           <form className="my-team__form" onSubmit={submitCreate}>
-            <FieldText
-              label="Workspace name"
-              placeholder="Eagle Robotics Scouting"
-              value={workspaceName}
-              onChange={(event) => setWorkspaceName(event.target.value)}
-              maxLength={80}
-              required
-            />
-            <FieldText
-              label="FRC team number"
-              hint="Optional."
-              inputMode="numeric"
-              value={teamNumber}
-              onChange={(event) => setTeamNumber(event.target.value)}
-              maxLength={5}
-            />
+            <WorkspaceFields name={workspaceName} onName={setWorkspaceName} number={teamNumber} onNumber={setTeamNumber} />
             <FieldText
               label="Your name"
               value={creatorName}
@@ -474,8 +473,7 @@ function TeamWorkspaceView() {
               if (ok) setEditingWorkspace(false);
             }}
           >
-            <FieldText label="Workspace name" value={workspaceName} onChange={(event) => setWorkspaceName(event.target.value)} maxLength={80} required />
-            <FieldText label="FRC team number" hint="Optional." inputMode="numeric" value={teamNumber} onChange={(event) => setTeamNumber(event.target.value)} maxLength={5} />
+            <WorkspaceFields name={workspaceName} onName={setWorkspaceName} number={teamNumber} onNumber={setTeamNumber} />
             <div className="my-team__row-actions">
               <Button type="submit" variant="primary" loading={busy === 'workspace'}>Save</Button>
               <Button variant="quiet" onClick={() => setEditingWorkspace(false)}>Cancel</Button>

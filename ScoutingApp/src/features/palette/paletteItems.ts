@@ -8,7 +8,7 @@ type TeamSearchItem = TeamSearchResponse['teams'][number];
 // What the ⌘K palette lists for what's been typed. Pure, so the ranking is testable; the
 // component supplies team search results as they arrive.
 
-export type PaletteGroup = 'Recent' | 'Teams' | 'Events' | 'Matches' | 'Pages' | 'Actions';
+type PaletteGroup = 'Recent' | 'Teams' | 'Events' | 'Matches' | 'Pages' | 'Actions';
 
 export type PaletteItem = {
   id: string;

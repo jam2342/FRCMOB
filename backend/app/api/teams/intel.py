@@ -1,11 +1,9 @@
-# Team intel endpoints (search, team intel, event teams intel).
-#
-# Split from routes_teams.py — no business logic was changed.
-# Endpoint handler functions only; all helpers remain in routes_teams.py.
-
+# Team search, and the intel behind Team Center and Event Center. The payloads themselves are
+# built in services/intel/team_payload.py; this is the cached way to them.
 from __future__ import annotations
 
 import logging
+from typing import Any, Awaitable, Callable
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
@@ -18,43 +16,79 @@ from app.core.security import require_admin_access
 from app.db import models
 from app.db.session import close_db_before_response, get_db
 from app.api.schemas import TeamSearchResponse
+from app.services.intel import team_payload
 from app.services.intel.helpers import (
     EVENT_INTEL_CACHE_TTL_SEC,
     TEAM_INTEL_CACHE_TTL_SEC,
-    _cache_key,
-    _event_intel_cache_token,
-    _team_intel_cache_token,
+    cache_key,
+    event_intel_cache_token,
+    read_cached_payload,
+    team_intel_cache_token,
+    with_own_session,
+    write_cached_payload,
 )
 from app.services.team_utils import EVENT_KEY_RE, typed_team_key
 from app.services.intel.snapshots import read_snapshot, write_snapshot
 from app.tba.client import TBAClient
-
-# Import helpers from the main routes_teams module.
-# These MUST come from routes_teams (not a sub-module) so that
-# unittest.mock.patch("app.api.routes_teams.<name>", ...) intercepts
-# calls originating from _build_team_intel_payload and friends.
-import app.api.routes_teams as _rt
 
 router = APIRouter(tags=["teams"])
 logger = logging.getLogger(__name__)
 
 
 # The intel handlers are async (Redis cache, parallel builders), so every database step
-# goes to the threadpool on its own short session (_rt._with_own_session). A query run
+# goes to the threadpool on its own short session (with_own_session). A query run
 # on the event loop waits there for a pooled connection while the threads holding
 # those connections wait on the loop (room routes hop back to it): under event-day
 # load that deadlocked a worker until the pool timed out.
-def _store_snapshot(db: Session, *, label: str, **kwargs) -> None:
+def _store_snapshot(db: Session, **kwargs) -> None:
     try:
         write_snapshot(db, **kwargs)
         db.commit()
     except Exception as exc:
         db.rollback()
-        logger.warning("teams.%s snapshot write failed key=%s error=%s", label, kwargs.get("snapshot_key"), exc)
+        logger.warning("teams.%s_intel snapshot write failed key=%s error=%s", kwargs["scope"], kwargs["snapshot_key"], exc)
 
-# ---------------------------------------------------------------------------
-# Endpoint: search teams
-# ---------------------------------------------------------------------------
+
+async def _cached_intel(
+    db: Session,
+    *,
+    scope: str,
+    token: str,
+    ttl_sec: int,
+    refresh: bool,
+    build: Callable[[], Awaitable[dict[str, Any]]],
+    event_key: str | None,
+    team_key: str | None,
+) -> dict[str, Any]:
+    # The prebuilt snapshot, else the Redis copy, else built now and kept in both.
+    key = cache_key(scope, token)
+
+    def answer(payload: dict[str, Any], *, hit: bool, age_sec: int | None) -> dict[str, Any]:
+        return {**payload, "cache": {"key": key, "hit": hit, "age_sec": age_sec or 0, "ttl_sec": ttl_sec}}
+
+    if not refresh:
+        payload, age_sec = await run_in_threadpool(with_own_session, db, read_snapshot, snapshot_key=key)
+        if payload is None:
+            payload, age_sec = await read_cached_payload(key)
+        if payload is not None:
+            return answer(payload, hit=True, age_sec=age_sec)
+
+    payload = await build()
+    await write_cached_payload(key, payload, ttl_sec)
+    await run_in_threadpool(
+        with_own_session,
+        db,
+        _store_snapshot,
+        snapshot_key=key,
+        scope=scope,
+        payload=payload,
+        ttl_sec=ttl_sec,
+        event_key=event_key,
+        team_key=team_key,
+    )
+    return answer(payload, hit=False, age_sec=0)
+
+
 
 @router.get("/search", response_model=TeamSearchResponse)
 @close_db_before_response
@@ -138,12 +172,12 @@ def search_teams(
     teams = sorted(teams_by_key.values(), key=_rank)[:capped_limit]
 
     tba: TBAClient | None = None
-    if include_event_registrations and settings.tba_auth_key.strip():
+    if include_event_registrations and settings.tba_auth_key:
         tba = TBAClient()
 
     if include_event_registrations:
         for team_item in teams:
-            selected_year, registered_events, source = _rt._team_registered_events(
+            selected_year, registered_events, source = team_payload.team_registered_events(
                 db=db,
                 team_key=str(team_item["team_key"]),
                 preferred_year=preferred_year,
@@ -168,10 +202,6 @@ def search_teams(
         "teams": teams,
     }
 
-# ---------------------------------------------------------------------------
-# Endpoint: team intel
-# ---------------------------------------------------------------------------
-
 @router.get("/{team_key}/intel")
 async def get_team_intel(
     team_key: str,
@@ -191,74 +221,28 @@ async def get_team_intel(
         event_key = event_key.strip().lower() or None
     if event_key is not None and not EVENT_KEY_RE.fullmatch(event_key):
         raise HTTPException(status_code=422, detail="Invalid event key.")
-    cache_token = _team_intel_cache_token(
-        team_key=normalized_team_key,
-        event_key=event_key,
-        preferred_year=preferred_year,
-        fallback_year=fallback_year,
-        include_tba=include_tba,
-        allow_season_fallback=allow_season_fallback,
-        auto_heal_ratings=auto_heal_ratings,
-    )
-    cache_key = _cache_key("team", cache_token)
     if refresh or auto_heal_ratings:
         require_admin_access(request, "Team intel refresh/auto-heal")
-    if not refresh:
-        snapshot_payload, snapshot_age = await run_in_threadpool(
-            _rt._with_own_session, db, read_snapshot, snapshot_key=cache_key,
-        )
-        if snapshot_payload is not None:
-            return _rt._with_cache_metadata(
-                snapshot_payload,
-                cache_key=cache_key,
-                cache_hit=True,
-                age_sec=snapshot_age,
-                ttl_sec=TEAM_INTEL_CACHE_TTL_SEC,
-            )
-        cached_payload, age_sec = await _rt._aread_cached_payload(cache_key)
-        if cached_payload is not None:
-            return _rt._with_cache_metadata(
-                cached_payload,
-                cache_key=cache_key,
-                cache_hit=True,
-                age_sec=age_sec,
-                ttl_sec=TEAM_INTEL_CACHE_TTL_SEC,
-            )
-
-    payload = await _rt._build_team_intel_payload(
-        db=db,
-        team_key=normalized_team_key,
-        event_key=event_key,
-        preferred_year=preferred_year,
-        fallback_year=fallback_year,
-        include_tba=include_tba,
-        allow_season_fallback=allow_season_fallback,
-        auto_heal_ratings=auto_heal_ratings,
-    )
-    await _rt._awrite_cached_payload(cache_key, payload, TEAM_INTEL_CACHE_TTL_SEC)
-    await run_in_threadpool(
-        _rt._with_own_session,
+    options = {
+        "team_key": normalized_team_key,
+        "event_key": event_key,
+        "preferred_year": preferred_year,
+        "fallback_year": fallback_year,
+        "include_tba": include_tba,
+        "allow_season_fallback": allow_season_fallback,
+        "auto_heal_ratings": auto_heal_ratings,
+    }
+    return await _cached_intel(
         db,
-        _store_snapshot,
-        label="team_intel",
-        snapshot_key=cache_key,
         scope="team",
-        payload=payload,
+        token=team_intel_cache_token(**options),
         ttl_sec=TEAM_INTEL_CACHE_TTL_SEC,
-        event_key=(event_key.strip().lower() if isinstance(event_key, str) and event_key.strip() else None),
+        refresh=refresh,
+        build=lambda: team_payload.build_team_intel_payload(db=db, **options),
+        event_key=event_key,
         team_key=normalized_team_key,
     )
-    return _rt._with_cache_metadata(
-        payload,
-        cache_key=cache_key,
-        cache_hit=False,
-        age_sec=0,
-        ttl_sec=TEAM_INTEL_CACHE_TTL_SEC,
-    )
 
-# ---------------------------------------------------------------------------
-# Endpoint: event teams intel
-# ---------------------------------------------------------------------------
 
 @router.get("/event/{event_key}/intel")
 async def get_event_teams_intel(
@@ -273,65 +257,23 @@ async def get_event_teams_intel(
     db: Session = Depends(get_db),
 ):
     normalized_event_key = event_key.strip().lower()
-    cache_token = _event_intel_cache_token(
-        event_key=normalized_event_key,
-        include_tba=include_tba,
-        auto_heal_ratings=auto_heal_ratings,
-        include_season_fallback=include_season_fallback,
-        include_rating_details=include_rating_details,
-        include_rating_signals=include_rating_signals,
-    )
-    cache_key = _cache_key("event", cache_token)
     if refresh or auto_heal_ratings:
         require_admin_access(request, "Event intel refresh/auto-heal")
-    if not refresh:
-        snapshot_payload, snapshot_age = await run_in_threadpool(
-            _rt._with_own_session, db, read_snapshot, snapshot_key=cache_key,
-        )
-        if snapshot_payload is not None:
-            return _rt._with_cache_metadata(
-                snapshot_payload,
-                cache_key=cache_key,
-                cache_hit=True,
-                age_sec=snapshot_age,
-                ttl_sec=EVENT_INTEL_CACHE_TTL_SEC,
-            )
-        cached_payload, age_sec = await _rt._aread_cached_payload(cache_key)
-        if cached_payload is not None:
-            return _rt._with_cache_metadata(
-                cached_payload,
-                cache_key=cache_key,
-                cache_hit=True,
-                age_sec=age_sec,
-                ttl_sec=EVENT_INTEL_CACHE_TTL_SEC,
-            )
-
-    payload = await _rt._build_event_teams_intel_payload(
-        db=db,
-        event_key=normalized_event_key,
-        include_tba=include_tba,
-        auto_heal_ratings=auto_heal_ratings,
-        include_season_fallback=include_season_fallback,
-        include_rating_details=include_rating_details,
-        include_rating_signals=include_rating_signals,
-    )
-    await _rt._awrite_cached_payload(cache_key, payload, EVENT_INTEL_CACHE_TTL_SEC)
-    await run_in_threadpool(
-        _rt._with_own_session,
+    options = {
+        "event_key": normalized_event_key,
+        "include_tba": include_tba,
+        "auto_heal_ratings": auto_heal_ratings,
+        "include_season_fallback": include_season_fallback,
+        "include_rating_details": include_rating_details,
+        "include_rating_signals": include_rating_signals,
+    }
+    return await _cached_intel(
         db,
-        _store_snapshot,
-        label="event_intel",
-        snapshot_key=cache_key,
         scope="event",
-        payload=payload,
+        token=event_intel_cache_token(**options),
         ttl_sec=EVENT_INTEL_CACHE_TTL_SEC,
+        refresh=refresh,
+        build=lambda: team_payload.build_event_teams_intel_payload(db=db, **options),
         event_key=normalized_event_key,
         team_key=None,
-    )
-    return _rt._with_cache_metadata(
-        payload,
-        cache_key=cache_key,
-        cache_hit=False,
-        age_sec=0,
-        ttl_sec=EVENT_INTEL_CACHE_TTL_SEC,
     )

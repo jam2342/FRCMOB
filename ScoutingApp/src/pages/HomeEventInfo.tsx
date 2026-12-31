@@ -7,6 +7,7 @@ import type { RankingRow } from '../utils/rankings';
 import styles from './HomeEventInfo.module.css';
 import { buildEventPath } from '../utils/paths';
 import { teamDisplayNumber } from '../utils/keys';
+import { TeamButton } from '../components/TeamButton';
 
 type HomeEventInfoProps = {
   eventKey: string;
@@ -37,12 +38,12 @@ export function HomeEventInfo({ eventKey, finished, loading, stream, rankings, o
         {!loading && rankings.length > 0 ? (
           <div className={styles.rankings}>
             {rankings.map((row) => (
-              <button key={row.team_key} type="button" className={styles.rankRow} data-team-peek={row.team_key} data-team-peek-event={eventKey} onClick={() => onOpenTeam(row.team_key)}>
+              <TeamButton key={row.team_key} className={styles.rankRow} teamKey={row.team_key} eventKey={eventKey} onOpen={onOpenTeam}>
                 <span className={styles.rank}>{row.rank ?? '-'}</span>
                 <TeamAvatar teamKey={row.team_key} teamNumber={row.team_number} size={22} />
                 <span className={styles.team} title={`${teamDisplayNumber(row)} ${row.nickname}`.trim()}><strong>{teamDisplayNumber(row)}</strong> {row.nickname}</span>
                 <span className={styles.record}>{row.record}</span>
-              </button>
+              </TeamButton>
             ))}
           </div>
         ) : null}

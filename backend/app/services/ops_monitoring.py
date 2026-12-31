@@ -11,8 +11,8 @@ import redis
 from app.services.season_config import regional_automation_season
 from app.core.config import settings
 from app.services.utils import (
-    automation_redis_key as _automation_redis_key,
-    decode_redis_float as _decode_redis_float,
+    automation_redis_key,
+    decode_redis_float,
 )
 
 logger = logging.getLogger(__name__)
@@ -30,15 +30,15 @@ def run_ops_smoke_check() -> dict[str, Any]:
         season = regional_automation_season()
         now_ts = datetime.now(timezone.utc).timestamp()
 
-        last_run_ts = _decode_redis_float(redis_conn.get(_automation_redis_key("regional", season, "last_run_ts")))
-        stale_hours_threshold = max(1, int(settings.ops_alert_regional_automation_stale_hours))
+        last_run_ts = decode_redis_float(redis_conn.get(automation_redis_key("regional", season, "last_run_ts")))
+        stale_hours_threshold = max(1, settings.ops_alert_regional_automation_stale_hours)
         regional_automation_stale = (last_run_ts is None) or (
             (now_ts - float(last_run_ts)) > float(stale_hours_threshold * 3600)
         )
 
-        lock_active = redis_conn.get(_automation_redis_key("regional", season, "lock")) is not None
-        lock_streak_key = _automation_redis_key("regional", season, "ops_lock_streak")
-        lock_streak_threshold = max(1, int(settings.ops_alert_automation_lock_spike_threshold))
+        lock_active = redis_conn.get(automation_redis_key("regional", season, "lock")) is not None
+        lock_streak_key = automation_redis_key("regional", season, "ops_lock_streak")
+        lock_streak_threshold = max(1, settings.ops_alert_automation_lock_spike_threshold)
         if lock_active:
             lock_streak_checks = int(redis_conn.incr(lock_streak_key))
             redis_conn.expire(lock_streak_key, 7 * 24 * 3600)

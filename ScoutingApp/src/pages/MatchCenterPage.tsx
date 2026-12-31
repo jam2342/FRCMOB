@@ -30,9 +30,15 @@ import { usePageClock } from '../hooks/usePageClock';
 import { usePageVisibility } from '../hooks/usePageVisibility';
 import { useSingleFlightPolling, type SingleFlightPollReason } from '../hooks/useSingleFlightPolling';
 import {
-  EyeIcon, PieChartIcon, UsersIcon, ClockIcon,
-  ChevronDownIcon, VideoIcon, TrophyIcon,
-  CalendarIcon, SignalIcon, ScoreboardIcon,
+  EyeIcon,
+  PieChartIcon,
+  UsersIcon,
+  ClockIcon,
+  VideoIcon,
+  TrophyIcon,
+  CalendarIcon,
+  SignalIcon,
+  ScoreboardIcon,
   LinkIcon,
 } from '../components/ui/Icons';
 import {
@@ -70,6 +76,8 @@ import { messageOf } from '../utils/messageOf';
 import { useEventRatings } from '../hooks/useEventRatings';
 import { AllianceTeams } from '../components/AllianceTeams';
 import { buildEventPath, buildMatchCenterPath, buildTeamCenterPath } from '../utils/paths';
+import { TeamButton } from '../components/TeamButton';
+import { ShowMore } from '../components/ShowMore';
 
 const MATCH_CENTER_VIEW_PREFS_STORAGE = 'scouting_match_center_view_prefs_v1';
 const MATCH_CENTER_RECENT_STORAGE = 'scouting_match_center_recent_matches_v1';
@@ -650,10 +658,7 @@ export function MatchCenterPage() {
     <PageViewBar items={MATCH_HUB_VIEWS} />
     <div className="match-center-page">
     <div className={`center-layout center-layout-match mobile-finder-layout scouting-layout-grid ${isMobileLayout && mobileFinderOpen ? 'mobile-finder-open' : ''}`.trim()}>
-      {/* Phones used to get a Match Finder / Match Center toggle here, the
-          second of four stacked tab rows before any content. "Change match" and
-          "Back to QM 1" now sit where every other page puts its change/back
-          actions; picking a match also closes the finder. */}
+      {/* Picking a match also closes the finder. */}
       {isMobileLayout && (mobileFinderOpen || !selectedMatch) ? (
         <MobileViewActions
           label="Match views"
@@ -837,17 +842,7 @@ export function MatchCenterPage() {
               );
             })}
           </div>
-          {filteredMatches.length > visibleFilteredMatches.length ? (
-            <div className="center-actions-row">
-              <button
-                type="button"
-                className="center-btn ghost"
-                onClick={() => setVisibleMatchCount((prev) => prev + 70)}
-              >
-                <ChevronDownIcon className="icon-inline" /> Show More Matches ({visibleFilteredMatches.length}/{filteredMatches.length})
-              </button>
-            </div>
-          ) : null}
+          <ShowMore noun="Matches" shown={visibleFilteredMatches.length} total={filteredMatches.length} onMore={() => setVisibleMatchCount((prev) => prev + 70)} icon />
         </SurfaceCard>
       </aside>
 
@@ -856,7 +851,7 @@ export function MatchCenterPage() {
         {isMobileLayout && selectedMatch ? (
           <>
             <div data-tour="match-hero" className={`fm-score-hero ${revealing ? resultStyles.reveal : ''}`.trim()}>
-              {/* Share and Change ride in the card's top corners; each used to take a row. */}
+              {/* Share and Change sit in the card's top corners. */}
               <div className="fm-score-hero-bar">
                 <span className="fm-score-hero-corner">
                   {shareable ? (
@@ -1027,14 +1022,6 @@ export function MatchCenterPage() {
                   <strong>{lineupLabel(selectedMatch?.blue)}</strong>
                 </div>
               </div>
-              {/* Both controls that used to sit here were duplicates of things
-                  already on screen: "Watch" pointed at the same
-                  liveStream.watch_url as the Live Stream card below, and
-                  "Teams" ran the same setActiveTab('teams') as the Teams tab
-                  directly above. Four controls, two actions, one screen.
-                  Phones had the same pair again as an action row; the mobile
-                  hero renders its own tab strip and the stream card sits right
-                  below, so that row went too. */}
             </SurfaceCard>
             ) : null}
 
@@ -1129,14 +1116,10 @@ export function MatchCenterPage() {
                 const entry = liveStatusByTeam[team.team_key.toLowerCase()] || null;
                 const rating = ratingFor(team.team_key);
                 return (
-                  // The card opens the team: each used to end in a full-width "Team Details" button.
-                  <button
+                  <TeamButton
                     key={`match-team-${team.team_key}-${team.station || ''}`}
-                    type="button"
                     className="center-team-card center-team-card--button"
-                    data-team-peek={team.team_key.toLowerCase()}
-                    data-team-peek-event={selectedEventKey}
-                    onClick={() => openTeamCenter(team.team_key)}
+                    teamKey={team.team_key} eventKey={selectedEventKey} onOpen={openTeamCenter}
                     title={`View Team ${teamDisplayNumber(team)}`}
                   >
                     <span className="center-team-card-head">
@@ -1158,7 +1141,7 @@ export function MatchCenterPage() {
                       </small>
                     ) : null}
                     <span><TeamFormStrip entry={entry} /></span>
-                  </button>
+                  </TeamButton>
                 );
               })}
             </div>

@@ -8,7 +8,6 @@ try {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block', acceptDownloads: true });
   await context.route('**/*', route => {
     const url = new URL(route.request().url());
-    if (url.pathname.startsWith('/_vercel/')) return route.fulfill({ contentType: 'application/javascript', body: '' });
     if (url.pathname.includes('/api/') || url.pathname.endsWith('/health')) return route.fulfill({ json: { ok: true } });
     if (url.origin !== new URL(base).origin) return route.abort();
     return route.continue();

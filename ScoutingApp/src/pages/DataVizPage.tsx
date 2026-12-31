@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { plainSignalLabel, signalRankLabel } from './teamCenterOfficial';
+import { signalRankLabel } from './teamCenterOfficial';
 import { Navigate, useLocation } from 'react-router-dom';
 import {
   getEventRatings,
@@ -670,7 +670,7 @@ function DataVizPageContent() {
                       <h4 className="dviz-proscons-heading dviz-pro-heading">Strengths</h4>
                       {teamRating.pros.map((p, i) => (
                         <div key={i} className="dviz-proscons-item dviz-pro-item">
-                          <span className="dviz-proscons-label">{plainSignalLabel(p.label)}</span>
+                          <span className="dviz-proscons-label">{p.label}</span>
                           <span className="dviz-proscons-val">
                             {p.rationale || signalRankLabel(p.percentile, 'strength')}
                           </span>
@@ -683,7 +683,7 @@ function DataVizPageContent() {
                       <h4 className="dviz-proscons-heading dviz-con-heading">Weaknesses</h4>
                       {teamRating.cons.map((c, i) => (
                         <div key={i} className="dviz-proscons-item dviz-con-item">
-                          <span className="dviz-proscons-label">{plainSignalLabel(c.label)}</span>
+                          <span className="dviz-proscons-label">{c.label}</span>
                           <span className="dviz-proscons-val">
                             {c.rationale || signalRankLabel(c.percentile, 'risk')}
                           </span>

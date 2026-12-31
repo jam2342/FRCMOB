@@ -3,7 +3,7 @@ name: Deploy backend
 # After CI passes on main, ships the backend to the VM when the merged commit touches
 # backend/ or docker/. The SSH key can only run docker/ci-deploy.sh on the VM (a forced
 # command), which builds, migrates, restarts and health-checks. The frontend deploys
-# through Vercel on its own.
+# through web-deploy.yml.
 permissions:
   contents: read
 

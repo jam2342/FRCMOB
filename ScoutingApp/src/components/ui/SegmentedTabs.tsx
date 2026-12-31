@@ -48,9 +48,7 @@ type SegmentedTabsProps<T extends string> = {
   /** Only with variant="board". */
   itemClassName?: string;
   /** 'tabs' is the app's one tab look: an underline strip on phones, a pill group on desktop.
-   *  Pages used to choose by passing class names, so the same kind of tabs was an underline
-   *  strip on one phone page and boxed pills on the next. 'board' is the scouting board's
-   *  large gloves-on segments, styled by the board itself. */
+   *  'board' is the scouting board's large gloves-on segments, styled by the board itself. */
   variant?: 'tabs' | 'board';
   /** Phones: a sideways swipe across the page moves to the next or previous tab. */
   swipe?: boolean;

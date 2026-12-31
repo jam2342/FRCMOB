@@ -1,9 +1,7 @@
 import { Button } from '../ui/primitives';
 import './TourPrompt.css';
 
-// Tours used to open on their own as a modal on every section, so a first
-// visit meant dismissing one popup per page. Now there is one small offer,
-// shown once, that never blocks the page.
+// One small offer, shown once, that never blocks the page.
 export function TourPrompt({ onStart, onDismiss }: { onStart: () => void; onDismiss: () => void }) {
   return (
     <aside className="tour-prompt" aria-label="Page tour">

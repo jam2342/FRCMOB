@@ -20,15 +20,13 @@ RoomBusHandler = Callable[[str, dict[str, Any]], Awaitable[None]]
 
 class ScoutingRoomRedisBus:
     def __init__(self) -> None:
-        self._enabled = bool(getattr(settings, "scouting_rooms_redis_pubsub_enabled", True))
+        self._enabled = settings.scouting_rooms_redis_pubsub_enabled
         self._redis = None
         self._pubsub = None
         self._listener_task: asyncio.Task | None = None
         self._started = False
         self._handler: RoomBusHandler | None = None
-        self._channel_prefix = str(
-            getattr(settings, "scouting_rooms_channel_prefix", "scouting:rooms:")
-        ).strip() or "scouting:rooms:"
+        self._channel_prefix = settings.scouting_rooms_channel_prefix.strip() or "scouting:rooms:"
         self._instance_id = f"{os.getpid()}-{secrets.token_hex(4)}"
         self._warned_unavailable = False
 

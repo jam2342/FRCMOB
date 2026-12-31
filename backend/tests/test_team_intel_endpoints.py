@@ -10,7 +10,7 @@ from sqlalchemy import create_engine, event
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
-from app.api import routes_teams
+from app.services.intel import team_payload
 from app.api.routes_teams import router as teams_router
 from app.db import models
 from app.db.base import Base
@@ -150,7 +150,7 @@ class TeamIntelEndpointIntegrationTests(unittest.TestCase):
             ticker = asyncio.create_task(_ticker())
             db = self.SessionLocal()
             try:
-                await routes_teams._build_event_teams_intel_payload(
+                await team_payload.build_event_teams_intel_payload(
                     db=db,
                     event_key="2026txhou",
                     include_tba=True,
@@ -165,7 +165,7 @@ class TeamIntelEndpointIntegrationTests(unittest.TestCase):
                 await ticker
             return ticks
 
-        with patch.object(routes_teams, "TBAClient", _SlowTba), patch.object(routes_teams.settings, "tba_auth_key", "test"):
+        with patch.object(team_payload, "TBAClient", _SlowTba), patch.object(team_payload.settings, "tba_auth_key", "test"):
             ticks = asyncio.run(_run())
         self.assertGreater(ticks, 10)
 

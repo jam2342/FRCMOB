@@ -1,6 +1,4 @@
-/* Settings page layout. Everything that used to be `settings-*` across four
-   shell stylesheets now lives here, page-scoped, on tokens. The controls
-   themselves come from Field, Button, Chip and Stat. */
+/* Settings page layout. The controls themselves come from Field, Button, Chip and Stat. */
 
 .layout {
   display: grid;

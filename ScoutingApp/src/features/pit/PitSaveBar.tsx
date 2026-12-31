@@ -3,7 +3,7 @@ import { AlertTriangleIcon, CheckIcon, ChevronLeftIcon, CloudSyncIcon, InfoIcon 
 import type { PitStepper } from './pitStepConfig';
 import './pit.css';
 
-export type PitSaveTone = 'idle' | 'dirty' | 'saving' | 'saved' | 'queued' | 'warn' | 'error';
+type PitSaveTone = 'idle' | 'dirty' | 'saving' | 'saved' | 'queued' | 'warn' | 'error';
 
 export type PitSaveStatus = { tone: PitSaveTone; text: string };
 

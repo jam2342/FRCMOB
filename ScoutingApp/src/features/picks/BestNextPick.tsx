@@ -6,6 +6,7 @@ import { SurfaceCard } from '../../components/ui/SurfaceCard';
 import { Table } from '../../components/ui/primitives';
 import { metric, pct } from '../../pages/centerUtils';
 import { teamNumberText } from '../../utils/keys';
+import { TeamButton } from '../../components/TeamButton';
 
 type Props = {
   eventKey: string;
@@ -62,9 +63,9 @@ export function BestNextPick({ eventKey, partners, onOpenTeam, exclude }: Props)
               key: 'team_key',
               label: 'Team',
               render: (row) => (
-                <button type="button" className="center-inline-link" data-team-peek={row.team_key} data-team-peek-event={eventKey} onClick={() => onOpenTeam(row.team_key)}>
+                <TeamButton teamKey={row.team_key} eventKey={eventKey} onOpen={onOpenTeam}>
                   #{teamNumberText(row.team_key)}
-                </button>
+                </TeamButton>
               ),
             },
             { key: 'win_vs_strong_alliance', label: 'Win chance', numeric: true, render: (row) => pct(row.win_vs_strong_alliance, 0) },

@@ -21,7 +21,7 @@ class _BodyTooLarge(Exception):
 
 
 def _limit() -> int:
-    return max(1024, int(getattr(settings, "max_request_body_bytes", 10 * 1024 * 1024) or 0))
+    return max(1024, settings.max_request_body_bytes)
 
 
 async def _send_413(send: Send) -> None:

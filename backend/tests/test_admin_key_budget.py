@@ -17,12 +17,9 @@ class _FakeRedis:
     def get(self, key):
         return self.values.get(key)
 
-    def incr(self, key):
+    def eval(self, _script, _numkeys, key, _ttl):
         self.values[key] = self.values.get(key, 0) + 1
         return self.values[key]
-
-    def expire(self, *_args):
-        return True
 
 
 class AdminKeyBudgetTests(unittest.TestCase):

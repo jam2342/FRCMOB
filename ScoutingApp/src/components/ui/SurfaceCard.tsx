@@ -12,7 +12,6 @@ type SurfaceCardProps = {
   children: ReactNode;
   className?: string;
   // Fullscreen is for content that outgrows its card: a table, a chart, a heat map, a video.
-  // It used to be on by default, so a desktop screen carried five or six identical corner buttons.
   expandable?: boolean;
   mobileCollapsible?: boolean;
   collapsible?: boolean;

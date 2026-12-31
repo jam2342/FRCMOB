@@ -13,16 +13,12 @@ from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.db import models
-from app.services.cache import get_cache
+from app.services.cache import count_up, get_cache
 
 logger = logging.getLogger(__name__)
 _B64URL = re.compile(r"[A-Za-z0-9_-]+={0,2}")
 _ADMISSION_LOCK = 0x50555348
-_CONSUME_BUDGET = """
-local count = redis.call('INCR', KEYS[1])
-if count == 1 then redis.call('EXPIRE', KEYS[1], 7200) end
-return count
-"""
+
 
 
 def valid_subscription_keys(keys: dict) -> bool:
@@ -58,7 +54,7 @@ def lock_subscription_admission(db: Session) -> None:
 
 def purge_expired_subscriptions(db: Session, *, now: datetime | None = None) -> int:
     cutoff = (now or datetime.now(timezone.utc)) - timedelta(
-        days=max(1, int(settings.push_subscription_retention_days))
+        days=max(1, settings.push_subscription_retention_days)
     )
     result = db.execute(delete(models.PushSubscription).where(models.PushSubscription.updated_at < cutoff))
     return int(result.rowcount or 0)
@@ -72,13 +68,13 @@ WORKSPACE_REGISTRATIONS_PER_HOUR = 60
 
 
 def subscription_ceiling() -> int:
-    return 2 * max(0, int(settings.push_subscriptions_max_total))
+    return 2 * max(0, settings.push_subscriptions_max_total)
 
 
 def admit_new_subscription(db: Session, *, workspace_id: int | None = None) -> None:
     # Caller holds the transaction lock until its new subscription is committed.
     total = db.scalar(select(func.count()).select_from(models.PushSubscription)) or 0
-    cap = subscription_ceiling() if workspace_id is not None else max(0, int(settings.push_subscriptions_max_total))
+    cap = subscription_ceiling() if workspace_id is not None else max(0, settings.push_subscriptions_max_total)
     if total >= cap:
         raise HTTPException(status_code=429, detail="Notification subscriptions are at capacity. Try again later.")
     now = datetime.now(timezone.utc)
@@ -86,16 +82,11 @@ def admit_new_subscription(db: Session, *, workspace_id: int | None = None) -> N
     if workspace_id is not None:
         limit, budget_key = WORKSPACE_REGISTRATIONS_PER_HOUR, f"push:registrations:w{int(workspace_id)}:{hour}"
     else:
-        limit, budget_key = max(0, int(settings.push_subscriptions_max_new_per_hour)), f"push:registrations:{hour}"
-    try:
-        client = get_cache().redis_client
-        if client is None:
-            raise RuntimeError("Push registration budget unavailable")
-        count = int(client.eval(_CONSUME_BUDGET, 1, budget_key))
-    except Exception:
+        limit, budget_key = max(0, settings.push_subscriptions_max_new_per_hour), f"push:registrations:{hour}"
+    count = count_up(get_cache().redis_client, budget_key, 7200)
+    if count is None:
         if settings.is_production_like:
-            logger.warning("push registration budget unavailable", exc_info=True)
-            raise HTTPException(status_code=503, detail="Notifications are temporarily unavailable. Try again later.") from None
+            raise HTTPException(status_code=503, detail="Notifications are temporarily unavailable. Try again later.")
         # Local development may run without Redis. Production always uses the
         # durable budget, which survives unsubscribe/re-register churn.
         count = 1 + (db.scalar(select(func.count()).select_from(models.PushSubscription).where(

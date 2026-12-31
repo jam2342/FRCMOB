@@ -6,7 +6,8 @@ from __future__ import annotations
 import random
 from unittest.mock import patch
 
-from app.api import routes_events, routes_teams
+from app.api import routes_events
+from app.services.intel import team_payload
 from app.api.teams.history import get_team_rating_history
 from app.db import models
 from app.services.ratings.model import recompute_event_ratings
@@ -115,7 +116,7 @@ class PastSeasonTests(DBTestCase):
     def test_team_center_keeps_each_season_apart(self):
         # In 2027, before the team has a 2027 rating: no headline rating, last season apart.
         with patch("app.services.seasons.current_season", return_value=2027):
-            rating, _fallbacks, _warnings = routes_teams._resolve_team_rating_context(
+            rating, _fallbacks, _warnings = team_payload._resolve_team_rating_context(
                 db=self.db, team_key="frc24", event_key=None, auto_heal_ratings=False,
             )
         self.assertFalse(rating["available"])
@@ -126,11 +127,11 @@ class PastSeasonTests(DBTestCase):
         # A 2027 event with no rating for the team doesn't borrow the 2026 one either.
         self.db.add(models.Event(event_key="2027new", name="New Regional", year=2027))
         self.db.commit()
-        rating, _f, _w = routes_teams._resolve_team_rating_context(db=self.db, team_key="frc24", event_key="2027new", auto_heal_ratings=False)
+        rating, _f, _w = team_payload._resolve_team_rating_context(db=self.db, team_key="frc24", event_key="2027new", auto_heal_ratings=False)
         self.assertFalse(rating["available"])
         self.assertEqual(rating["previous_season"]["season"], 2026)
         # In its own season the rating is the headline.
-        rating, _f, _w = routes_teams._resolve_team_rating_context(db=self.db, team_key="frc24", event_key=None, auto_heal_ratings=False)
+        rating, _f, _w = team_payload._resolve_team_rating_context(db=self.db, team_key="frc24", event_key=None, auto_heal_ratings=False)
         self.assertTrue(rating["available"])
 
     def test_rating_history_lists_seasons_apart(self):

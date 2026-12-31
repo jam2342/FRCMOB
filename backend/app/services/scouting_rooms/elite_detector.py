@@ -5,7 +5,7 @@ from typing import Any
 from sqlalchemy.orm import Session
 
 from app.db import models
-from app.services.utils import _clamp, _mean, _std as _std
+from app.services.utils import _clamp, _mean
 
 
 class RoleClassifier:

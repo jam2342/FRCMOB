@@ -7,7 +7,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
-from app.api import routes_teams
+from app.services.intel import team_payload
 from app.db import models
 from app.db.base import Base
 from app.services.ratings.model import recompute_event_ratings
@@ -84,8 +84,8 @@ class PipelineSmokeTests(unittest.TestCase):
         self.assertTrue(rating_result.get("ok"))
         self.assertGreaterEqual(int(rating_result.get("count") or 0), 1)
 
-        team_payload = asyncio.run(
-            routes_teams._build_team_intel_payload(
+        intel_payload = asyncio.run(
+            team_payload.build_team_intel_payload(
                 db=self.db,
                 team_key="frc118",
                 event_key="2026txhou",
@@ -96,9 +96,9 @@ class PipelineSmokeTests(unittest.TestCase):
                 auto_heal_ratings=False,
             )
         )
-        self.assertTrue(team_payload.get("ok"))
-        self.assertTrue((team_payload.get("rating") or {}).get("available"))
-        self.assertGreaterEqual(float((team_payload.get("data_coverage") or {}).get("score_0_1") or 0.0), 0.0)
+        self.assertTrue(intel_payload.get("ok"))
+        self.assertTrue((intel_payload.get("rating") or {}).get("available"))
+        self.assertGreaterEqual(float((intel_payload.get("data_coverage") or {}).get("score_0_1") or 0.0), 0.0)
 
 
 if __name__ == "__main__":

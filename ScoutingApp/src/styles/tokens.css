@@ -330,10 +330,7 @@
   --field-canvas-red:   rgba(207, 92, 104, 0.5);
   --field-canvas-blue:  rgba(92, 141, 207, 0.5);
   --field-canvas-note:  #fbbf24;
-  /* ── Moved here from the shell stylesheets ──────────────────────
-     A token on `.product-shell` does not exist inside a portal, and a
-     token in seven files is not a source of truth. Values are the ones
-     that were actually winning, computed from layer and source order. */
+  /* Set here, not on `.product-shell`: a token there does not exist inside a portal. */
   /* 260px fitted nothing: the longest label is "Match Center", which sets at
      about 95px, so a third of the rail was empty. 208px holds label plus icon
      with room to spare. */
@@ -453,10 +450,7 @@
   --shadow-md:    0 6px 14px rgba(35, 58, 86, 0.08);
   --shadow-lg:    0 8px 18px rgba(35, 58, 86, 0.1);
   --shadow-xl:    0 12px 28px rgba(35, 58, 86, 0.12);
-  /* ── Moved here from the shell stylesheets ──────────────────────
-     A token on `.product-shell` does not exist inside a portal, and a
-     token in seven files is not a source of truth. Values are the ones
-     that were actually winning, computed from layer and source order. */
+  /* Set here, not on `.product-shell`: a token there does not exist inside a portal. */
   --status-live-color:             #0f8a53;
   --status-live-soft:             rgba(15, 138, 83, 0.14);
   --status-live-text:             #0a643c;
@@ -472,7 +466,7 @@
 
 /* ── Controls grow on touch ────────────────────────────────────────
    Below the desktop breakpoint every control reaches the 44px minimum
-   touch target. Moved here alongside the control tokens themselves. */
+   touch target. */
 @media (max-width: 1120px) {
   :root {
     /* 44px, the same as every button here; text boxes were 44 on some pages and 48 on others. */

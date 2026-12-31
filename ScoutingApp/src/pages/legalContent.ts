@@ -16,7 +16,6 @@ export const FONT_LICENSE_PATH = '/fonts/OFL.txt';
 // FIRST's IP policy wants each mark named, its owner's legal name, and this
 // exact "not overseeing" wording. ® for USPTO-registered marks, ™ for REBUILT
 // (Attachment A of the policy, rev. 2025-04-19).
-export const FIRST_URL = 'https://www.firstinspires.org';
 export const FIRST_TRADEMARK_NOTICE =
   'FIRST®, FIRST® Robotics Competition, FRC®, Gracious Professionalism®, and REBUILT™ are trademarks of ' +
   'For Inspiration and Recognition of Science and Technology (FIRST®), which is not overseeing, involved with, ' +
@@ -24,7 +23,6 @@ export const FIRST_TRADEMARK_NOTICE =
 
 // FRC Events API terms: a conspicuous link with this exact text on every web
 // page that shows event data, pointing at the API page.
-export const FRC_EVENTS_CREDIT = 'Event Data provided by FIRST';
 export const FRC_EVENTS_API_URL = 'https://frc-events.firstinspires.org/services/API';
 export const FRC_EVENTS_TERMS_URL = 'https://frc-events.firstinspires.org/services/api/terms';
 
@@ -41,5 +39,4 @@ export const TWITCH_TERMS_URL = 'https://www.twitch.tv/p/legal/terms-of-service/
 export const TWITCH_PRIVACY_URL = 'https://www.twitch.tv/p/legal/privacy-notice/';
 export const CLOUDFLARE_PRIVACY_URL = 'https://www.cloudflare.com/privacypolicy/';
 export const TURNSTILE_PRIVACY_URL = 'https://www.cloudflare.com/turnstile-privacy-policy/';
-export const VERCEL_ANALYTICS_PRIVACY_URL = 'https://vercel.com/docs/analytics/privacy-policy';
 export const LICENSE_URL = `${SOURCE_CODE_URL}/blob/main/LICENSE`;

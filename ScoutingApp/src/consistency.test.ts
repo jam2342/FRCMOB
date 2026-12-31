@@ -363,6 +363,9 @@ describe('one owner per idea', () => {
     { idea: 'reading the rankings', copy: /Array\.isArray\([\w.?]*\brankings\)/, example: 'Array.isArray(payload?.rankings)', use: 'rankingRowsOf / parseRankingRows from utils/rankings', owners: ['utils/rankings.ts'] },
     { idea: 'counting link parameters (missing before Safari 17)', copy: /\b(params|query|search\w*)\.size\b/i, example: 'params.size > 0', use: 'params.toString()', owners: [] },
     { idea: 'opening the camera', copy: /\.getUserMedia\(/, example: 'navigator.mediaDevices.getUserMedia({ video: true })', use: 'hooks/useCamera', owners: ['hooks/useCamera.ts'] },
+    { idea: 'a team you can open', copy: /data-team-peek=/, example: '<button data-team-peek={key}>', use: 'components/TeamButton', owners: ['components/TeamButton.tsx', 'components/AllianceTeams.tsx'] },
+    { idea: 'loading more of a list', copy: /Show More |Show more /, example: '<button>Show More Teams (20/60)</button>', use: 'components/ShowMore', owners: ['components/ShowMore.tsx'] },
+    { idea: 'solving a homography', copy: /function \w*([sS]olveLinear|[hH]omographyEquations)/, example: 'function solveLinear(a, b) {', use: 'features/onDevice/homography', owners: ['features/onDevice/homography.ts'] },
     { idea: "the phone's database", copy: /\bonupgradeneeded\b/, example: 'request.onupgradeneeded = () => {}', use: 'utils/idb', owners: ['utils/idb.ts'] },
   ];
 

@@ -93,8 +93,8 @@ def _fit_linear(samples: list[tuple[float, float]]) -> dict[str, float] | None:
 
 
 def _build_calibration(db: Session) -> dict[str, Any]:
-    min_samples = max(10, int(settings.fuel_rate_calibration_min_samples))
-    max_rows = max(200, int(settings.fuel_rate_calibration_max_rows))
+    min_samples = max(10, settings.fuel_rate_calibration_min_samples)
+    max_rows = max(200, settings.fuel_rate_calibration_max_rows)
     weights = _phase_weights()
     auto_sec = float(weights["auto_sec"])
 
@@ -181,11 +181,11 @@ def _build_calibration(db: Session) -> dict[str, Any]:
 def get_fuel_phase_calibration(force_refresh: bool = False) -> dict[str, Any]:
     global _CALIBRATION_CACHE, _CALIBRATION_CACHE_AT_TS
 
-    if not bool(settings.fuel_rate_calibration_enabled):
+    if not settings.fuel_rate_calibration_enabled:
         return _default_calibration_payload(disabled=True)
 
     now = _now_ts()
-    ttl_sec = max(60, int(settings.fuel_rate_calibration_ttl_sec))
+    ttl_sec = max(60, settings.fuel_rate_calibration_ttl_sec)
     if (
         not force_refresh
         and isinstance(_CALIBRATION_CACHE, dict)

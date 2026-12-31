@@ -1,20 +1,13 @@
-from datetime import datetime, timezone
-import json
 
 from fastapi import APIRouter, Depends, HTTPException
-import redis
 from sqlalchemy.orm import Session
 
-from app.core.config import settings
 from app.core.security import require_write_access
 from app.db.session import get_db
 from app.services.events.regional_automation import (
     RegionalAutomationError,
+    regional_automation_status,
     run_regional_automation_tick,
-)
-from app.services.utils import (
-    automation_redis_key as _automation_redis_key,
-    decode_redis_float as _decode_redis_float,
 )
 
 router = APIRouter(prefix="/automation", tags=["automation"])
@@ -67,51 +60,4 @@ def get_regional_automation_status(
     if season < 2015 or season > 2100:
         raise HTTPException(status_code=400, detail="season must be between 2015 and 2100")
 
-    interval_minutes = int(min_interval_minutes or settings.automation_regional_interval_minutes)
-    interval_seconds = max(60, interval_minutes * 60)
-    redis_conn = redis.from_url(settings.redis_url)
-    last_run_key = _automation_redis_key("regional", season, "last_run_ts")
-    last_result_key = _automation_redis_key("regional", season, "last_result")
-    lock_key = _automation_redis_key("regional", season, "lock")
-
-    now_ts = datetime.now(timezone.utc).timestamp()
-    last_run_ts = _decode_redis_float(redis_conn.get(last_run_key))
-    next_run_ts = (last_run_ts + interval_seconds) if last_run_ts is not None else None
-    last_result_raw = redis_conn.get(last_result_key)
-    last_result_payload = None
-    if isinstance(last_result_raw, bytes):
-        last_result_raw = last_result_raw.decode("utf-8", errors="ignore")
-    if isinstance(last_result_raw, str) and last_result_raw.strip():
-        try:
-            parsed = json.loads(last_result_raw)
-            if isinstance(parsed, dict):
-                last_result_payload = parsed
-        except json.JSONDecodeError:
-            last_result_payload = {"raw": last_result_raw}
-
-    lock_active = redis_conn.get(lock_key) is not None
-    due_now = next_run_ts is None or now_ts >= next_run_ts
-    return {
-        "ok": True,
-        "season": season,
-        "enabled": settings.automation_regional_enabled,
-        "interval_minutes": interval_minutes,
-        "locked": lock_active,
-        "last_run_at": (
-            datetime.fromtimestamp(last_run_ts, tz=timezone.utc).isoformat()
-            if last_run_ts is not None
-            else None
-        ),
-        "next_run_earliest_at": (
-            datetime.fromtimestamp(next_run_ts, tz=timezone.utc).isoformat()
-            if next_run_ts is not None
-            else None
-        ),
-        "due_now": due_now,
-        "last_result": last_result_payload,
-        "caps": {
-            "include_all_events": bool(settings.automation_regional_include_all_events),
-            "max_events": int(settings.automation_regional_max_events),
-            "max_teams": int(settings.automation_regional_max_teams),
-        },
-    }
+    return regional_automation_status(season, min_interval_minutes=min_interval_minutes)

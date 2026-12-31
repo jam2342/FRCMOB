@@ -31,7 +31,6 @@ import {
 import { useEventKeyParam } from '../hooks/useEventKeyParam';
 import { useMobileLayout } from '../hooks/useMobileLayout';
 import styles from './AllianceAdvisorPage.module.css';
-import { plainSignalLabel } from './teamCenterOfficial';
 import { teamsFromParam } from './allianceBuilder';
 import { metric, pct } from './centerUtils';
 import { normalizeKey, teamLabel, teamNumberText } from '../utils/keys';
@@ -56,9 +55,6 @@ function labelOf(teamKey: string, teams: EventTeam[]): string {
   return teamLabel(teams.find((team) => team.team_key === teamKey) ?? { team_key: teamKey });
 }
 
-// Returns a class, not a colour. The old version returned
-// `var(--color-muted, #94a3b8)` for the low band — and --color-muted is not a
-// token, so that band was always the hardcoded grey, in both themes.
 function barToneClass(value: number): string {
   if (value >= 80) return styles.barHigh;
   if (value >= 60) return styles.barGood;
@@ -413,8 +409,7 @@ export function AllianceAdvisorPage() {
                   {loadingModel ? 'Simulating…' : 'Run Selection Model'}
                 </Button>
               </div>
-              {/* Tuning knobs for people who know the model; they used to be the first thing
-                  on the page, three steppers above the button that does the work. */}
+              {/* Tuning knobs, folded: only people who know the model need them. */}
               <details className={styles.modelSettings}>
                 <summary>Model settings</summary>
               <div className={styles.paramGrid}>
@@ -662,12 +657,12 @@ export function AllianceAdvisorPage() {
                           </strong>
                           {team.strengths.length > 0 ? (
                             <ul className={styles.prosList}>
-                              {team.strengths.map((label) => <li key={label}>{plainSignalLabel(label)}</li>)}
+                              {team.strengths.map((label) => <li key={label}>{label}</li>)}
                             </ul>
                           ) : null}
                           {team.risks.length > 0 ? (
                             <ul className={styles.consList}>
-                              {team.risks.map((label) => <li key={label}>{plainSignalLabel(label)}</li>)}
+                              {team.risks.map((label) => <li key={label}>{label}</li>)}
                             </ul>
                           ) : null}
                         </div>

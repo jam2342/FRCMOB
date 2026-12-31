@@ -1,7 +1,6 @@
 // Everything the app knows about event, team and match keys: how to clean one, what a real one
-// looks like, what to read out of it and how to print it. Every page used to carry its own copy.
-// The copies disagreed about B teams (frc100b): some took them, some dropped them without a
-// word, and some printed "frc100b" or "#null". consistency.test.ts keeps new copies out.
+// looks like, what to read out of it and how to print it. consistency.test.ts keeps
+// copies out: they never agree about B teams (frc100b).
 
 // The season, then a code that starts with a letter (2026arc, 2026nmrc2). "99999999" or "5417"
 // typed into a search box is not one; taking it for an event loaded a page of errors, and the

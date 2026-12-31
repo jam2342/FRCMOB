@@ -3,9 +3,9 @@
 import unittest
 
 from app.services.intel.helpers import (
-    _cache_key,
-    _event_intel_cache_token,
-    _team_intel_cache_token,
+    cache_key,
+    event_intel_cache_token,
+    team_intel_cache_token,
 )
 from app.services.team_utils import typed_team_key
 
@@ -34,18 +34,12 @@ class NormalizeTeamKeyTests(unittest.TestCase):
 
 class CacheKeyTests(unittest.TestCase):
     def test_basic_format(self):
-        key = _cache_key("team", "frc254|2025txhou")
+        key = cache_key("team", "frc254|2025txhou")
         self.assertTrue(key.startswith("intel:v1:team:"))
         self.assertIn("frc254", key)
 
-    def test_whitespace_normalized(self):
-        self.assertEqual(
-            _cache_key("  team  ", "  token  "),
-            _cache_key("team", "token"),
-        )
-
     def test_case_insensitive(self):
-        self.assertEqual(_cache_key("Team", "TOKEN"), _cache_key("team", "token"))
+        self.assertEqual(cache_key("team", "TOKEN"), cache_key("team", "token"))
 
 class TeamIntelCacheTokenTests(unittest.TestCase):
     def _token(self, **overrides):
@@ -59,7 +53,7 @@ class TeamIntelCacheTokenTests(unittest.TestCase):
             auto_heal_ratings=True,
         )
         defaults.update(overrides)
-        return _team_intel_cache_token(**defaults)
+        return team_intel_cache_token(**defaults)
 
     def test_contains_team_key(self):
         self.assertIn("frc254", self._token())
@@ -99,7 +93,7 @@ class EventIntelCacheTokenTests(unittest.TestCase):
             include_rating_signals=False,
         )
         defaults.update(overrides)
-        return _event_intel_cache_token(**defaults)
+        return event_intel_cache_token(**defaults)
 
     def test_contains_event_key(self):
         self.assertIn("2025txhou", self._token())

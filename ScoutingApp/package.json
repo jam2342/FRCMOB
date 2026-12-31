@@ -53,7 +53,6 @@
     "@capacitor/ios": "8.6.3",
     "@capacitor/share": "8.0.3",
     "@techstark/opencv-js": "^4.5.2",
-    "@vercel/analytics": "^2.0.1",
     "mp4box": "^2.5.0",
     "onnxruntime-web": "^1.31.1",
     "preact": "^11.3.0",

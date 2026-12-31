@@ -4,19 +4,19 @@ from __future__ import annotations
 from typing import Any
 
 from app.core.config import settings
-from app.services.utils import _as_float as _as_number, sum_of
+from app.services.utils import _as_float, sum_of
 from app.tba.client import TBAClient
 
 
 def _extract_rebuilt_auto_fuel_count(breakdown: dict[str, Any]) -> float | None:
     hub = breakdown.get("hubScore") if isinstance(breakdown.get("hubScore"), dict) else {}
-    hub_auto_count = _as_number(hub.get("autoCount"))
+    hub_auto_count = _as_float(hub.get("autoCount"))
     if hub_auto_count is not None and hub_auto_count >= 0.0:
         return float(hub_auto_count)
 
-    total_auto_points = _as_number(breakdown.get("totalAutoPoints"))
-    auto_tower_points = _as_number(breakdown.get("autoTowerPoints"))
-    hub_auto_points = _as_number(hub.get("autoPoints"))
+    total_auto_points = _as_float(breakdown.get("totalAutoPoints"))
+    auto_tower_points = _as_float(breakdown.get("autoTowerPoints"))
+    hub_auto_points = _as_float(hub.get("autoPoints"))
     if hub_auto_points is None:
         if total_auto_points is not None and auto_tower_points is not None:
             hub_auto_points = max(0.0, float(total_auto_points) - float(auto_tower_points))
@@ -76,7 +76,7 @@ def _infer_rebuilt_shift1_active_alliance(
 
 
 def _fetch_match_payload_from_tba(match_key: str) -> dict[str, Any] | None:
-    if not str(settings.tba_auth_key or "").strip():
+    if not settings.tba_auth_key:
         return None
     try:
         tba = TBAClient()

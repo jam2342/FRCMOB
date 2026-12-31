@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 from app.core.config import settings
 from app.db import models
 from app.db.session import get_db
-from app.services.cache import get_cache
+from app.services.cache import count_up, get_cache
 from app.services.push.sender import (
     push_configured,
     push_endpoint_allowed,
@@ -53,7 +53,7 @@ def _normalize_prefs(raw: Any) -> dict[str, Any]:
     try:
         lead = int(prefs.get("match_lead_minutes") or settings.push_match_lead_minutes_default)
     except (TypeError, ValueError):
-        lead = int(settings.push_match_lead_minutes_default)
+        lead = settings.push_match_lead_minutes_default
     return {
         "match_lead_minutes": max(1, min(lead, 60)),
         "shift_alerts": bool(prefs.get("shift_alerts")),
@@ -101,7 +101,7 @@ def get_public_key():
     return {
         "ok": True,
         "configured": True,
-        "public_key": str(settings.vapid_public_key).strip(),
+        "public_key": settings.vapid_public_key.strip(),
     }
 
 def _bind_shift_alerts(prefs: dict[str, Any], request: Request, db: Session) -> dict[str, Any]:
@@ -171,18 +171,9 @@ def unsubscribe(payload: PushEndpointRequest, db: Session = Depends(get_db)):
 
 def _test_send_allowed(endpoint: str) -> bool:
     # A test ping is a button press, not a loop: a few per subscription per window.
-    client = get_cache().redis_client
-    if client is None:
-        return True
     key = "push:test:" + hashlib.sha256(endpoint.encode("utf-8")).hexdigest()[:32]
-    try:
-        count = client.incr(key)
-        if count == 1:
-            client.expire(key, TEST_SEND_WINDOW_SEC)
-        return int(count) <= TEST_SENDS_PER_WINDOW
-    except Exception:
-        logger.warning("push test rate limit unavailable", exc_info=True)
-        return True
+    sends = count_up(get_cache().redis_client, key, TEST_SEND_WINDOW_SEC)
+    return sends is None or sends <= TEST_SENDS_PER_WINDOW
 
 @router.post("/test")
 def send_test(payload: PushEndpointRequest, db: Session = Depends(get_db)):

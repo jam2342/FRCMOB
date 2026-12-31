@@ -98,7 +98,7 @@ def socket_cap() -> int:
 
 
 def client_address(websocket: WebSocket) -> str:
-    # Sockets come straight to Caddy, not through Vercel, and Caddy sets X-Forwarded-For
+    # Caddy sets X-Forwarded-For
     # to the caller's address; the last entry is always the one Caddy wrote.
     forwarded = str(websocket.headers.get("x-forwarded-for") or "").split(",")[-1].strip()
     return forwarded or (websocket.client.host if websocket.client else "") or "unknown"

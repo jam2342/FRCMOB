@@ -1,7 +1,7 @@
 # Bounds on what anonymous team workspaces can cost.
 #
 # Anyone can create a workspace with no account, and per-IP limits don't work here:
-# behind the Vercel rewrite every visitor arrives from Vercel's addresses. So the
+# a whole venue shares a few addresses, so one busy team would block the rest. So the
 # cost is capped instead of the caller: a site-wide hourly creation budget, a pit
 # photo quota per workspace and event, and removal of workspaces that never held
 # anything and nobody has opened in a month.
@@ -20,7 +20,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.db import models
-from app.services.cache import get_cache
+from app.services.cache import count_up, get_cache
 
 logger = logging.getLogger(__name__)
 
@@ -39,45 +39,35 @@ def _hour_key(now: datetime) -> str:
 
 
 def take_workspace_creation_slot(*, now: datetime | None = None) -> bool:
-    # Production signup is a new allocation: a failed shared limiter must not
-    # silently turn the storage/cost ceiling off. Existing teams can still join.
-    client = get_cache().redis_client
-    if client is None:
+    hour = _hour_key(now or datetime.now(timezone.utc))
+    limit = max(1, settings.workspace_create_max_per_hour)
+    cache = get_cache()
+    count = count_up(cache.redis_client, _CREATED_KEY + hour, _KEY_TTL_SEC)
+    if count is None:
+        # Production signup is a new allocation: a failed shared limiter must not
+        # silently turn the storage/cost ceiling off. Existing teams can still join.
         if settings.is_production_like:
             raise HTTPException(status_code=503, detail="Team signup is temporarily unavailable. Existing teams can still join.")
         return True
-    hour = _hour_key(now or datetime.now(timezone.utc))
-    limit = max(1, int(settings.workspace_create_max_per_hour or 30))
-    try:
-        count = int(client.incr(_CREATED_KEY + hour))
-        if count == 1:
-            client.expire(_CREATED_KEY + hour, _KEY_TTL_SEC)
-        if count <= limit:
-            return True
-        client.set(_BUDGET_HIT_KEY + hour, "1", ex=_KEY_TTL_SEC)
-        if count == limit + 1:
-            logger.warning("workspaces.create_budget_reached hour=%s limit=%s", hour, limit)
-        return False
-    except Exception:
-        logger.warning("workspace creation budget unavailable", exc_info=True)
-        if settings.is_production_like:
-            raise HTTPException(status_code=503, detail="Team signup is temporarily unavailable. Existing teams can still join.") from None
+    if count <= limit:
         return True
+    cache.set(_BUDGET_HIT_KEY + hour, "1", ttl=_KEY_TTL_SEC)
+    if count == limit + 1:
+        logger.warning("workspaces.create_budget_reached hour=%s limit=%s", hour, limit)
+    return False
 
 
 def record_join_failure(*, now: datetime | None = None) -> None:
-    client = get_cache().redis_client
-    if client is None:
-        return
     key = _JOIN_FAILURES_KEY + _hour_key(now or datetime.now(timezone.utc))
-    try:
-        count = int(client.incr(key))
-        if count == 1:
-            client.expire(key, _KEY_TTL_SEC)
-        if count == JOIN_FAILURE_ALERT_PER_HOUR:
-            logger.warning("workspaces.join_failures_high key=%s count=%s", key, count)
-    except Exception:
-        logger.warning("workspace join failure count unavailable", exc_info=True)
+    count = count_up(get_cache().redis_client, key, _KEY_TTL_SEC)
+    if count == JOIN_FAILURE_ALERT_PER_HOUR:
+        logger.warning("workspaces.join_failures_high key=%s count=%s", key, count)
+
+
+def _last_24h(client: Any, prefix: str, now: datetime) -> dict[str, int]:
+    # This hour first.
+    hours = [_hour_key(now - timedelta(hours=offset)) for offset in range(24)]
+    return {hour: int(value or 0) for hour, value in zip(hours, client.mget([prefix + hour for hour in hours]))}
 
 
 def join_failure_status(*, now: datetime | None = None) -> dict[str, Any]:
@@ -87,10 +77,9 @@ def join_failure_status(*, now: datetime | None = None) -> dict[str, Any]:
     if client is None:
         return status
     try:
-        hours = [_hour_key(current - timedelta(hours=offset)) for offset in range(24)]
-        counts = [int(value or 0) for value in client.mget([_JOIN_FAILURES_KEY + hour for hour in hours])]
-        status["this_hour"] = counts[0]
-        status["high_hours_24h"] = [hour for hour, count in zip(hours, counts) if count >= JOIN_FAILURE_ALERT_PER_HOUR]
+        counts = _last_24h(client, _JOIN_FAILURES_KEY, current)
+        status["this_hour"] = next(iter(counts.values()))
+        status["high_hours_24h"] = [hour for hour, count in counts.items() if count >= JOIN_FAILURE_ALERT_PER_HOUR]
     except Exception:
         logger.warning("workspace join failure status unavailable", exc_info=True)
     return status
@@ -99,7 +88,7 @@ def join_failure_status(*, now: datetime | None = None) -> dict[str, Any]:
 def creation_budget_status(*, now: datetime | None = None) -> dict[str, Any]:
     current = now or datetime.now(timezone.utc)
     status: dict[str, Any] = {
-        "limit_per_hour": int(settings.workspace_create_max_per_hour or 30),
+        "limit_per_hour": settings.workspace_create_max_per_hour,
         "created_this_hour": None,
         "budget_hit_hours_24h": [],
     }
@@ -108,9 +97,7 @@ def creation_budget_status(*, now: datetime | None = None) -> dict[str, Any]:
         return status
     try:
         status["created_this_hour"] = int(client.get(_CREATED_KEY + _hour_key(current)) or 0)
-        hours = [_hour_key(current - timedelta(hours=offset)) for offset in range(24)]
-        hits = client.mget([_BUDGET_HIT_KEY + hour for hour in hours])
-        status["budget_hit_hours_24h"] = [hour for hour, hit in zip(hours, hits) if hit]
+        status["budget_hit_hours_24h"] = [hour for hour, hit in _last_24h(client, _BUDGET_HIT_KEY, current).items() if hit]
     except Exception:
         logger.warning("workspace creation budget status unavailable", exc_info=True)
     return status
@@ -152,9 +139,9 @@ def guard_pit_photo_storage(db: Session, workspace_id: int, incoming_bytes: int,
         models.PitScoutingEntry.workspace_id == workspace_id,
     )).scalars().all()
     workspace_files = sum(len(photos) for photos in rows if isinstance(photos, list))
-    if workspace_files >= max(1, int(settings.pit_photo_max_files_per_workspace)):
+    if workspace_files >= max(1, settings.pit_photo_max_files_per_workspace):
         raise HTTPException(status_code=413, detail="Your team has reached its photo limit. Delete old photos first.")
-    workspace_limit = max(1, int(settings.pit_photo_quota_bytes_per_workspace))
+    workspace_limit = max(1, settings.pit_photo_quota_bytes_per_workspace)
     if pit_photo_bytes_used(db, workspace_id, None, photos_root=photos_root) + incoming_bytes > workspace_limit:
         raise HTTPException(status_code=413, detail="Your team's photo storage is full. Delete old photos first.")
     root = photos_root.resolve()
@@ -165,13 +152,13 @@ def guard_pit_photo_storage(db: Session, workspace_id: int, incoming_bytes: int,
             if path.is_file() and path.resolve().is_relative_to(root):
                 file_count += 1
                 total += path.stat().st_size
-                if file_count >= max(1, int(settings.pit_photo_max_files_total)):
+                if file_count >= max(1, settings.pit_photo_max_files_total):
                     raise HTTPException(status_code=413, detail="Photo storage is at capacity. Delete old photos first.")
         except FileNotFoundError:
             continue  # A concurrent deletion only frees space.
-    if total + incoming_bytes > max(1, int(settings.pit_photo_quota_bytes_total)):
+    if total + incoming_bytes > max(1, settings.pit_photo_quota_bytes_total):
         raise HTTPException(status_code=413, detail="Photo storage is at capacity. Try again after old photos are removed.")
-    if shutil.disk_usage(photos_root).free - incoming_bytes < max(1, int(settings.pit_photo_minimum_free_bytes)):
+    if shutil.disk_usage(photos_root).free - incoming_bytes < max(1, settings.pit_photo_minimum_free_bytes):
         raise HTTPException(status_code=503, detail="Photo uploads are temporarily unavailable. Your notes can still be saved.")
 
 
@@ -181,7 +168,7 @@ def delete_abandoned_empty_workspaces(db: Session, *, now: datetime | None = Non
     # roster and code between seasons even if its rooms were cleaned up. Locked
     # ones (the legacy bucket, or left by their last member) exist to hold rows.
     cutoff = (now or datetime.now(timezone.utc)) - timedelta(
-        days=max(1, int(settings.workspace_empty_cleanup_after_days or 30))
+        days=max(1, settings.workspace_empty_cleanup_after_days)
     )
     workspace = models.TeamWorkspace
     member = models.TeamWorkspaceMember
@@ -236,7 +223,7 @@ def room_entry_bytes(payload: dict[str, Any]) -> int:
 
 def guard_room_entry_storage(db: Session, workspace_id: int, payload: dict[str, Any], *, adding: bool) -> None:
     # Called under the workspace row lock, so a workspace's own count can't race past its cap.
-    if room_entry_bytes(payload) > max(1024, int(settings.scouting_room_entry_max_bytes)):
+    if room_entry_bytes(payload) > max(1024, settings.scouting_room_entry_max_bytes):
         raise HTTPException(status_code=413, detail="This report is too large to save. Shorten the notes and try again.")
     if not adding:
         return
@@ -245,11 +232,11 @@ def guard_room_entry_storage(db: Session, workspace_id: int, payload: dict[str, 
         .join(models.ScoutingRoom, models.ScoutingRoom.room_key == models.ScoutingRoomEntry.room_key)
         .where(models.ScoutingRoom.workspace_id == workspace_id)
     ).scalar_one()
-    if int(saved) >= max(1, int(settings.scouting_room_entries_max_per_workspace)):
+    if int(saved) >= max(1, settings.scouting_room_entries_max_per_workspace):
         raise HTTPException(status_code=413, detail="Your team has saved as many reports as a workspace can hold.")
     if db.get_bind().dialect.name != "postgresql":
         return
     total = db.execute(text("SELECT pg_total_relation_size('scouting_room_entries')")).scalar_one()
-    if int(total) >= max(1, int(settings.scouting_room_entries_bytes_total)):
+    if int(total) >= max(1, settings.scouting_room_entries_bytes_total):
         logger.warning("workspaces.room_entry_storage_full bytes=%s", total)
         raise HTTPException(status_code=507, detail="Report storage is full right now. Your report is still on this phone.")

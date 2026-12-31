@@ -63,30 +63,23 @@ class ScoutingRoomRealtimeHub:
         self._presence_keepalive_tasks: dict[WebSocket, asyncio.Task] = {}
         self._http_presence: dict[str, _ConnectionMeta] = {}
 
-        self._redis_presence_enabled = bool(
-            getattr(settings, "scouting_rooms_redis_pubsub_enabled", True)
-        )
-        self._presence_prefix = str(
-            getattr(settings, "scouting_rooms_presence_prefix", "scouting:rooms:presence:")
-        ).strip() or "scouting:rooms:presence:"
+        self._redis_presence_enabled = settings.scouting_rooms_redis_pubsub_enabled
+        self._presence_prefix = settings.scouting_rooms_presence_prefix.strip() or "scouting:rooms:presence:"
         self._presence_ttl_sec = max(
             10,
-            int(getattr(settings, "scouting_rooms_presence_ttl_sec", 30) or 30),
+            settings.scouting_rooms_presence_ttl_sec,
         )
         self._presence_touch_interval_sec = max(
             5,
             min(
                 self._presence_ttl_sec - 1,
-                int(
-                    getattr(settings, "scouting_rooms_presence_touch_interval_sec", 10)
-                    or 10
-                ),
+                settings.scouting_rooms_presence_touch_interval_sec,
             ),
         )
         self._ws_send_timeout_sec = max(
             0.25,
             min(
-                float(getattr(settings, "scouting_rooms_ws_send_timeout_sec", 1.5) or 1.5),
+                settings.scouting_rooms_ws_send_timeout_sec,
                 10.0,
             ),
         )

@@ -18,7 +18,7 @@ export interface PitAnswerSection {
   answers: PitAnswer[];
 }
 
-export function formatPitAnswer(field: PitFieldDef, value: unknown): string | null {
+function formatPitAnswer(field: PitFieldDef, value: unknown): string | null {
   if (value === null || value === undefined) return null;
   if (typeof value === 'boolean') return value ? 'Yes' : 'No';
   if (Array.isArray(value)) {

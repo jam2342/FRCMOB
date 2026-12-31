@@ -19,40 +19,28 @@ const DYNAMIC_BASE_SIZE = 896;
 // ONNX Runtime has moved this metadata around between versions, so read it defensively
 // and fall back rather than throwing -- a wrong guess here is a dimension error at the
 // first inference, which is a miserable way to find out.
-// A model exported with dynamic=True declares symbolic height/width; it can take a
-// field-shaped crop instead of a square.
-function hasDynamicInput(session: ort.InferenceSession, inputName: string): boolean {
+function inputDims(session: ort.InferenceSession, inputName: string): unknown[] {
+  type InputMeta = { name?: string; dimensions?: unknown[]; shape?: unknown[] };
   try {
-    const meta = (session as unknown as {
-      inputMetadata?: Record<string, { dimensions?: unknown[]; shape?: unknown[] }> | Array<{ name?: string; dimensions?: unknown[]; shape?: unknown[] }>;
-    }).inputMetadata;
-    if (!meta) return false;
-    const entry = Array.isArray(meta)
-      ? meta.find((m) => m?.name === inputName) ?? meta[0]
-      : meta[inputName];
+    const meta = (session as unknown as { inputMetadata?: Record<string, InputMeta> | InputMeta[] }).inputMetadata;
+    const entry = Array.isArray(meta) ? meta.find((m) => m?.name === inputName) ?? meta[0] : meta?.[inputName];
     const dims = entry?.dimensions ?? entry?.shape;
-    return Array.isArray(dims) && dims.slice(-2).some((d) => typeof d !== 'number' || !(d > 0));
+    return Array.isArray(dims) ? dims : [];
   } catch {
-    return false;
+    return [];
   }
 }
 
-function readInputSize(session: ort.InferenceSession, inputName: string): number {
-  try {
-    const meta = (session as unknown as {
-      inputMetadata?: Record<string, { dimensions?: number[]; shape?: number[] }> | Array<{ name?: string; dimensions?: number[]; shape?: number[] }>;
-    }).inputMetadata;
-    if (!meta) return DEFAULT_INPUT_SIZE;
-    const entry = Array.isArray(meta)
-      ? meta.find((m) => m?.name === inputName) ?? meta[0]
-      : meta[inputName];
-    const dims = entry?.dimensions ?? entry?.shape;
-    // NCHW: the last dimension is width.
-    const width = Array.isArray(dims) ? Number(dims[dims.length - 1]) : NaN;
-    return Number.isFinite(width) && width > 0 ? width : DEFAULT_INPUT_SIZE;
-  } catch {
-    return DEFAULT_INPUT_SIZE;
-  }
+// A model exported with dynamic=True declares symbolic height/width; it can take a
+// field-shaped crop instead of a square.
+function hasDynamicInput(dims: unknown[]): boolean {
+  return dims.slice(-2).some((d) => typeof d !== 'number' || !(d > 0));
+}
+
+// NCHW: the last dimension is width.
+function readInputSize(dims: unknown[]): number {
+  const width = Number(dims.at(-1));
+  return Number.isFinite(width) && width > 0 ? width : DEFAULT_INPUT_SIZE;
 }
 
 // The bundled models are chosen per engine (modelArtifact.ts); VITE_ONDEVICE_MODEL_URL
@@ -132,14 +120,15 @@ async function createDetector(
         graphOptimizationLevel: 'all',
       });
       const inputName = session.inputNames[0];
-      const dynamicInput = hasDynamicInput(session, inputName);
+      const dims = inputDims(session, inputName);
+      const dynamicInput = hasDynamicInput(dims);
       return {
         session,
         inputName,
         outputName: session.outputNames[0],
         executionProvider,
         // A dynamic export has no fixed side; 896 is the square it was exported around.
-        inputSize: dynamicInput ? DYNAMIC_BASE_SIZE : readInputSize(session, inputName),
+        inputSize: dynamicInput ? DYNAMIC_BASE_SIZE : readInputSize(dims),
         dynamicInput,
         modelVersion: model.version,
         confThreshold: model.confThreshold,

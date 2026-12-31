@@ -16,7 +16,6 @@ async function pageFor(width,signedIn=true,failRead=false){
  let entries=[];let saves=0;
  await context.route('**/*',async route=>{
   const r=route.request(),u=new URL(r.url());const path=u.pathname.replace(/^\/api/,'');
-  if(u.pathname.startsWith('/_vercel/'))return route.fulfill({contentType:'application/javascript',body:''});
   if(!u.pathname.startsWith('/api/') && !(u.hostname==='localhost'&&u.port==='8000'))return u.origin===base?route.continue():route.abort();
   if(r.method()!=='GET') writes.push({path,body:r.postDataJSON()});
   if(path==='/health')return route.fulfill({json:{ok:true}});

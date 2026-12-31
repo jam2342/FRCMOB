@@ -39,9 +39,7 @@ logger = logging.getLogger(__name__)
 # Speed-first defaults for local/private operation.
 # Set to >0 only when you intentionally want slower remote enrichment.
 SUGGESTED_EVENTS_REMOTE_TEAM_COUNT_FETCH_LIMIT = 0
-EVENT_SEARCH_REMOTE_FALLBACK_ENABLED = bool(
-    getattr(settings, "events_search_remote_fallback_enabled", True)
-)
+EVENT_SEARCH_REMOTE_FALLBACK_ENABLED = settings.events_search_remote_fallback_enabled
 
 US_STATE_NAME_BY_CODE: dict[str, str] = {
     "AL": "Alabama",
@@ -137,31 +135,19 @@ def _event_search_cache_key(query: str, limit: int) -> str:
     return f"events:search:v2:{query}:{int(limit)}"
 
 def _event_search_cache_get(query: str, limit: int) -> dict | None:
-    ttl_sec = int(getattr(settings, "events_search_cache_ttl_sec", 90) or 90)
+    ttl_sec = settings.events_search_cache_ttl_sec
     if ttl_sec <= 0:
         return None
+    raw = get_cache().get(_event_search_cache_key(query, limit))
     try:
-        raw = get_cache().get(_event_search_cache_key(query, limit))
-    except Exception:
-        return None
-    if not isinstance(raw, str) or not raw.strip():
-        return None
-    try:
-        payload = json.loads(raw)
+        payload = json.loads(raw or "null")
     except ValueError:
         return None
     return payload if isinstance(payload, dict) else None
 
 def _event_search_cache_set(query: str, limit: int, payload: dict) -> None:
-    ttl_sec = max(5, int(getattr(settings, "events_search_cache_ttl_sec", 90) or 90))
-    try:
-        get_cache().set(
-            _event_search_cache_key(query, limit),
-            json.dumps(payload, default=str),
-            ttl=ttl_sec,
-        )
-    except Exception:
-        return
+    ttl_sec = max(5, settings.events_search_cache_ttl_sec)
+    get_cache().set(_event_search_cache_key(query, limit), json.dumps(payload, default=str), ttl=ttl_sec)
 
 def _remote_event_rows_for_search(
     *,
@@ -172,12 +158,12 @@ def _remote_event_rows_for_search(
     normalized_query = str(query or "").strip().lower()
     if not normalized_query:
         return []
-    if not settings.tba_auth_key.strip():
+    if not settings.tba_auth_key:
         return []
     if not EVENT_SEARCH_REMOTE_FALLBACK_ENABLED:
         return []
 
-    year_span = max(1, min(int(getattr(settings, "events_search_remote_year_span", 3) or 3), 5))
+    year_span = max(1, min(settings.events_search_remote_year_span, 5))
     if year_query is not None:
         years = [int(year_query)]
     else:
@@ -300,7 +286,7 @@ def _deterministic_red_win_prob(rating_margin: float) -> float:
     return 1.0 / (1.0 + math.exp(-z))
 
 def _get_tba_client_or_503() -> TBAClient:
-    if not settings.tba_auth_key.strip():
+    if not settings.tba_auth_key:
         raise HTTPException(status_code=503, detail="TBA auth key is not configured.")
     return TBAClient()
 
@@ -639,7 +625,7 @@ def _compute_suggested_events(
     years = [preferred_year] + ([fallback_year] if fallback_year != preferred_year else [])
     now_date = datetime.now(timezone.utc).date()
 
-    if not settings.tba_auth_key.strip():
+    if not settings.tba_auth_key:
         local_events, selected_year, source = _local_events_most_teams(db, years, capped_limit)
         return {
             "ok": True,
@@ -828,7 +814,7 @@ def search_events(q: str, limit: int = 20, db: Session = Depends(get_db)):
 
     # Year-only searches power calendar views; enrich/expand with TBA dates so events
     # are grouped by actual start month instead of collapsing into "Date TBA".
-    if year_query is not None and settings.tba_auth_key.strip():
+    if year_query is not None and settings.tba_auth_key:
         try:
             remote_payload = TBAClient().events(year_query)
         except Exception:
@@ -936,9 +922,9 @@ def ingest_event(
 ):
     require_write_access("Event ingest")
     tba = _get_tba_client_or_503()
-    from app.services.events.ingest import ingest_event as _ingest_event_service
+    from app.services.events.ingest import ingest_event as run_ingest
 
-    return _ingest_event_service(
+    return run_ingest(
         event_key=event_key,
         tba=tba,
         db=db,

@@ -30,7 +30,7 @@ import { teamNumberText } from '../../utils/keys';
 import { readScoutProfile } from '../../utils/scoutProfile';
 
 // Same pace as assignments: a teammate's save leaves "Left" within a poll.
-export const PIT_ENTRIES_POLL_MS = 20_000;
+const PIT_ENTRIES_POLL_MS = 20_000;
 // `photo`: the note only reports a photo kept on this phone, which a refusal makes out of date.
 type StatusNote = { tone: 'saved' | 'queued' | 'warn'; text: string; photo?: boolean };
 type SaveOutcome = 'saved' | 'queued' | 'failed';

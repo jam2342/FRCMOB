@@ -1,5 +1,5 @@
 /* Phones pick a match from visible buttons (no native dropdown: WebKit draws those ~29pt tall and
-   hides the choices). Moved here from Live Scouting so every page's match box is this one. */
+   hides the choices). */
 .choices {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

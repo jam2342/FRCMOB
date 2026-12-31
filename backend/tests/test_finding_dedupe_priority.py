@@ -25,7 +25,7 @@ class FindingDedupePriorityTests(unittest.TestCase):
             (video, 1000),
         ]
 
-        deduped = routes_scouting._dedupe_finding_rows_by_match(rows)
+        deduped = routes_scouting.dedupe_finding_rows_by_match(rows)
         self.assertEqual(len(deduped), 1)
         self.assertEqual(deduped[0][0].source, "video_v3_tracks")
 
@@ -47,7 +47,7 @@ class FindingDedupePriorityTests(unittest.TestCase):
             (newer, 1001),
         ]
 
-        deduped = routes_scouting._dedupe_finding_rows_by_match(rows)
+        deduped = routes_scouting.dedupe_finding_rows_by_match(rows)
         self.assertEqual(len(deduped), 1)
         self.assertEqual(int(deduped[0][0].id or 0), 12)
 

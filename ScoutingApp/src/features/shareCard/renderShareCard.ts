@@ -13,9 +13,12 @@ export type ShareCardMatch = {
   siteLabel: string;
 };
 
-export const W = 1080;
-export const H = 1350;
-export const FONT = '"IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif';
+const W = 1080;
+const H = 1350;
+export const PAD = 88;
+export const TEXT_WIDTH = W - PAD * 2;
+export const PLAIN_WASH = 'rgba(255,255,255,0.06)';
+const FONT = '"IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif';
 export const COLORS = {
   bg: '#151413',
   surface: '#252422',
@@ -30,14 +33,52 @@ export const COLORS = {
   blueFill: 'rgba(92, 141, 207, 0.30)',
 };
 
-export function fitText(ctx: CanvasRenderingContext2D, text: string, maxWidth: number, weight: number, startSize: number): number {
-  let size = startSize;
+type Ctx = CanvasRenderingContext2D;
+
+// Sets the largest font up to `size` that keeps the text within maxWidth, and says which it was.
+function fitSize(ctx: Ctx, text: string, weight: number, size: number, maxWidth = Infinity): number {
   ctx.font = `${weight} ${size}px ${FONT}`;
   while (size > 20 && ctx.measureText(text).width > maxWidth) {
     size -= 2;
     ctx.font = `${weight} ${size}px ${FONT}`;
   }
   return size;
+}
+
+// One line of text, made smaller until it fits.
+export function drawText(ctx: Ctx, text: string, x: number, y: number, style: { color: string; weight: number; size: number; maxWidth?: number }): void {
+  fitSize(ctx, text, style.weight, style.size, style.maxWidth);
+  ctx.fillStyle = style.color;
+  ctx.fillText(text, x, y);
+}
+
+export function drawBox(ctx: Ctx, x: number, y: number, width: number, height: number): void {
+  ctx.fillStyle = COLORS.surface;
+  ctx.strokeStyle = COLORS.border;
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.roundRect(x, y, width, height, 28);
+  ctx.fill();
+  ctx.stroke();
+}
+
+// The dark card every shared picture starts from, with one colour washing in from the top left.
+export async function startCard(washColor: string): Promise<{ canvas: HTMLCanvasElement; ctx: Ctx }> {
+  await loadCardFonts();
+  const canvas = document.createElement('canvas');
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('This browser cannot draw pictures.');
+  ctx.fillStyle = COLORS.bg;
+  ctx.fillRect(0, 0, W, H);
+  const wash = ctx.createLinearGradient(0, 0, W * 0.9, H * 0.6);
+  wash.addColorStop(0, washColor);
+  wash.addColorStop(1, 'rgba(21, 20, 19, 0)');
+  ctx.fillStyle = wash;
+  ctx.fillRect(0, 0, W, H);
+  ctx.textBaseline = 'alphabetic';
+  return { canvas, ctx };
 }
 
 export function winnerLine(match: Pick<ShareCardMatch, 'winner'>): string {
@@ -48,104 +89,60 @@ export function winnerLine(match: Pick<ShareCardMatch, 'winner'>): string {
 }
 
 export async function renderShareCard(match: ShareCardMatch): Promise<Blob> {
-  await loadCardFonts();
-  const canvas = document.createElement('canvas');
-  canvas.width = W;
-  canvas.height = H;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) throw new Error('This browser cannot draw pictures.');
-
-  ctx.fillStyle = COLORS.bg;
-  ctx.fillRect(0, 0, W, H);
-  // The winner's colour washes in from the top-left corner.
-  const wash = ctx.createLinearGradient(0, 0, W * 0.9, H * 0.6);
-  wash.addColorStop(0, match.winner === 'blue' ? COLORS.blueFill : match.winner === 'red' ? COLORS.redFill : 'rgba(255,255,255,0.06)');
-  wash.addColorStop(1, 'rgba(21, 20, 19, 0)');
-  ctx.fillStyle = wash;
-  ctx.fillRect(0, 0, W, H);
-
-  const pad = 88;
-  ctx.textBaseline = 'alphabetic';
-  ctx.fillStyle = COLORS.muted;
-  const eventSize = fitText(ctx, match.eventName.toUpperCase(), W - pad * 2, 600, 40);
-  ctx.font = `600 ${eventSize}px ${FONT}`;
-  ctx.fillText(match.eventName.toUpperCase(), pad, 170);
-  ctx.fillStyle = COLORS.text;
-  ctx.font = `700 64px ${FONT}`;
-  ctx.fillText(match.matchLabel, pad, 250);
+  const { canvas, ctx } = await startCard(match.winner === 'blue' ? COLORS.blueFill : match.winner === 'red' ? COLORS.redFill : PLAIN_WASH);
+  drawText(ctx, match.eventName.toUpperCase(), PAD, 170, { color: COLORS.muted, weight: 600, size: 40, maxWidth: TEXT_WIDTH });
+  drawText(ctx, match.matchLabel, PAD, 250, { color: COLORS.text, weight: 700, size: 64 });
 
   // The score, winner in its alliance colour, loser dimmed.
   const redColor = match.winner === 'blue' ? COLORS.muted : COLORS.red;
   const blueColor = match.winner === 'red' ? COLORS.muted : COLORS.blue;
   const red = String(match.redScore);
   const blue = String(match.blueScore);
-  const scoreSize = fitText(ctx, `${red} – ${blue}`, W - pad * 2, 700, 230);
-  ctx.font = `700 ${scoreSize}px ${FONT}`;
   const dash = ' – ';
-  const redW = ctx.measureText(red).width;
-  const dashW = ctx.measureText(dash).width;
-  const scoreY = 600;
-  ctx.fillStyle = redColor;
-  ctx.fillText(red, pad, scoreY);
-  ctx.fillStyle = COLORS.dim;
-  ctx.fillText(dash, pad + redW, scoreY);
-  ctx.fillStyle = blueColor;
-  ctx.fillText(blue, pad + redW + dashW, scoreY);
+  const scoreSize = fitSize(ctx, `${red}${dash}${blue}`, 700, 230, TEXT_WIDTH);
+  let scoreX = PAD;
+  for (const [text, color] of [[red, redColor], [dash, COLORS.dim], [blue, blueColor]]) {
+    drawText(ctx, text, scoreX, 600, { color, weight: 700, size: scoreSize });
+    scoreX += ctx.measureText(text).width;
+  }
 
-  ctx.fillStyle = COLORS.text;
-  ctx.font = `600 54px ${FONT}`;
-  ctx.fillText(winnerLine(match), pad, 700);
+  drawText(ctx, winnerLine(match), PAD, 700, { color: COLORS.text, weight: 600, size: 54 });
 
   // The two alliances.
   const boxY = 790;
   const boxH = 300;
   const gap = 32;
-  const boxW = (W - pad * 2 - gap) / 2;
+  const boxW = (TEXT_WIDTH - gap) / 2;
   const drawAlliance = (x: number, label: string, teams: number[], color: string) => {
-    ctx.fillStyle = COLORS.surface;
-    ctx.strokeStyle = COLORS.border;
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.roundRect(x, boxY, boxW, boxH, 28);
-    ctx.fill();
-    ctx.stroke();
-    ctx.fillStyle = color;
-    ctx.font = `600 34px ${FONT}`;
-    ctx.fillText(label, x + 36, boxY + 70);
-    ctx.font = `700 52px ${FONT}`;
+    drawBox(ctx, x, boxY, boxW, boxH);
+    drawText(ctx, label, x + 36, boxY + 70, { color, weight: 600, size: 34 });
     teams.slice(0, 4).forEach((team, index) => {
-      ctx.fillText(String(team), x + 36, boxY + 140 + index * 62);
+      drawText(ctx, String(team), x + 36, boxY + 140 + index * 62, { color, weight: 700, size: 52 });
     });
   };
-  drawAlliance(pad, 'RED', match.red, COLORS.red);
-  drawAlliance(pad + boxW + gap, 'BLUE', match.blue, COLORS.blue);
+  drawAlliance(PAD, 'RED', match.red, COLORS.red);
+  drawAlliance(PAD + boxW + gap, 'BLUE', match.blue, COLORS.blue);
 
-  drawFooter(ctx, pad, match.siteLabel);
-  return canvasPng(canvas);
+  return finishCard(canvas, ctx, match.siteLabel);
 }
 
 // Footer: the wordmark and where to find it. Every shared picture ends the same way.
-export function drawFooter(ctx: CanvasRenderingContext2D, pad: number, siteLabel: string): void {
+export function finishCard(canvas: HTMLCanvasElement, ctx: Ctx, siteLabel: string): Promise<Blob> {
   ctx.strokeStyle = COLORS.border;
   ctx.lineWidth = 2;
   ctx.beginPath();
-  ctx.moveTo(pad, 1180);
-  ctx.lineTo(W - pad, 1180);
+  ctx.moveTo(PAD, 1180);
+  ctx.lineTo(W - PAD, 1180);
   ctx.stroke();
-  ctx.font = `700 46px ${FONT}`;
-  ctx.fillStyle = COLORS.text;
-  ctx.fillText('FRC', pad, 1262);
-  const frcW = ctx.measureText('FRC').width;
-  ctx.fillStyle = COLORS.accent;
-  ctx.fillText('MOB', pad + frcW, 1262);
-  ctx.font = `500 30px ${FONT}`;
-  ctx.fillStyle = COLORS.muted;
+  drawText(ctx, 'FRC', PAD, 1262, { color: COLORS.text, weight: 700, size: 46 });
+  drawText(ctx, 'MOB', PAD + ctx.measureText('FRC').width, 1262, { color: COLORS.accent, weight: 700, size: 46 });
   ctx.textAlign = 'right';
-  ctx.fillText(siteLabel, W - pad, 1258);
+  drawText(ctx, siteLabel, W - PAD, 1258, { color: COLORS.muted, weight: 500, size: 30 });
   ctx.textAlign = 'left';
+  return canvasPng(canvas);
 }
 
-export async function loadCardFonts(): Promise<void> {
+async function loadCardFonts(): Promise<void> {
   // The page's font may not be loaded at these weights yet; a fallback font would still draw.
   try {
     await Promise.all([document.fonts.load(`700 120px ${FONT}`), document.fonts.load(`500 40px ${FONT}`)]);
@@ -154,7 +151,7 @@ export async function loadCardFonts(): Promise<void> {
   }
 }
 
-export function canvasPng(canvas: HTMLCanvasElement): Promise<Blob> {
+function canvasPng(canvas: HTMLCanvasElement): Promise<Blob> {
   return new Promise<Blob>((resolve, reject) => {
     canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('Could not make the picture.'))), 'image/png');
   });

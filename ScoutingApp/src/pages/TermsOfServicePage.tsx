@@ -2,14 +2,10 @@ import { Link } from 'react-router-dom';
 import { SurfaceCard } from '../components/ui/SurfaceCard';
 import { italicFirst } from '../components/italicFirst';
 import {
-  AUTHOR_NAME,
-  AUTHOR_SITE_URL,
   FIRST_TRADEMARK_NOTICE,
   FONT_LICENSE_PATH,
   FRC_EVENTS_API_URL,
   FRC_EVENTS_TERMS_URL,
-  LEGAL_CONTACT_LABEL,
-  LEGAL_CONTACT_URL,
   LEGAL_EFFECTIVE_DATE,
   LICENSE_URL,
   SOURCE_CODE_URL,
@@ -19,6 +15,7 @@ import {
   YOUTUBE_TERMS_URL,
 } from './legalContent';
 import './LegalPage.css';
+import { BuiltBy, ContactLink } from './LegalContact';
 
 export function TermsOfServicePage() {
   return (
@@ -259,18 +256,10 @@ export function TermsOfServicePage() {
             <h4>14. Contact</h4>
             <p>
               Questions about these terms —{' '}
-              <a href={LEGAL_CONTACT_URL} target="_blank" rel="noopener noreferrer">
-                {LEGAL_CONTACT_LABEL}
-              </a>
+              <ContactLink />
               .
             </p>
-            <p>
-              FRCMOB is built and maintained by{' '}
-              <a href={AUTHOR_SITE_URL} target="_blank" rel="noopener noreferrer">
-                {AUTHOR_NAME}
-              </a>
-              .
-            </p>
+            <BuiltBy />
           </section>
         </SurfaceCard>
 

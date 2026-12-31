@@ -640,9 +640,7 @@
   margin-bottom: 12px;
 }
 
-/* The card title lives in shell-foundation and nowhere else. This block used to
-   restate it at --font-size-lg and, being both more specific and in a later
-   layer, silently won — so raising the title at its definition had no effect. */
+/* The card title's size lives in shell-foundation; restating it here (a later layer) would win. */
 
 .product-shell .surface-card-head p {
   color: var(--ui-text-muted);
@@ -849,11 +847,6 @@
   padding-right: 4px;
 }
 
-/* The list rows that used to be here — event-picker-item, home-event-item,
-   home-ranking-row, favorites-match-row — are styled as rows in
-   shell-foundation now. This rule re-declared the box at higher specificity, so
-   changing them at their definition did nothing; it is the same trap the card
-   title fell into. A chip really is a small boxed object, so it stays. */
 .product-shell .center-team-chip {
   border-radius: 12px;
   border-color: var(--ui-border);

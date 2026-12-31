@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isRobotSignal, officialMetricsNote, parseOfficialStats, ratingRangeLabel, scoreAgainst, signalRankLabel, signedChange } from './teamCenterOfficial';
+import { officialMetricsNote, parseOfficialStats, ratingRangeLabel, scoreAgainst, signalRankLabel, signedChange } from './teamCenterOfficial';
 import { SEASON_BENCHMARKS } from '../config/season';
 
 const PAYLOAD_254 = {
@@ -58,19 +58,6 @@ describe('rating signals', () => {
     expect(signalRankLabel(85, 'strength')).toBe('Top 15%');
     expect(signalRankLabel(8.5, 'risk')).toBe('Bottom 9%');
     expect(signalRankLabel(null, 'risk')).toBe('');
-  });
-
-  it('drops signals about the retired video pipeline', () => {
-    expect(isRobotSignal('No analyzed clips yet')).toBe(false);
-    expect(isRobotSignal('Output trend cooling')).toBe(true);
-  });
-});
-
-describe('plainSignalLabel', () => {
-  it('turns analyst signal names into plain words and leaves unknown ones alone', async () => {
-    const { plainSignalLabel } = await import('./teamCenterOfficial');
-    expect(plainSignalLabel('RP threshold contributor')).toBe('Helps earn bonus ranking points');
-    expect(plainSignalLabel('Something new')).toBe('Something new');
   });
 });
 

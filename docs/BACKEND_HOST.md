@@ -12,7 +12,7 @@ the backend's own scheduler.
 | Instance | `frcmob-backend`, `VM.Standard.A1.Flex`, 4 OCPU / 24 GB, 100 GB boot volume, Phoenix AD-1 |
 | Cost | Always Free (A1 up to 4 OCPU / 24 GB and 200 GB block storage are free on Pay-As-You-Go) |
 | OS | Ubuntu 24.04 aarch64, Docker + Compose v2 from apt |
-| Public IP | the one in `ScoutingApp/vercel.json` — ephemeral, survives stop/start, released only if the VM is terminated |
+| Public IP | the `api.frcmob.com` A record in Cloudflare — ephemeral, survives stop/start, released only if the VM is terminated |
 | Services | `docker/docker-compose.oci.yml`: `scouting-tls` (Caddy, :443) → `scouting-backend` (:8000), plus `scouting-postgres` and `scouting-redis`, all `restart: unless-stopped` |
 | SSH | `ssh -i ~/.ssh/frcmob_oci ubuntu@<ip>` (key lives on Jamal's Mac, not in git) |
 | Data | Postgres 17 (`scouting-postgres`) and Redis 7 (`scouting-redis`) on this VM since 2026-09-27; Neon (us-east-1) holds an hourly off-site copy |
@@ -27,7 +27,7 @@ host's INPUT REJECT rule doesn't block them.
 
 Since 2026-11-10 everything reaches the VM through Cloudflare's proxy (SSL mode
 Full (strict)): `frcmob.com/api/*` from the web and native apps, `api.frcmob.com` for
-deploy health checks, CI's regression job and Vercel's old `/api` rewrite. Caddy
+deploy health checks and CI's regression job. Caddy
 (`tls` service, profile `tls`) terminates TLS with one Cloudflare Origin CA
 certificate for `frcmob.com`, `www` and `api`, valid to 2041, kept root-only in
 `/home/ubuntu/frcmob-tls/` (`TLS_CERTS_DIR`, mounted at `/etc/caddy/certs`) and never
@@ -111,7 +111,7 @@ dump from `/home/ubuntu/backups`) before touching production.
 ## Monitoring and backups
 
 - **Uptime:** `.github/workflows/uptime.yml` checks `https://frcmob.com/api/health/deep`
-  every 2 hours (Vercel rewrite → VM → Postgres/Redis) and fails, emailing whoever last
+  every 2 hours (Cloudflare → VM → Postgres/Redis) and fails, emailing whoever last
   edited the cron, if the API, database or Redis is down. Run it by hand from the Actions
   tab (`workflow_dispatch`).
 - **`/health/deep`** reads a real table (not `SELECT 1`), pings Redis and repeats the

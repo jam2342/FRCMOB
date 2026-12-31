@@ -6,8 +6,8 @@ import { rankingRowsOf } from '../../utils/rankings';
 // order (round one 1→8, round two 8→1). Everything lives in the picklist's own slots —
 // `status: 'captain' | 'picked'` with `picked_by_alliance` — so the board is shared with the team
 // and saved like any other edit, with no new storage.
-export const ALLIANCE_COUNT = 8;
-export const PICK_ORDER: readonly number[] = [
+const ALLIANCE_COUNT = 8;
+const PICK_ORDER: readonly number[] = [
   ...Array.from({ length: ALLIANCE_COUNT }, (_, i) => i + 1),
   ...Array.from({ length: ALLIANCE_COUNT }, (_, i) => ALLIANCE_COUNT - i),
 ];

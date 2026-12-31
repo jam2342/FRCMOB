@@ -1,8 +1,4 @@
-# Team media endpoints (robot image, team logo).
-#
-# Split from routes_teams.py — no business logic was changed.
-# Media helper functions + endpoint handlers.
-
+# A team's robot picture and logo, from the media teams add on TBA.
 from __future__ import annotations
 
 import logging
@@ -16,17 +12,12 @@ from app.core.config import settings
 from app.services.season_config import CURRENT_SEASON_YEAR, PREVIOUS_SEASON_YEAR
 from app.db import models
 from app.db.session import get_db
+from app.services.intel.team_payload import candidate_years
 from app.services.team_utils import typed_team_key
 from app.tba.client import TBAClient
 
-import app.api.routes_teams as _rt
-
 router = APIRouter(tags=["teams"])
 logger = logging.getLogger(__name__)
-
-# ---------------------------------------------------------------------------
-# Media helper functions (only used by media endpoints)
-# ---------------------------------------------------------------------------
 
 def _media_image_url(media: dict[str, Any]) -> str | None:
     direct_url = media.get("direct_url")
@@ -125,9 +116,13 @@ def _select_team_logo(media_rows: list[dict[str, Any]]) -> tuple[str, str | None
     return _pick_media(media_rows, _avatar_logo_url, "avatar") or _pick_media(media_rows, _media_image_url)
 
 
-# ---------------------------------------------------------------------------
-# Endpoints
-# ---------------------------------------------------------------------------
+def _with_earlier_years(years: list[int], lookback_years: int = 2) -> list[int]:
+    # A team that hasn't added media this season usually has some from a year or two back.
+    if not years:
+        return []
+    newest = max(years)
+    return years + [year for year in range(newest - 1, newest - lookback_years - 1, -1) if year not in years]
+
 
 def _team_media_payload(
     db: Session,
@@ -142,8 +137,8 @@ def _team_media_payload(
 ) -> dict[str, Any]:
     normalized_team_key = typed_team_key(team_key)
     latest_local_year = db.query(func.max(models.Event.year)).scalar()
-    years = _rt._media_candidate_years(
-        _rt._candidate_years(
+    years = _with_earlier_years(
+        candidate_years(
             event_key=event_key,
             preferred_year=preferred_year,
             fallback_year=fallback_year,
@@ -162,7 +157,7 @@ def _team_media_payload(
         "source": "none",
         "reason": missing_reason,
     }
-    if not settings.tba_auth_key.strip():
+    if not settings.tba_auth_key:
         return payload
 
     tba = TBAClient()

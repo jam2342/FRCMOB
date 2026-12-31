@@ -57,6 +57,7 @@ import { isEventKey, normalizeKey, parseTeamKey, teamNumberFromTeamKey, teamNumb
 import { isMatchDone } from '../utils/matchStatus';
 import { byScheduledTime } from '../utils/matchOrder';
 import { buildEventPath, buildMatchCenterPath, buildTeamCenterPath } from '../utils/paths';
+import { ShowMore } from '../components/ShowMore';
 
 type FavoritesTab = 'overview' | 'events' | 'teams';
 
@@ -110,6 +111,15 @@ const FAVORITES_TABS = ['overview', 'events', 'teams'] as const;
 // A failed load still needs to say which event this is: the shared index name, else "2026 ARC".
 function eventCardName(card: FavoriteEventCard): string {
   return card.event_name && card.event_name !== card.event_key ? card.event_name : eventDisplayName(card.event_key);
+}
+
+function CardWarnings({ warnings }: { warnings: string[] }) {
+  if (!warnings.length) return null;
+  return (
+    <div className="center-stack-gap">
+      {warnings.slice(0, 2).map((warning, i) => <p key={i} className={`${styles.note} ${styles.noteWarning}`}>{warning}</p>)}
+    </div>
+  );
 }
 
 export function FavoritesPage() {
@@ -711,15 +721,7 @@ export function FavoritesPage() {
               <p className={styles.note}>{!card.schedule_available ? 'Schedule unavailable.' : card.schedule_count === 0 ? 'Schedule not published yet.' : card.completed_count === card.schedule_count ? 'All published matches are complete.' : 'No upcoming matches.'}</p>
             )}
 
-            {card.warnings.length > 0 ? (
-              <div className="center-stack-gap">
-                {card.warnings.slice(0, 2).map((warning, idx) => (
-                  <p key={`favorite-event-warning-${card.event_key}-${idx}`} className={`${styles.note} ${styles.noteWarning}`}>
-                    {warning}
-                  </p>
-                ))}
-              </div>
-            ) : null}
+            <CardWarnings warnings={card.warnings} />
 
             <div className={styles.actions}>
               <Link className="entity-link" to={buildEventPath(card.event_key, 'rankings')} aria-label={`Rankings for ${eventCardName(card)}`}>Rankings</Link>
@@ -730,13 +732,7 @@ export function FavoritesPage() {
           </article>
         );
       })}
-      {orderedEventCards.length > visibleEventCards.length ? (
-        <div className={styles.actions}>
-          <Button variant="quiet" fullWidth onClick={() => setVisibleEventCardCount((prev) => prev + 20)}>
-            Show More Events ({visibleEventCards.length}/{orderedEventCards.length})
-          </Button>
-        </div>
-      ) : null}
+      <ShowMore noun="Events" shown={visibleEventCards.length} total={orderedEventCards.length} onMore={() => setVisibleEventCardCount((prev) => prev + 20)} />
     </div>
   );
 
@@ -776,15 +772,7 @@ export function FavoritesPage() {
               <Chip>{relativeFromTimestamp(card.last_updated_at)}</Chip>
             </div>
 
-          {card.warnings.length > 0 ? (
-            <div className="center-stack-gap">
-              {card.warnings.slice(0, 2).map((warning, idx) => (
-                <p key={`favorite-team-warning-${card.team_key}-${idx}`} className={`${styles.note} ${styles.noteWarning}`}>
-                  {warning}
-                </p>
-              ))}
-            </div>
-          ) : null}
+          <CardWarnings warnings={card.warnings} />
 
           <div className={styles.actions}>
             <Button size="sm" variant="quiet" onClick={() => removeFavoriteTeam(card.team_key)}>
@@ -793,13 +781,7 @@ export function FavoritesPage() {
           </div>
         </article>
       ))}
-      {orderedTeamCards.length > visibleTeamCards.length ? (
-        <div className={styles.actions}>
-          <Button variant="quiet" fullWidth onClick={() => setVisibleTeamCardCount((prev) => prev + 20)}>
-            Show More Teams ({visibleTeamCards.length}/{orderedTeamCards.length})
-          </Button>
-        </div>
-      ) : null}
+      <ShowMore noun="Teams" shown={visibleTeamCards.length} total={orderedTeamCards.length} onMore={() => setVisibleTeamCardCount((prev) => prev + 20)} />
     </div>
   );
 
@@ -954,11 +936,7 @@ export function FavoritesPage() {
           )}
         </SurfaceCard>
 
-        {/* One definition per list, shown in whichever tabs include it. The page
-            used to carry two copies of each — "Favorite Events" on the overview
-            tab and "Events Watchlist" on its own — which is how two names ended
-            up describing one list. There is no watchlist in this app: no
-            storage key, no endpoint, no type. Only Favorites. */}
+        {/* One definition per list, shown in whichever tabs include it. */}
 
           {nothingPinned && isMobileLayout ? (
             // Three tabs over two empty cards said "nothing here" three times.

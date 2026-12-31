@@ -1,7 +1,7 @@
 import unittest
 from datetime import datetime, timedelta, timezone
 
-from app.api import routes_teams
+from app.services.intel import team_payload
 from app.db import models
 from tests.conftest import DBTestCase
 
@@ -35,12 +35,12 @@ class TeamRatingFallbackTests(DBTestCase):
         self.db.commit()
 
     def test_fallback_uses_the_event_the_team_played_most(self):
-        row, event_key = routes_teams._latest_team_rating_row(self.db, "frc254")
+        row, event_key = team_payload._latest_team_rating_row(self.db, "frc254")
         self.assertEqual(event_key, "2026cur")
         self.assertEqual(row.rating_0_100, 91.0)
 
     def test_rank_ignores_roster_teams_that_never_played(self):
-        context = routes_teams._event_rating_rank_context(self.db, event_key="2026cmptx", team_key="frc254")
+        context = team_payload.event_rating_rank_context(self.db, event_key="2026cmptx", team_key="frc254")
         self.assertEqual(context, {"rank": 1, "field_size": 2})
 
 

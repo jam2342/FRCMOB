@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import { readFileSync, readdirSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { siteHeaders } from './siteHeaders'
 import { EMBED_FRAME_ORIGINS } from '../src/config/embedHosts'
 import { backendOrigins, buildPolicy, inlineScriptHashes } from './contentSecurityPolicy'
 
@@ -36,9 +37,7 @@ describe('content security policy', () => {
   })
 
   it('is paired with host headers that refuse framing (a meta CSP cannot)', () => {
-    const vercel = JSON.parse(readFileSync(resolve(process.cwd(), 'vercel.json'), 'utf8'))
-    const all = vercel.headers.find((rule: { source: string }) => rule.source === '/(.*)')
-    const headers = Object.fromEntries(all.headers.map((h: { key: string; value: string }) => [h.key, h.value]))
+    const headers = siteHeaders()['/*']
     expect(headers['Content-Security-Policy']).toBe("frame-ancestors 'none'")
     expect(headers['X-Frame-Options']).toBe('DENY')
     expect(headers['X-Content-Type-Options']).toBe('nosniff')
@@ -56,7 +55,6 @@ describe('content security policy', () => {
       'www.thebluealliance.com': 'required "Powered by The Blue Alliance" credit link',
       'policies.google.com': 'Google Privacy Policy link required by YouTube API Services',
       'www.twitch.tv': 'Twitch terms and privacy links',
-      'vercel.com': 'Vercel Web Analytics privacy link',
       'jam2342.github.io': "author's site, a link",
       'i.ytimg.com': 'YouTube thumbnail image (img-src allows https:)',
       'frcmob-api-cache.invalid': 'Cache Storage key prefix, never fetched',

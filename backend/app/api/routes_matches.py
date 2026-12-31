@@ -26,7 +26,6 @@ from app.services.events.live_signal import live_results_hub, note_results, watc
 from app.services.events.match_lineups import write_match_lineups
 from app.services.events.match_times import match_times_from_payload
 from app.services.events.roster import write_event
-from app.services.phase_windows import compute_phase_windows_payload, get_or_compute_match_phase_windows
 from app.services.scoring.breakdown import _station_sort_key
 from app.services.team_utils import EVENT_KEY_RE, db_team_key, stored_team_key, team_number_from_team_key, typed_team_key
 from app.services.utils import _as_int, match_label, match_sort_key, parse_utc
@@ -89,7 +88,7 @@ def _cached_live_results_for_event(tba: TBAClient, event_key: str) -> dict[str, 
         for match_key, payload in waiting.items():
             result_by_match_key[match_key] = _match_result_snapshot(payload)
 
-    ttl_sec = max(1, int(settings.matches_live_results_cache_ttl_sec or 5))
+    ttl_sec = max(1, settings.matches_live_results_cache_ttl_sec)
     if _event_results_settled(result_by_match_key):
         ttl_sec = SETTLED_RESULTS_CACHE_TTL_SEC
     cache.set(redis_key, json.dumps(result_by_match_key), ttl=ttl_sec)
@@ -905,35 +904,6 @@ def _refresh_event_schedule_from_first(
     return len(schedule), last_modified, False
 
 
-@router.get("/{match_key}/phases")
-def get_match_phases(
-    match_key: str,
-    request: Request,
-    refresh: bool = Query(default=False),
-    db: Session = Depends(get_db),
-):
-    match = db.get(models.Match, match_key)
-    if not match:
-        raise HTTPException(status_code=404, detail="Match not found")
-
-    if settings.public_readonly_mode:
-        if refresh:
-            require_admin_access(request, "Phase window refresh")
-            require_write_access("Phase window refresh")
-        phase_data = compute_phase_windows_payload(match.time)
-    else:
-        if refresh:
-            require_admin_access(request, "Phase window refresh")
-        phase_data = get_or_compute_match_phase_windows(db, match, refresh=refresh)
-    return {
-        "ok": True,
-        "match_key": match.match_key,
-        "event_key": match.event_key,
-        "time": match.time,
-        **phase_data,
-    }
-
-
 # Home shows every event running on a day: up to 24 schedules, which it fetched one
 # request each (31 requests, ~11 s on a throttled phone). One call, built six at a
 # time here, with each answer exactly what the single-event route returns.
@@ -995,7 +965,7 @@ def get_event_schedules(
 
     with ThreadPoolExecutor(max_workers=min(SCHEDULE_BATCH_WORKERS, len(keys))) as pool:
         results = dict(pool.map(_one, keys))
-    live_ttl_sec = max(1, int(getattr(settings, "matches_live_results_cache_ttl_sec", 5) or 5))
+    live_ttl_sec = max(1, settings.matches_live_results_cache_ttl_sec)
     response.headers["Cache-Control"] = (
         f"public, max-age={live_ttl_sec}, stale-while-revalidate={max(15, live_ttl_sec * 3)}"
     )
@@ -1040,10 +1010,10 @@ def get_event_schedule(
         )
 
     season, event_code = _split_event_key(event_key)
-    tba = TBAClient() if settings.tba_auth_key.strip() else None
+    tba = TBAClient() if settings.tba_auth_key else None
     first_api = (
         FIRSTEventsClient()
-        if settings.first_frc_api_username.strip() and settings.first_frc_api_auth_key.strip()
+        if settings.first_frc_api_username and settings.first_frc_api_auth_key
         else None
     )
     if settings.public_readonly_mode:
@@ -1369,7 +1339,7 @@ def get_event_schedule(
     if refresh:
         response.headers["Cache-Control"] = "no-store"
     elif include_live_results:
-        live_ttl_sec = max(1, int(getattr(settings, "matches_live_results_cache_ttl_sec", 5) or 5))
+        live_ttl_sec = max(1, settings.matches_live_results_cache_ttl_sec)
         response.headers["Cache-Control"] = (
             f"public, max-age={live_ttl_sec}, stale-while-revalidate={max(15, live_ttl_sec * 3)}"
         )
@@ -1400,7 +1370,7 @@ def get_event_team_live_form(
     live_window_sec: int = Query(default=LIVE_MATCH_WINDOW_SEC, ge=90, le=300),
     db: Session = Depends(get_db),
 ):
-    if not settings.tba_auth_key.strip():
+    if not settings.tba_auth_key:
         return {
             "ok": True,
             "event_key": event_key,
@@ -1567,7 +1537,7 @@ def get_event_team_live_form(
 @router.get("/event/{event_key}/live-stream")
 def get_event_live_stream(event_key: str):
     game_day_url = f"https://www.thebluealliance.com/gameday#{event_key}"
-    if not settings.tba_auth_key.strip():
+    if not settings.tba_auth_key:
         return {
             "ok": True,
             "event_key": event_key,
@@ -1617,7 +1587,7 @@ def get_event_live_stream(event_key: str):
 def _match_video(match_key: str) -> dict[str, str] | None:
     # The match's own video from TBA, when someone has posted one; None without a TBA key,
     # without a video, or when TBA can't be reached (practice still works with any video).
-    if not settings.tba_auth_key.strip():
+    if not settings.tba_auth_key:
         return None
     try:
         payload = TBAClient().match(match_key)
@@ -1735,7 +1705,7 @@ def get_event_alliances(
     tba_answer: dict[str, Any] | None = None
 
     # TBA provides alliance picks in a consistent shape for event breakdown cards.
-    if settings.tba_auth_key.strip() and not if_modified_since and not only_modified_since:
+    if settings.tba_auth_key and not if_modified_since and not only_modified_since:
         try:
             tba = TBAClient()
             payload = tba.event_alliances(event_key)
@@ -1760,12 +1730,12 @@ def get_event_alliances(
                 "count": len(alliances),
                 "alliances": alliances,
             }
-            if alliances or not (settings.first_frc_api_username.strip() and settings.first_frc_api_auth_key.strip()):
+            if alliances or not (settings.first_frc_api_username and settings.first_frc_api_auth_key):
                 return tba_answer
         except (TBAClientError, RuntimeError, ValueError, TypeError) as exc:
             tba_error = str(exc)
 
-    if not settings.first_frc_api_username.strip() or not settings.first_frc_api_auth_key.strip():
+    if not settings.first_frc_api_username or not settings.first_frc_api_auth_key:
         detail = "Alliance selection providers unavailable."
         if tba_error:
             detail = f"{detail} TBA error: {tba_error}"

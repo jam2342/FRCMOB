@@ -42,13 +42,13 @@ def _to_json_safe_value(value: Any) -> Any:
     return str(value)
 
 def _runtime_metrics_hash_key() -> str:
-    prefix = str(settings.scheduler.runtime_metrics_prefix or "scheduler:runtime:").strip()
+    prefix = settings.scheduler_runtime_metrics_prefix.strip()
     if not prefix.endswith(":"):
         prefix = f"{prefix}:"
     return f"{prefix}jobs"
 
 def _runtime_metrics_ttl_sec() -> int:
-    return max(300, int(settings.scheduler.runtime_metrics_ttl_sec or 604800))
+    return max(300, settings.scheduler_runtime_metrics_ttl_sec)
 
 def _runtime_metrics_redis() -> redis.Redis | None:
     global _metrics_redis_client
@@ -181,13 +181,13 @@ def get_scheduler() -> BackgroundScheduler:
     return _scheduler
 
 def _distributed_lock_key(job_key: str) -> str:
-    prefix = str(settings.scheduler.distributed_lock_prefix or "scheduler:lock:").strip()
+    prefix = settings.scheduler_distributed_lock_prefix.strip()
     if not prefix.endswith(":"):
         prefix = f"{prefix}:"
     return f"{prefix}{job_key}"
 
 def _distributed_lock_ttl(resolved_ttl_sec: int | None = None) -> int:
-    default_ttl = max(60, int(settings.scheduler.distributed_lock_ttl_sec or 900))
+    default_ttl = max(60, settings.scheduler_distributed_lock_ttl_sec)
     if resolved_ttl_sec is None:
         return default_ttl
     return max(60, int(resolved_ttl_sec))
@@ -197,7 +197,7 @@ def _acquire_distributed_job_lock(
     *,
     ttl_sec: int | None = None,
 ) -> tuple[redis.Redis | None, str | None, str | None]:
-    if not bool(settings.scheduler.distributed_lock_enabled):
+    if not settings.scheduler_distributed_lock_enabled:
         return None, None, None
 
     lock_key = _distributed_lock_key(job_key)
@@ -324,7 +324,7 @@ def start_scheduler() -> None:
         logger.error("Failed to clear existing scheduler jobs: %s", exc)
 
     if settings.scouting_rooms_cleanup_enabled:
-        interval_minutes = max(15, int(settings.scouting_rooms_cleanup_interval_minutes))
+        interval_minutes = max(15, settings.scouting_rooms_cleanup_interval_minutes)
         _register_job(
             job_fn=_scheduled_cleanup_inactive_scouting_rooms,
             trigger="interval",
@@ -332,14 +332,14 @@ def start_scheduler() -> None:
             job_name="Cleanup inactive scouting rooms",
             success_log=(
                 "Scheduled scouting room cleanup job added "
-                f"(interval: {interval_minutes} min, inactive_days={int(settings.scouting_rooms_inactive_delete_days)})"
+                f"(interval: {interval_minutes} min, inactive_days={settings.scouting_rooms_inactive_delete_days})"
             ),
             minutes=interval_minutes,
             misfire_grace_time=max(120, interval_minutes * 60),
         )
 
     if settings.live_results_signal_enabled:
-        interval_sec = max(2, int(settings.live_results_signal_interval_sec))
+        interval_sec = max(2, settings.live_results_signal_interval_sec)
         _register_job(
             job_fn=_scheduled_live_results_signal,
             trigger="interval",
@@ -351,7 +351,7 @@ def start_scheduler() -> None:
         )
 
     if settings.push_notifications_enabled and push_configured():
-        interval_sec = max(30, int(settings.push_match_alert_interval_sec))
+        interval_sec = max(30, settings.push_match_alert_interval_sec)
         _register_job(
             job_fn=_scheduled_push_match_alerts,
             trigger="interval",
@@ -363,7 +363,7 @@ def start_scheduler() -> None:
         )
 
     if settings.intel_snapshot_refresh_enabled:
-        interval_minutes = max(1, int(settings.intel_snapshot_refresh_interval_minutes))
+        interval_minutes = max(1, settings.intel_snapshot_refresh_interval_minutes)
         _register_job(
             job_fn=_scheduled_refresh_intel_snapshots,
             trigger="interval",
@@ -387,7 +387,7 @@ def start_scheduler() -> None:
         )
 
     if settings.automation_regional_enabled and settings.automation_regional_halfday_scheduler_enabled:
-        interval_hours = max(1, int(settings.automation_regional_halfday_interval_hours))
+        interval_hours = max(1, settings.automation_regional_halfday_interval_hours)
         # A 12 h in-process timer restarted at zero on every deploy, so each deploy pushed the
         # refresh 12 h out. The tick itself skips until 12 h after the last run recorded in Redis
         # (which survives deploys), so check often and let it decide; first check soon after start.
@@ -407,7 +407,7 @@ def start_scheduler() -> None:
         )
 
     if settings.live_event_ingest_enabled:
-        interval_minutes = max(1, int(settings.live_event_ingest_interval_minutes))
+        interval_minutes = max(1, settings.live_event_ingest_interval_minutes)
         _register_job(
             job_fn=_scheduled_live_event_ingest,
             trigger="interval",
@@ -419,7 +419,7 @@ def start_scheduler() -> None:
         )
 
     if settings.ops_smoke_check_enabled:
-        interval_minutes = max(5, int(settings.ops_smoke_check_interval_minutes))
+        interval_minutes = max(5, settings.ops_smoke_check_interval_minutes)
         _register_job(
             job_fn=_scheduled_ops_smoke_check,
             trigger="interval",
@@ -431,7 +431,7 @@ def start_scheduler() -> None:
         )
 
     if settings.auto_scout_backfill_enabled:
-        interval_minutes = max(5, int(settings.auto_scout_backfill_interval_minutes))
+        interval_minutes = max(5, settings.auto_scout_backfill_interval_minutes)
         _register_job(
             job_fn=_scheduled_auto_scout_draft_backfill,
             trigger="interval",
@@ -442,7 +442,7 @@ def start_scheduler() -> None:
             misfire_grace_time=max(120, interval_minutes * 60),
         )
 
-    fail_startup = bool(settings.is_production_like) or bool(settings.strict_startup_env_validation)
+    fail_startup = settings.is_production_like or settings.strict_startup_env_validation
     if registration_failures:
         joined = "; ".join(registration_failures)
         message = f"Scheduler job registration failures: {joined}"
@@ -475,7 +475,7 @@ def stop_scheduler() -> None:
             _scheduler = None
 
 def _scheduled_cleanup_inactive_scouting_rooms() -> None:
-    interval_minutes = max(15, int(settings.scouting_rooms_cleanup_interval_minutes))
+    interval_minutes = max(15, settings.scouting_rooms_cleanup_interval_minutes)
     with _scheduled_job("cleanup_inactive_scouting_rooms", lock_ttl_sec=max(120, interval_minutes * 120)) as details:
         if details is None:
             return
@@ -498,7 +498,7 @@ def _scheduled_cleanup_inactive_scouting_rooms() -> None:
 def _scheduled_live_results_signal() -> None:
     from app.api.routes_matches import refresh_watched_live_results
 
-    interval_sec = max(2, int(settings.live_results_signal_interval_sec))
+    interval_sec = max(2, settings.live_results_signal_interval_sec)
     with _scheduled_job("live_results_signal", lock_ttl_sec=max(30, interval_sec * 6), quiet_skip=True) as details:
         if details is None:
             return
@@ -506,7 +506,7 @@ def _scheduled_live_results_signal() -> None:
 
 
 def _scheduled_push_match_alerts() -> None:
-    interval_sec = max(30, int(settings.push_match_alert_interval_sec))
+    interval_sec = max(30, settings.push_match_alert_interval_sec)
     with _scheduled_job(
         "push_match_alerts",
         lock_ttl_sec=max(60, interval_sec * 3),
@@ -523,7 +523,7 @@ def _scheduled_push_match_alerts() -> None:
         )
 
 def _scheduled_refresh_intel_snapshots() -> None:
-    interval_minutes = max(1, int(settings.intel_snapshot_refresh_interval_minutes))
+    interval_minutes = max(1, settings.intel_snapshot_refresh_interval_minutes)
     with _scheduled_job("refresh_intel_snapshots", lock_ttl_sec=max(120, interval_minutes * 120)) as details:
         if details is None:
             return
@@ -559,7 +559,7 @@ def _scheduled_cleanup_empty_workspaces() -> None:
 
 
 def _scheduled_live_event_ingest() -> None:
-    interval_minutes = max(1, int(settings.live_event_ingest_interval_minutes))
+    interval_minutes = max(1, settings.live_event_ingest_interval_minutes)
     # The lock outlives a slow run (many events plus one season replay) so runs never overlap.
     with _scheduled_job("live_event_ingest", lock_ttl_sec=max(600, interval_minutes * 4 * 60), use_db=True) as details:
         if details is None:
@@ -589,7 +589,7 @@ REGIONAL_FIRST_CHECK_DELAY_MINUTES = 2
 
 
 def _scheduled_regional_post_event_breakdowns() -> None:
-    interval_hours = max(1, int(settings.automation_regional_halfday_interval_hours))
+    interval_hours = max(1, settings.automation_regional_halfday_interval_hours)
     with _scheduled_job("regional_post_event_halfday", lock_ttl_sec=max(600, interval_hours * 2 * 3600), use_db=True) as details:
         if details is None:
             return
@@ -600,11 +600,11 @@ def _scheduled_regional_post_event_breakdowns() -> None:
         result = run_regional_automation_tick(
             season=season, db=db, force_tick=False,
             min_interval_minutes=interval_hours * 60,
-            include_out_of_region_events_for_in_region_teams=bool(settings.automation_regional_halfday_include_out_of_region_events),
-            include_ended_today=bool(settings.automation_regional_halfday_include_ended_today),
-            max_events=int(settings.automation_regional_max_events),
-            max_teams=int(settings.automation_regional_max_teams),
-            run_post_compute=bool(settings.automation_regional_run_post_compute),
+            include_out_of_region_events_for_in_region_teams=settings.automation_regional_halfday_include_out_of_region_events,
+            include_ended_today=settings.automation_regional_halfday_include_ended_today,
+            max_events=settings.automation_regional_max_events,
+            max_teams=settings.automation_regional_max_teams,
+            run_post_compute=settings.automation_regional_run_post_compute,
         )
         inner = (result.get("result") or {}) if isinstance(result, dict) else {}
         status = result.get("status") if isinstance(result, dict) else None
@@ -624,7 +624,7 @@ def _scheduled_regional_post_event_breakdowns() -> None:
         )
 
 def _scheduled_ops_smoke_check() -> None:
-    interval_minutes = max(5, int(settings.ops_smoke_check_interval_minutes))
+    interval_minutes = max(5, settings.ops_smoke_check_interval_minutes)
     with _scheduled_job("ops_smoke_check", lock_ttl_sec=max(120, interval_minutes * 120)) as details:
         if details is None:
             return
@@ -633,7 +633,7 @@ def _scheduled_ops_smoke_check() -> None:
         details.update(result if isinstance(result, dict) else {})
 
 def _scheduled_auto_scout_draft_backfill() -> None:
-    interval_minutes = max(5, int(settings.auto_scout_backfill_interval_minutes))
+    interval_minutes = max(5, settings.auto_scout_backfill_interval_minutes)
     with _scheduled_job(
         "auto_scout_draft_backfill",
         lock_ttl_sec=max(300, interval_minutes * 120),
@@ -644,9 +644,9 @@ def _scheduled_auto_scout_draft_backfill() -> None:
         db = details["_db"]
         result = backfill_missing_auto_scout_drafts(
             db,
-            max_runs=int(settings.auto_scout_backfill_max_runs),
-            max_drafts=int(settings.auto_scout_backfill_max_drafts),
-            lookback_hours=int(settings.auto_scout_backfill_lookback_hours),
+            max_runs=settings.auto_scout_backfill_max_runs,
+            max_drafts=settings.auto_scout_backfill_max_drafts,
+            lookback_hours=settings.auto_scout_backfill_lookback_hours,
         )
         details.update(
             runs_processed=int(result.get("runs_processed") or 0),

@@ -5,7 +5,7 @@ import { pitPhotoDisplayUrl, type PitScoutingEntry } from '../../api';
 import { MediaImage } from '../../components/ui/MediaImage';
 import { useFocusTrap } from '../../hooks/useFocusTrap';
 import { relativeFromTimestamp } from '../../pages/centerUtils';
-import { PIT_KEY_FIELDS, pitAnswerFor, pitAnswerSections, pitPhotoCount, pitTeamCenterPath } from './pitAnswers';
+import { PIT_KEY_FIELDS, pitAnswerFor, pitAnswerSections, pitPhotoCount, pitTeamCenterPath, type PitAnswer } from './pitAnswers';
 import styles from './PitSummary.module.css';
 import { usePitEntries } from './usePitEntries';
 
@@ -14,6 +14,19 @@ interface PitSummaryProps {
   eventKey: string;
   // The compact one is for small places: a few answers, a photo count and a way to the rest.
   variant?: 'full' | 'compact';
+}
+
+function AnswerList({ answers }: { answers: PitAnswer[] }) {
+  return (
+    <dl className={styles.list}>
+      {answers.map(({ field, text }) => (
+        <div key={field.key} className={styles.row}>
+          <dt>{field.label}</dt>
+          <dd>{text}</dd>
+        </div>
+      ))}
+    </dl>
+  );
 }
 
 function scoutedLine(entry: PitScoutingEntry): string | null {
@@ -121,14 +134,7 @@ export function PitSummary({ teamKey, eventKey, variant = 'full' }: PitSummaryPr
     return (
       <div className={styles.root} data-pit-summary="compact">
         {answers.length > 0 ? (
-          <dl className={styles.list}>
-            {answers.map(({ field, text }) => (
-              <div key={field.key} className={styles.row}>
-                <dt>{field.label}</dt>
-                <dd>{text}</dd>
-              </div>
-            ))}
-          </dl>
+          <AnswerList answers={answers} />
         ) : (
           <p className={styles.meta}>No key answers yet.</p>
         )}
@@ -146,14 +152,7 @@ export function PitSummary({ teamKey, eventKey, variant = 'full' }: PitSummaryPr
       {sections.map((section) => (
         <section key={section.title} className={styles.section} aria-label={section.title}>
           <h4 className={styles.eyebrow}>{section.title}</h4>
-          <dl className={styles.list}>
-            {section.answers.map(({ field, text }) => (
-              <div key={field.key} className={styles.row}>
-                <dt>{field.label}</dt>
-                <dd>{text}</dd>
-              </div>
-            ))}
-          </dl>
+          <AnswerList answers={section.answers} />
         </section>
       ))}
       {sections.length === 0 ? <p className={styles.meta}>Visited, no answers yet.</p> : null}
