@@ -48,6 +48,7 @@ const RANKING_COLUMNS: TableColumn<RankingRow>[] = [
 import { metric, pct, TEAM_NUMBER_PLACEHOLDER } from './centerUtils';
 import { readMyTeamKey } from '../features/workspace/myTeam';
 import { parseTeamKey, teamNumberText } from '../utils/keys';
+import { buildEventPath } from '../utils/paths';
 
 /* ------------------------------------------------------------------ */
 /*  Constants                                                          */
@@ -325,7 +326,7 @@ export function DataVizPage() {
   const { search } = useLocation();
   // A desktop link shared to a phone keeps its event.
   const event = new URLSearchParams(search).get('event');
-  if (isMobile) return <Navigate to={event ? `/events?event=${encodeURIComponent(event)}` : '/events'} replace />;
+  if (isMobile) return <Navigate to={buildEventPath(event)} replace />;
   return <DataVizPageContent />;
 }
 

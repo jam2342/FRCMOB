@@ -22,12 +22,18 @@ type FieldShellProps = {
 // One wiring routine for every variant: the label points at the control, the
 // hint and error are announced through aria-describedby, and an error sets
 // aria-invalid. Getting this once is the whole point of the primitive.
-function useFieldWiring({ hint, error }: { hint?: string; error?: string }) {
+function useFieldWiring({ label, hint, error, required, className }: FieldShellProps) {
   const id = useId();
   const hintId = hint ? `${id}-hint` : undefined;
   const errorId = error ? `${id}-error` : undefined;
   const describedBy = [hintId, errorId].filter(Boolean).join(' ') || undefined;
-  return { id, hintId, errorId, describedBy, invalid: Boolean(error) };
+  return {
+    id,
+    hintId,
+    describedBy,
+    frame: { label, htmlFor: id, hint, hintId, error, errorId, required, className },
+    control: { id, required, 'aria-describedby': describedBy, 'aria-invalid': Boolean(error) || undefined },
+  };
 }
 
 // Exported for controls that aren't a plain input (the event picker), so their label matches.
@@ -89,25 +95,13 @@ export type FieldTextProps = FieldShellProps &
   Omit<InputHTMLAttributes<HTMLInputElement>, 'className' | 'required'>;
 
 export function FieldText({ label, hint, error, required, className, ...rest }: FieldTextProps) {
-  const { id, hintId, errorId, describedBy, invalid } = useFieldWiring({ hint, error });
+  const { frame, control } = useFieldWiring({ label, hint, error, required, className });
   return (
-    <FieldFrame
-      label={label}
-      htmlFor={id}
-      hint={hint}
-      hintId={hintId}
-      error={error}
-      errorId={errorId}
-      required={required}
-      className={className}
-    >
+    <FieldFrame {...frame}>
       <input
         {...rest}
-        id={id}
+        {...control}
         className={styles.control}
-        required={required}
-        aria-describedby={describedBy}
-        aria-invalid={invalid || undefined}
       />
     </FieldFrame>
   );
@@ -131,26 +125,13 @@ export function FieldSelect({
   children,
   ...rest
 }: FieldSelectProps) {
-  const { id, hintId, errorId, describedBy, invalid } = useFieldWiring({ hint, error });
+  const { frame, control } = useFieldWiring({ label, hint, error, required, className });
   return (
-    <FieldFrame
-      label={label}
-      htmlFor={id}
-      hint={hint}
-      hintId={hintId}
-      error={error}
-      errorId={errorId}
-      required={required}
-      badge={badge}
-      className={className}
-    >
+    <FieldFrame {...frame} badge={badge}>
       <select
         {...rest}
-        id={id}
+        {...control}
         className={cx(styles.control, styles.select)}
-        required={required}
-        aria-describedby={describedBy}
-        aria-invalid={invalid || undefined}
       >
         {children}
       </select>
@@ -171,25 +152,13 @@ export function FieldTextarea({
   className,
   ...rest
 }: FieldTextareaProps) {
-  const { id, hintId, errorId, describedBy, invalid } = useFieldWiring({ hint, error });
+  const { frame, control } = useFieldWiring({ label, hint, error, required, className });
   return (
-    <FieldFrame
-      label={label}
-      htmlFor={id}
-      hint={hint}
-      hintId={hintId}
-      error={error}
-      errorId={errorId}
-      required={required}
-      className={className}
-    >
+    <FieldFrame {...frame}>
       <textarea
         {...rest}
-        id={id}
+        {...control}
         className={cx(styles.control, styles.textarea)}
-        required={required}
-        aria-describedby={describedBy}
-        aria-invalid={invalid || undefined}
       />
     </FieldFrame>
   );
@@ -235,7 +204,7 @@ export function FieldStepper({
   feedback = false,
   inline = false,
 }: FieldStepperProps) {
-  const { id, hintId, errorId, describedBy, invalid } = useFieldWiring({ hint, error });
+  const wiring = useFieldWiring({ label, hint, error, required, className: inline ? styles.inlineStepperField : className });
   const subject = name ?? label ?? 'value';
   const [bursts, setBursts] = useState<StepperBurst[]>([]);
   const [pulse, setPulse] = useState({ count: 0, up: true });
@@ -269,18 +238,8 @@ export function FieldStepper({
       ? (pulse.count % 2 ? styles.popUpA : styles.popUpB)
       : (pulse.count % 2 ? styles.popDownA : styles.popDownB);
 
-  const frame = (
-    <FieldFrame
-      label={label}
-      htmlFor={id}
-      hint={hint}
-      hintId={hintId}
-      error={error}
-      errorId={errorId}
-      required={required}
-      badge={badge}
-      className={cx(inline && styles.inlineStepperField, inline ? undefined : className)}
-    >
+  const field = (
+    <FieldFrame {...wiring.frame} badge={badge}>
       <div className={styles.stepper}>
         <button
           type="button"
@@ -293,7 +252,7 @@ export function FieldStepper({
           {step === 1 ? '−' : `−${step}`}
         </button>
         <input
-          id={id}
+          {...wiring.control}
           type="number"
           inputMode="numeric"
           className={cx(styles.stepperValue, pulseClass)}
@@ -302,8 +261,6 @@ export function FieldStepper({
           max={max}
           step={step}
           disabled={disabled}
-          aria-describedby={describedBy}
-          aria-invalid={invalid || undefined}
           onChange={(event) => {
             const raw = event.target.value;
             // `Number('')` is 0, not NaN. Without this guard a scout clearing
@@ -337,7 +294,7 @@ export function FieldStepper({
     </FieldFrame>
   );
   // The host is the size container: a field can't query its own width.
-  return inline ? <div className={cx(styles.inlineStepperHost, className)}>{frame}</div> : frame;
+  return inline ? <div className={cx(styles.inlineStepperHost, className)}>{field}</div> : field;
 }
 
 /* ── Toggle ─────────────────────────────────────────────────────────── */

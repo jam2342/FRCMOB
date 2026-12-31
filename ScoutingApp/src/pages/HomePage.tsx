@@ -16,13 +16,11 @@ import type {
   EventSearchItem,
 } from '../api';
 import {
-  asRecord,
-  buildMatchCenterPath,
   CURRENT_SEASON_YEAR,
   FALLBACK_SEASON_YEAR,
   isTransientAbortLikeError,
-  liveTimerLabel, matchStartTime,
-  parseNumber,
+  liveTimerLabel,
+  matchStartTime,
   relativeFromTimestamp,
 } from './centerUtils';
 import {
@@ -55,7 +53,7 @@ import { Button, Stat } from '../components/ui/primitives';
 import { usePageClock } from '../hooks/usePageClock';
 import { usePageVisibility } from '../hooks/usePageVisibility';
 import { useSingleFlightPolling, type SingleFlightPollReason } from '../hooks/useSingleFlightPolling';
-import { HomeEventInfo, type HomeRankingRow } from './HomeEventInfo';
+import { HomeEventInfo } from './HomeEventInfo';
 import { HomeMatchRow } from './HomeMatchRow';
 import { navigateWithTransition } from '../utils/viewTransition';
 import { AwayBanner } from '../features/awaySummary/AwayBanner';
@@ -65,13 +63,14 @@ import styles from './HomePage.module.css';
 import { readMyTeamKey } from '../features/workspace/myTeam';
 import { type EventDateRange, normalizeDateRange, matchesCalendarDisplayYear, shiftMonthToken } from './eventCalendar';
 import { storageGet, storageSet } from '../platform/safeStorage';
-import { MISSING } from '../utils/formatValue';
 import { SegmentedTabs } from '../components/ui/SegmentedTabs';
 import { eventKeyFromMatchKey, normalizeKey } from '../utils/keys';
 import { findNextLiveMatch, matchState } from '../utils/matchStatus';
 import { localDayFromToken, localDayStart, localDayToken, shiftLocalDay, utcMonthToken } from '../utils/localDay';
 import { prefersReducedMotion } from '../platform/media';
 import { messageOf } from '../utils/messageOf';
+import { parseRankingRows } from '../utils/rankings';
+import { buildEventPath, buildMatchCenterPath, buildTeamCenterPath } from '../utils/paths';
 
 const HOME_EVENT_VIEW_PREFS_STORAGE = 'scouting_home_event_view_prefs_v1';
 const HOME_MOBILE_AUTO_EVENT_GUARD_STORAGE = 'scouting_home_mobile_auto_event_guard_v1';
@@ -1071,42 +1070,7 @@ export function HomePage() {
   }, [nextLiveHomeMatch, nowMs, scheduleByEvent]);
 
 
-  const eventRankingRows = useMemo(() => {
-    const payload = asRecord(selectedEventRankings?.rankings);
-    const rows = Array.isArray(payload?.rankings) ? payload.rankings : [];
-
-    return rows
-      .map((item) => {
-        const row = asRecord(item);
-        if (!row) return null;
-        const teamKey = typeof row.team_key === 'string' ? row.team_key.toLowerCase() : '';
-        if (!teamKey) return null;
-        const record = asRecord(row.record);
-        const teamNumberFromRecord = parseNumber(row.team_number);
-        const match = /^frc(\d+)$/i.exec(teamKey);
-        const parsedFromKey = match ? Number(match[1]) : 0;
-
-        return {
-          team_key: teamKey,
-          team_number: teamNumberFromRecord ?? parsedFromKey,
-          nickname: typeof row.nickname === 'string' ? row.nickname : teamKey,
-          rank: parseNumber(row.rank),
-          record:
-            record && (record.wins !== undefined || record.losses !== undefined || record.ties !== undefined)
-              ? `${parseNumber(record.wins) ?? 0}-${parseNumber(record.losses) ?? 0}-${parseNumber(record.ties) ?? 0}`
-              : MISSING,
-        } satisfies HomeRankingRow;
-      })
-      .filter((row): row is HomeRankingRow => Boolean(row))
-      .sort((a, b) => {
-        const rankA = a.rank ?? Number.POSITIVE_INFINITY;
-        const rankB = b.rank ?? Number.POSITIVE_INFINITY;
-        if (rankA !== rankB) return rankA - rankB;
-        return a.team_number - b.team_number;
-      });
-  }, [selectedEventRankings]);
-
-  const leaderboardRows = useMemo(() => eventRankingRows.slice(0, 8), [eventRankingRows]);
+  const leaderboardRows = useMemo(() => parseRankingRows(selectedEventRankings?.rankings).slice(0, 8), [selectedEventRankings]);
 
   const myTeamKey = readMyTeamKey();
 
@@ -1121,10 +1085,7 @@ export function HomePage() {
   }
 
   function openTeamCenter(teamKey: string, eventKey: string) {
-    const params = new URLSearchParams();
-    params.set('team', teamKey);
-    if (eventKey) params.set('event', eventKey);
-    navigate(`/team-center?${params.toString()}`);
+    navigate(buildTeamCenterPath(teamKey, eventKey));
   }
 
   function toggleEventExpanded(eventKey: string) {
@@ -1159,7 +1120,7 @@ export function HomePage() {
       <section className={styles.eventLinks}>
         <h3>{title}</h3>
         {events.map((event) => (
-          <Link key={event.event_key} className={styles.eventLink} to={`/events?event=${encodeURIComponent(event.event_key)}&tab=schedule`}>
+          <Link key={event.event_key} className={styles.eventLink} to={buildEventPath(event.event_key, 'schedule')}>
             <strong>{event.name}</strong>
             <span>{[eventDates(event), eventLocationLabel(event)].filter(Boolean).join(', ')}</span>
             <ChevronRightIcon className="icon-inline" />
@@ -1338,7 +1299,7 @@ export function HomePage() {
                 <header className={styles.eventHead}>
                   <div>
                     <h3>
-                      <Link className="entity-link" to={`/events?event=${encodeURIComponent(section.event_key)}&tab=schedule`}>{section.event_name}</Link>
+                      <Link className="entity-link" to={buildEventPath(section.event_key, 'schedule')}>{section.event_name}</Link>
                     </h3>
                     {section.location ? <p>{section.location}</p> : null}
                   </div>
@@ -1377,7 +1338,7 @@ export function HomePage() {
 
       {!isMobileLayout && (shownInfoEventKey || !daySettled) ? (
         <aside data-tour="home-leaderboard" className={styles.side} aria-label="Event info">
-          <h3>{shownInfoEventKey ? <Link className="entity-link" to={`/events?event=${encodeURIComponent(shownInfoEventKey)}`}>{infoEventName}</Link> : 'Event info'}</h3>
+          <h3>{shownInfoEventKey ? <Link className="entity-link" to={buildEventPath(shownInfoEventKey)}>{infoEventName}</Link> : 'Event info'}</h3>
           {eventInfo}
         </aside>
       ) : null}

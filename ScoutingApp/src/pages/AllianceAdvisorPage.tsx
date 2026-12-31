@@ -34,7 +34,8 @@ import styles from './AllianceAdvisorPage.module.css';
 import { plainSignalLabel } from './teamCenterOfficial';
 import { teamsFromParam } from './allianceBuilder';
 import { metric, pct } from './centerUtils';
-import { normalizeKey, teamDisplayNumber, teamNumberText } from '../utils/keys';
+import { normalizeKey, teamLabel, teamNumberText } from '../utils/keys';
+import { buildTeamCenterPath } from '../utils/paths';
 
 /* ------------------------------------------------------------------ */
 /*  Constants                                                         */
@@ -51,12 +52,8 @@ type EventTeam = PoolTeam;
 /*  Helpers                                                           */
 /* ------------------------------------------------------------------ */
 
-function teamLabel(teamKey: string, teams: EventTeam[]): string {
-  const team = teams.find((t) => t.team_key === teamKey);
-  if (!team) {
-    return `#${teamNumberText(teamKey)}`;
-  }
-  return team.nickname ? `#${teamDisplayNumber(team)} ${team.nickname}` : `#${teamDisplayNumber(team)}`;
+function labelOf(teamKey: string, teams: EventTeam[]): string {
+  return teamLabel(teams.find((team) => team.team_key === teamKey) ?? { team_key: teamKey });
 }
 
 // Returns a class, not a colour. The old version returned
@@ -234,10 +231,7 @@ export function AllianceAdvisorPage() {
   // Memoised because the table columns depend on it; a fresh function each
   // render would rebuild every column definition on every keystroke.
   const openTeamCenter = useCallback((teamKey: string) => {
-    const params = new URLSearchParams();
-    params.set('team', teamKey.toLowerCase());
-    if (eventKey) params.set('event', eventKey);
-    navigate(`/team-center?${params.toString()}`);
+    navigate(buildTeamCenterPath(teamKey, eventKey));
   }, [eventKey, navigate]);
 
   function handleEventSelect(key: string) {
@@ -294,7 +288,7 @@ export function AllianceAdvisorPage() {
         label: 'Team',
         render: (row) => (
           <button type="button" className={styles.teamLink} onClick={() => openTeamCenter(row.team_key)}>
-            {teamLabel(row.team_key, teamPool)}
+            {labelOf(row.team_key, teamPool)}
           </button>
         ),
       },
@@ -645,7 +639,7 @@ export function AllianceAdvisorPage() {
                             className={styles.teamLink}
                             onClick={() => openTeamCenter(team.team_key)}
                           >
-                            {teamLabel(team.team_key, teamPool)}
+                            {labelOf(team.team_key, teamPool)}
                           </button>
                         ),
                       },
@@ -664,7 +658,7 @@ export function AllianceAdvisorPage() {
                       {builderResult.teams.map((team) => (
                         <div key={team.team_key} className={styles.prosConsCard}>
                           <strong className={styles.prosConsTitle}>
-                            {teamLabel(team.team_key, teamPool)}
+                            {labelOf(team.team_key, teamPool)}
                           </strong>
                           {team.strengths.length > 0 ? (
                             <ul className={styles.prosList}>
@@ -729,7 +723,7 @@ function AllianceCard({
           onClick={() => onOpenTeam(captain)}
           title="Captain"
         >
-          <Chip tone="accent" dot>{teamLabel(captain, teams)}</Chip>
+          <Chip tone="accent" dot>{labelOf(captain, teams)}</Chip>
         </button>
         {picks.map((pick) => (
           <button
@@ -738,7 +732,7 @@ function AllianceCard({
             className={styles.chipButton}
             onClick={() => onOpenTeam(pick)}
           >
-            <Chip>{teamLabel(pick, teams)}</Chip>
+            <Chip>{labelOf(pick, teams)}</Chip>
           </button>
         ))}
       </div>

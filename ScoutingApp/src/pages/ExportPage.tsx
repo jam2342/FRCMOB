@@ -54,6 +54,7 @@ import { plainSignalLabel } from './teamCenterOfficial';
 import { useWorkspace } from '../features/workspace/useWorkspace';
 import { normalizeNoteTags } from '../features/scoutNotes/noteTags';
 import { messageOf } from '../utils/messageOf';
+import { rankingRowsOf } from '../utils/rankings';
 
 /* ------------------------------------------------------------------ */
 /*  Constants                                                          */
@@ -125,9 +126,7 @@ function ExportPageContent() {
     }
 
     if (results[2].status === 'fulfilled') {
-      const nestedRankings = results[2].value.rankings?.rankings;
-      const rankRows = Array.isArray(nestedRankings) ? nestedRankings as Record<string, unknown>[] : [];
-      setRankings(rankRows);
+      setRankings(rankingRowsOf(results[2].value.rankings));
     }
 
     const failedCount = results.filter((r) => r.status === 'rejected').length;

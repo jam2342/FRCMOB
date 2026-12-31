@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
-  buildMatchCenterPath,
   hasPointsSplit,
   isTransientAbortLikeError,
   liveTimerLabel,
 } from './centerUtils';
 import { eventKeyFromMatchKey, normalizeMatchKey, parseTeamKey } from '../utils/keys';
+import { buildMatchCenterPath } from '../utils/paths';
 
 describe('centerUtils', () => {
   it('normalizes team input consistently', () => {

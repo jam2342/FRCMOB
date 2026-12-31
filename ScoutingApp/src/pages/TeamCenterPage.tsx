@@ -1,5 +1,5 @@
 import { TEAM_NUMBER_PLACEHOLDER } from './centerUtils';
-import { breakdownFromIntel, previousSeasonFromIntel, previousSeasonText, ratingFromIntel, type PreviousSeasonRating, type TeamIntelBreakdown } from './teamIntel';
+import { type PreviousSeasonRating, type TeamIntelBreakdown, breakdownFromIntel, competitionsFromIntel, previousSeasonFromIntel, previousSeasonText, ratingFromIntel } from './teamIntel';
 import { RatingHistoryCard } from '../features/seasons/RatingHistoryCard';
 import { EmptyState } from '../components/ui/EmptyState';
 import { CountUp } from '../components/ui/CountUp';
@@ -94,6 +94,7 @@ import { MISSING } from '../utils/formatValue';
 import { eventKeyFromMatchKey, normalizeKey, normalizeMatchKey, parseTeamKey, teamNumberFromTeamKey, teamNumberText } from '../utils/keys';
 import { byScheduledTime } from '../utils/matchOrder';
 import { messageOf } from '../utils/messageOf';
+import { buildEventPath, buildMatchCenterPath } from '../utils/paths';
 
 const BASE_TEAM_TABS = ['overview', 'performance', 'events', 'media'] as const;
 /* titleizeKey turns 'events' into "Events", which is also the name of a
@@ -139,16 +140,6 @@ type TeamScheduleDifficultyRow = {
 };
 
 type ClimbCapabilityLevel = 'level1' | 'level2' | 'level3';
-
-type ClimbCapabilitySummary = {
-  best_level: ClimbCapabilityLevel | null;
-  best_level_label: string;
-  best_level_score_0_100: number | null;
-  level_counts: Record<ClimbCapabilityLevel, number>;
-  matches_with_level: number;
-  matches_with_success_no_level: number;
-  matches_considered: number;
-};
 
 const CLIMB_LEVEL_LABELS: Record<ClimbCapabilityLevel, string> = {
   level1: 'Level 1',
@@ -238,7 +229,7 @@ function extractClimbStatusToken(summary: Record<string, unknown> | null): unkno
 
 function summarizeClimbCapability(
   recentMatches: TeamIntelBreakdown['recent_matches'] | null | undefined,
-): ClimbCapabilitySummary {
+): ClimbLevelCapability {
   const levelCounts: Record<ClimbCapabilityLevel, number> = { level1: 0, level2: 0, level3: 0 };
   const rows = recentMatches || [];
   let matchesWithLevel = 0;
@@ -286,21 +277,6 @@ function summarizeClimbCapability(
 }
 
 
-
-function competitionsFromIntel(intel: Record<string, unknown>, teamKey: string): TeamCompetitionsResponse {
-  const competitions = asRecord(intel.competitions);
-  const registered = Array.isArray(competitions?.registered_events) ? competitions.registered_events : [];
-  return {
-    ok: true,
-    team_key: teamKey,
-    event_key: typeof intel.event_key === 'string' ? intel.event_key : null,
-    registration_year: parseNumber(competitions?.registration_year),
-    registered_events_count: parseNumber(competitions?.registered_events_count) ?? registered.length,
-    registered_events_source:
-      typeof competitions?.registered_events_source === 'string' ? competitions.registered_events_source : 'intel',
-    registered_events: registered as TeamCompetitionsResponse['registered_events'],
-  };
-}
 
 function humanizeFieldKey(key: string): string {
   return (
@@ -996,15 +972,6 @@ export function TeamCenterPage() {
     return baseRows.sort(byScheduledTime);
   }, [defaultEventEpa, eventEpaSpread, eventScheduleRows, eventTeamEpaByKey, schedulePredictions, selectedEventKey, selectedTeamKey]);
 
-  // Prepared for future display metrics; compute eagerly for warm cache paths.
-  useMemo(() => {
-    const values = scheduleRowsWithDifficulty
-      .map((row) => row.schedule_difficulty_0_10)
-      .filter((value) => Number.isFinite(value));
-    if (values.length === 0) return null;
-    return Number(meanNumber(values).toFixed(1));
-  }, [scheduleRowsWithDifficulty]);
-
   const sortedScheduleRowsWithDifficulty = useMemo(() => {
     const rows = [...scheduleRowsWithDifficulty];
     if (scheduleSortMode === 'hardest') {
@@ -1116,7 +1083,7 @@ export function TeamCenterPage() {
 
   const climbCapability = useMemo(
     () => {
-      const fromPayload = teamBreakdown?.climb_sources?.level_capability as ClimbLevelCapability | undefined;
+      const fromPayload = teamBreakdown?.climb_sources?.level_capability;
       if (fromPayload) {
         return {
           best_level: fromPayload.best_level,
@@ -1134,7 +1101,7 @@ export function TeamCenterPage() {
             Math.floor(fromPayload.matches_with_success_no_level ?? 0),
           ),
           matches_considered: Math.max(0, Math.floor(fromPayload.matches_considered ?? 0)),
-        } satisfies ClimbCapabilitySummary;
+        } satisfies ClimbLevelCapability;
       }
       return summarizeClimbCapability(teamBreakdown?.recent_matches);
     },
@@ -1290,24 +1257,21 @@ export function TeamCenterPage() {
   }
 
   function openEventCenter(eventKey: string) {
-    navigate(`/events?event=${eventKey.toLowerCase()}&tab=teams`);
+    navigate(buildEventPath(eventKey, 'teams'));
   }
 
   function openMatchCenter(matchKey: string) {
-    const normalizedMatchKey = normalizeMatchKey(matchKey, selectedEventKey);
-    const matchEventKey = eventKeyFromMatchKey(normalizedMatchKey) || selectedEventKey;
-    const params = new URLSearchParams();
-    if (normalizedMatchKey) params.set('match', normalizedMatchKey);
-    if (matchEventKey) params.set('event', matchEventKey);
+    const path = buildMatchCenterPath(selectedEventKey, matchKey);
+    const matchEventKey = eventKeyFromMatchKey(normalizeMatchKey(matchKey, selectedEventKey)) || selectedEventKey;
     if (!matchEventKey) {
-      navigate(`/match-center?${params.toString()}`);
+      navigate(path);
       return;
     }
     setSelectedEventKey(matchEventKey);
     setEventInput(matchEventKey);
     writeCenterContext({ eventKey: matchEventKey, sourcePath: '/team-center' });
     if (isMobileLayout) setMobileFinderOpen(false);
-    navigate(`/match-center?${params.toString()}`);
+    navigate(path);
   }
 
 
@@ -1379,7 +1343,7 @@ export function TeamCenterPage() {
           ) : null}
 
           <div className="center-actions-row">
-            <Link className="center-btn ghost" to={selectedEventKey ? `/events?event=${selectedEventKey}` : '/events'} title="Go to Events">
+            <Link className="center-btn ghost" to={buildEventPath(selectedEventKey)} title="Go to Events">
               <CalendarIcon className="icon-inline" /> This event
             </Link>
             {/* This used to open Match Center with no team, landing on an unrelated match.

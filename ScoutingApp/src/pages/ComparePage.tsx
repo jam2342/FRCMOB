@@ -1,6 +1,6 @@
-import { breakdownFromIntel, ratingFromIntel, type TeamIntelBreakdown } from './teamIntel';
+import { type TeamIntelBreakdown, breakdownFromIntel, competitionsFromIntel, ratingFromIntel } from './teamIntel';
 import { ratingRangeLabel } from './teamCenterOfficial';
-import { type FormEvent, type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { type FormEvent, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { PageViewBar } from '../components/PageViewBar';
 import { COMPARE_VIEWS, viewTitle } from '../components/pageViewBarConfig';
@@ -44,8 +44,10 @@ import { readStoredCenterContext, writeCenterContext } from '../layout/centerCon
 import { resolveTab } from './tabUtils';
 import { storageGet, storageSet, storageRemove } from '../platform/safeStorage';
 import { MISSING } from '../utils/formatValue';
-import { isTeamKey, normalizeKey, parseTeamKey, teamNumberFromTeamKey, teamNumberText } from '../utils/keys';
+import { isTeamKey, normalizeKey, parseTeamKey, teamLabel, teamNumberFromTeamKey, teamNumberText } from '../utils/keys';
 import { readStoredKeys } from '../utils/storedKeys';
+import { buildEventPath, buildTeamCenterPath } from '../utils/paths';
+import { useOverflowsBox } from '../hooks/useOverflowsBox';
 const COMPARE_STORAGE_KEYS = {
   event: 'scouting_compare_event_key',
   teams: 'scouting_compare_team_keys',
@@ -125,22 +127,6 @@ function emptyBundle(teamKey: string, eventKey: string): CompareTeamBundle {
 
 
 
-function competitionsFromIntel(intel: Record<string, unknown>, teamKey: string): TeamCompetitionsResponse | null {
-  const competitions = asRecord(intel.competitions);
-  if (!competitions) return null;
-  const registered = Array.isArray(competitions.registered_events) ? competitions.registered_events : [];
-  return {
-    ok: true,
-    team_key: teamKey,
-    event_key: typeof intel.event_key === 'string' ? intel.event_key : null,
-    registration_year: parseNumber(competitions.registration_year),
-    registered_events_count: parseNumber(competitions.registered_events_count) ?? registered.length,
-    registered_events_source:
-      typeof competitions.registered_events_source === 'string' ? competitions.registered_events_source : 'intel',
-    registered_events: registered as TeamCompetitionsResponse['registered_events'],
-  };
-}
-
 type AcrossTeam = { key: string; head: ReactNode };
 type AcrossRow = { key: string; label: string; cells: ReactNode[]; bestIdx?: number };
 
@@ -148,29 +134,7 @@ type AcrossRow = { key: string; label: string; cells: ReactNode[]; bestIdx?: num
 // don't fit the box, each team stacks into its own list of figures, and the table returns once
 // the box is wide enough again.
 function TeamsAcross({ teams, rows }: { teams: AcrossTeam[]; rows: AcrossRow[] }) {
-  const boxRef = useRef<HTMLDivElement | null>(null);
-  const neededRef = useRef(0);
-  const [stacked, setStacked] = useState(false);
-
-  useLayoutEffect(() => {
-    const box = boxRef.current;
-    if (!box) return undefined;
-    const measure = () => {
-      if (!stacked) {
-        if (box.scrollWidth > box.clientWidth + 1) {
-          neededRef.current = box.scrollWidth;
-          setStacked(true);
-        }
-      } else if (box.clientWidth >= neededRef.current) {
-        setStacked(false);
-      }
-    };
-    measure();
-    if (typeof ResizeObserver === 'undefined') return undefined;
-    const observer = new ResizeObserver(measure);
-    observer.observe(box);
-    return () => observer.disconnect();
-  }, [stacked, teams.length, rows.length]);
+  const { boxRef, overflows: stacked } = useOverflowsBox(true, `${teams.length}x${rows.length}`);
 
   if (stacked) {
     return (
@@ -610,7 +574,7 @@ export function ComparePage() {
       label: 'Team',
       render: (row) => (
         <button type="button" className="center-inline-link" onClick={() => openTeamCenter(row.team_key)}>
-          {row.breakdown?.team.nickname || row.team_key}
+          {row.breakdown?.team.nickname || `Team ${teamNumberText(row.team_key)}`}
         </button>
       ),
     },
@@ -881,10 +845,7 @@ export function ComparePage() {
   }
 
   function openTeamCenter(teamKey: string) {
-    const params = new URLSearchParams();
-    params.set('team', teamKey.toLowerCase());
-    if (selectedEventKey) params.set('event', selectedEventKey);
-    navigate(`/team-center?${params.toString()}`);
+    navigate(buildTeamCenterPath(teamKey, selectedEventKey));
   }
 
 
@@ -961,7 +922,7 @@ export function ComparePage() {
             <button type="button" className="center-btn ghost" onClick={clearCompare}>
               Clear
             </button>
-            <Link className="center-btn ghost" to={selectedEventKey ? `/events?event=${selectedEventKey}` : '/events'}>
+            <Link className="center-btn ghost" to={buildEventPath(selectedEventKey)}>
               Events
             </Link>
           </div>
@@ -1001,7 +962,7 @@ export function ComparePage() {
                     type="button"
                     key={`compare-pool-${team.team_key}`}
                     className={`event-picker-item ${selected ? 'active' : ''}`.trim()}
-                    title={`#${team.team_number} ${team.nickname || team.team_key}`}
+                    title={teamLabel(team)}
                     onClick={() => {
                       if (selected) {
                         removeCompareTeam(normalized);
@@ -1011,7 +972,7 @@ export function ComparePage() {
                     }}
                     >
                       <strong>
-                        #{team.team_number} {team.nickname || team.team_key}
+                        {teamLabel(team)}
                       </strong>
                       <small>
                         {/* `analyzed` counts official match rows, not scouting reports. */}
@@ -1166,7 +1127,7 @@ export function ComparePage() {
                     <span className="center-chip">Matches here: {row.rating?.matches_here ?? 0}</span>
                   </div>
                   <header>
-                    <h4><Link className="entity-link" to={`/team-center?${new URLSearchParams({ team: row.team_key, ...(selectedEventKey ? { event: selectedEventKey } : {}) })}`}>{row.breakdown?.team.nickname || row.team_key}</Link></h4>
+                    <h4><Link className="entity-link" to={buildTeamCenterPath(row.team_key, selectedEventKey)}>{row.breakdown?.team.nickname || `Team ${teamNumberText(row.team_key)}`}</Link></h4>
                     <small>Updated {relativeFromTimestamp(row.last_updated_at)}</small>
                   </header>
 

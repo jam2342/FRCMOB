@@ -23,7 +23,7 @@ import { SurfaceCard } from '../components/ui/SurfaceCard';
 import { useEventKeyParam } from '../hooks/useEventKeyParam';
 import { usePageVisibility } from '../hooks/usePageVisibility';
 import { useSingleFlightPolling } from '../hooks/useSingleFlightPolling';
-import { buildMatchCenterPath, metric, pct } from './centerUtils';
+import { metric, pct } from './centerUtils';
 import { MOBILE_LAYOUT_BREAKPOINT, useMobileLayout } from '../hooks/useMobileLayout';
 import { Stat, Table, type TableColumn } from '../components/ui/primitives';
 import styles from './MatchPredictionPage.module.css';
@@ -35,6 +35,7 @@ import { CustomMatchup } from '../features/predictions/CustomMatchup';
 import { teamNumberText } from '../utils/keys';
 import { eventHasMatchesInPlay, isMatchDone } from '../utils/matchStatus';
 import { byPlayOrder } from '../utils/matchOrder';
+import { buildMatchCenterPath } from '../utils/paths';
 
 /* ------------------------------------------------------------------ */
 /*  Constants & helpers                                                */

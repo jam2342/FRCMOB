@@ -15,6 +15,7 @@ import { type Mat3 } from './homography';
 import { type RawDetection } from './simpleTracker';
 import { useScreenWakeLock } from '../../hooks/useScreenWakeLock';
 import { messageOf } from '../../utils/messageOf';
+import { useCamera } from '../../hooks/useCamera';
 
 // Live match recorder: opens the back camera, samples frames at a target rate, runs the
 // in-browser detector on each, and emits a CapturedFrame (timestamp + detections + the
@@ -50,15 +51,13 @@ export function MatchRecorder({
   onRecordingChange,
   onBeforeCapture,
 }: Props) {
-  const videoRef = useRef<HTMLVideoElement | null>(null);
-  const streamRef = useRef<MediaStream | null>(null);
+  const { videoRef, open: openCamera, close: closeCamera } = useCamera();
   const detectorRef = useRef<Detector | null>(null);
   const workCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const recordingRef = useRef(false);
   const startTimeRef = useRef(0);
   const elapsedRecordingMsRef = useRef(0);
   const mountedRef = useRef(true);
-  const startRequestRef = useRef(0);
   const recordingRunRef = useRef(0);
   const loopTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const inferenceSamplesRef = useRef<number[]>([]);
@@ -102,12 +101,6 @@ export function MatchRecorder({
     loopTimeoutRef.current = null;
   }, []);
 
-  const releaseStream = useCallback(() => {
-    streamRef.current?.getTracks().forEach((t) => t.stop());
-    streamRef.current = null;
-    if (videoRef.current) videoRef.current.srcObject = null;
-  }, []);
-
   const stopCamera = useCallback(() => {
     if (recordingRef.current) {
       elapsedRecordingMsRef.current = Math.max(
@@ -115,13 +108,12 @@ export function MatchRecorder({
         performance.now() - startTimeRef.current,
       );
     }
-    startRequestRef.current += 1;
     recordingRunRef.current += 1;
     recordingRef.current = false;
     clearLoopTimeout();
-    releaseStream();
+    closeCamera();
     if (mountedRef.current) setRecording(false);
-  }, [clearLoopTimeout, releaseStream]);
+  }, [clearLoopTimeout, closeCamera]);
 
   // Recursive timed loop with an in-flight guard, so a slow inference back-pressures the
   // sampler instead of piling up overlapping runs.
@@ -192,7 +184,7 @@ export function MatchRecorder({
       loopTimeoutRef.current = null;
       void loop(runId);
     }, wait);
-  }, [confThreshold, onFrame, onTelemetry, resolvePose, stopCamera, targetFps]);
+  }, [confThreshold, onFrame, onTelemetry, resolvePose, stopCamera, targetFps, videoRef]);
 
   const start = useCallback(async () => {
     if (onBeforeCapture && !onBeforeCapture()) return;
@@ -202,37 +194,10 @@ export function MatchRecorder({
       setFrames(0);
       setDetections(0);
     }
-    const requestId = ++startRequestRef.current;
     setCameraError('');
-    const detector = await ensureDetector();
-    if (!mountedRef.current || startRequestRef.current !== requestId) return;
-    if (!detector) return;
-    if (!navigator.mediaDevices?.getUserMedia) {
-      if (mountedRef.current && startRequestRef.current === requestId) {
-        setCameraError('No camera on this device.');
-      }
-      return;
-    }
-    let stream: MediaStream | null = null;
     try {
-      stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: 'environment' },
-        audio: false,
-      });
-      if (!mountedRef.current || startRequestRef.current !== requestId) {
-        stream.getTracks().forEach((t) => t.stop());
-        return;
-      }
-      streamRef.current = stream;
-      if (videoRef.current) {
-        videoRef.current.srcObject = stream;
-        await videoRef.current.play();
-      }
-      if (!mountedRef.current || startRequestRef.current !== requestId) {
-        if (streamRef.current === stream) releaseStream();
-        else stream.getTracks().forEach((t) => t.stop());
-        return;
-      }
+      const opened = await openCamera({ prepare: async () => Boolean(await ensureDetector()) });
+      if (!opened) return;
       // Preserve a monotonic capture timeline when a scout pauses and resumes.
       startTimeRef.current = performance.now() - elapsedRecordingMsRef.current;
       const runId = recordingRunRef.current + 1;
@@ -241,13 +206,9 @@ export function MatchRecorder({
       setRecording(true);
       void loop(runId);
     } catch (err) {
-      if (streamRef.current === stream) releaseStream();
-      else stream?.getTracks().forEach((t) => t.stop());
-      if (mountedRef.current && startRequestRef.current === requestId) {
-        setCameraError(messageOf(err, 'Couldn\'t open the camera.'));
-      }
+      setCameraError(messageOf(err, 'Couldn\'t open the camera.'));
     }
-  }, [ensureDetector, loop, releaseStream, onBeforeCapture]);
+  }, [ensureDetector, loop, openCamera, onBeforeCapture]);
 
   useEffect(() => {
     mountedRef.current = true;

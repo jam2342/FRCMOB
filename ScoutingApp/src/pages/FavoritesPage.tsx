@@ -33,7 +33,6 @@ import { resolveTab } from './tabUtils';
 import { useSingleFlightPolling } from '../hooks/useSingleFlightPolling';
 import {
   asRecord,
-  buildMatchCenterPath,
   CURRENT_SEASON_YEAR,
   fmtDateShort,
   liveTimerLabel,
@@ -57,6 +56,7 @@ import { EmptyState } from '../components/ui/EmptyState';
 import { isEventKey, normalizeKey, parseTeamKey, teamNumberFromTeamKey, teamNumberText } from '../utils/keys';
 import { isMatchDone } from '../utils/matchStatus';
 import { byScheduledTime } from '../utils/matchOrder';
+import { buildEventPath, buildMatchCenterPath, buildTeamCenterPath } from '../utils/paths';
 
 type FavoritesTab = 'overview' | 'events' | 'teams';
 
@@ -661,10 +661,7 @@ export function FavoritesPage() {
   }
 
   function teamCenterPath(teamKey: string) {
-    const params = new URLSearchParams();
-    params.set('team', teamKey);
-    if (eventContextKey) params.set('event', eventContextKey);
-    return `/team-center?${params.toString()}`;
+    return buildTeamCenterPath(teamKey, eventContextKey);
   }
 
   const renderEventCards = (
@@ -678,7 +675,7 @@ export function FavoritesPage() {
         return (
           <article key={`favorite-event-card-${card.event_key}`} className="favorites-item-card event">
             <header>
-              <strong><Link className="entity-link" to={`/events?event=${encodeURIComponent(card.event_key)}`}>{eventCardName(card)}</Link></strong>
+              <strong><Link className="entity-link" to={buildEventPath(card.event_key)}>{eventCardName(card)}</Link></strong>
             </header>
             <div className={styles.chipRow}>
               <Chip>{card.schedule_count == null ? 'Matches unavailable' : `${card.schedule_count} match${card.schedule_count === 1 ? '' : 'es'}`}</Chip>
@@ -725,7 +722,7 @@ export function FavoritesPage() {
             ) : null}
 
             <div className={styles.actions}>
-              <Link className="entity-link" to={`/events?event=${encodeURIComponent(card.event_key)}&tab=rankings`} aria-label={`Rankings for ${eventCardName(card)}`}>Rankings</Link>
+              <Link className="entity-link" to={buildEventPath(card.event_key, 'rankings')} aria-label={`Rankings for ${eventCardName(card)}`}>Rankings</Link>
               <Button size="sm" variant="quiet" onClick={() => removeFavoriteEvent(card.event_key)}>
                 Remove
               </Button>

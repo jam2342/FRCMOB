@@ -1,6 +1,7 @@
 import type { EventSearchItem, TeamSearchResponse } from '../../api';
 import { eventKeyFromMatchKey, teamNumberText } from '../../utils/keys';
 import { matchLabelFromKey } from '../../utils/matchLabel';
+import { buildEventPath, buildMatchCenterPath, buildTeamCenterPath } from '../../utils/paths';
 
 type TeamSearchItem = TeamSearchResponse['teams'][number];
 
@@ -71,8 +72,8 @@ export function buildPaletteItems(input: PaletteInput): PaletteItem[] {
   const query = input.query.trim();
   const lower = query.toLowerCase();
   const items: PaletteItem[] = [];
-  const teamRoute = (teamKey: string) => `/team-center?team=${teamKey}`;
-  const eventRoute = (eventKey: string) => `/events?event=${eventKey}`;
+  const teamRoute = (teamKey: string) => buildTeamCenterPath(teamKey);
+  const eventRoute = (eventKey: string) => buildEventPath(eventKey);
 
   if (!query) {
     for (const eventKey of input.recentEvents.slice(0, 3)) {
@@ -93,7 +94,7 @@ export function buildPaletteItems(input: PaletteInput): PaletteItem[] {
     const eventKey = eventKeyFromMatchKey(matchKey) ?? '';
     items.push({
       id: `match-${matchKey}`, group: 'Matches', label: matchLabelFromKey(matchKey) ?? matchKey.toUpperCase(), detail: input.eventName(eventKey),
-      to: `/match-center?event=${eventKey}&match=${matchKey}`,
+      to: buildMatchCenterPath(eventKey, matchKey),
     });
   }
 

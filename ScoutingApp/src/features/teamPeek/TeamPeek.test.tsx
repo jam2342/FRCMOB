@@ -48,7 +48,7 @@ it('opens on a mouse hover after a short pause, and links to the team', async ()
   expect(screen.getByRole('dialog')).toHaveTextContent('171.3');
   expect(screen.getByRole('dialog')).toHaveTextContent('88.4');
   fireEvent.click(screen.getByRole('button', { name: 'Open team' }));
-  expect(screen.getByText('at /team-center?event=2026cmptx&team=frc254')).toBeInTheDocument();
+  expect(screen.getByText('at /team-center?team=frc254&event=2026cmptx')).toBeInTheDocument();
 });
 
 it('a quick mouse pass does not open it', async () => {

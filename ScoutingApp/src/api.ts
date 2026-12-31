@@ -47,6 +47,7 @@ import {
 } from './features/workspace/workspaceSession';
 import { isTeamKey, normalizeKey, teamNumberText } from "./utils/keys";
 import { saveStorageText, storageText } from "./platform/safeStorage";
+import { mergeEventLists } from "./utils/mergeEventLists";
 const DEFAULT_GET_CACHE_TTL_MS = Number(import.meta.env.VITE_API_CACHE_TTL_MS || 8000);
 const DEFAULT_GET_STALE_WHILE_REVALIDATE_MS = Number(import.meta.env.VITE_API_STALE_WHILE_REVALIDATE_MS || 45000);
 // How long saved responses stay usable offline (labelled as saved data, never as fresh).
@@ -1991,12 +1992,25 @@ async function apiFetch(input: string, init?: ApiFetchInit): Promise<Response> {
   }
 }
 
+// The only places an answer becomes typed data or an error people can read, and a
+// payload becomes a request body.
+async function readJson<T>(res: Response): Promise<T> {
+  if (!res.ok) throw new Error(await readError(res));
+  return (await res.json()) as T;
+}
+
+async function apiJson<T>(url: string, init?: ApiFetchInit): Promise<T> {
+  return readJson<T>(await apiFetch(url, init));
+}
+
+function jsonBody(payload: unknown): { headers: Record<string, string>; body: string } {
+  return { headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) };
+}
+
 export async function getApiHealth(): Promise<ApiHealthResponse> {
   // Server settings (read-only mode, write auth), not liveness: that is
   // useOnlineStatus's own uncached ping.
-  const res = await apiFetch(`${API}/health`, _cacheRequestOptions(undefined, { cacheTtlMs: 5 * 60_000 }));
-  if (!res.ok) throw new Error(await readError(res));
-  return (await res.json()) as ApiHealthResponse;
+  return apiJson<ApiHealthResponse>(`${API}/health`, _cacheRequestOptions(undefined, { cacheTtlMs: 5 * 60_000 }));
 }
 
 export async function createAdminSession(
@@ -2015,8 +2029,7 @@ export async function createAdminSession(
   const normalizedTtl = Math.max(60, Math.min(86400, Math.round(ttlSec)));
   const res = await apiFetch(`${API}/maintenance/admin/session`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
+    ...jsonBody({
       admin_api_key: key,
       ttl_sec: normalizedTtl,
     }),
@@ -2041,13 +2054,11 @@ export async function createAdminSession(
 
 export async function getOpsDashboard(sampleDays: number = 14): Promise<OpsDashboardResponse> {
   const normalized = Math.max(1, Math.min(90, Math.round(sampleDays)));
-  const res = await apiFetch(`${API}/maintenance/ops/dashboard?sample_days=${normalized}`, {
+  return apiJson<OpsDashboardResponse>(`${API}/maintenance/ops/dashboard?sample_days=${normalized}`, {
     method: "GET",
     bypassCache: true,
     cacheTtlMs: 0,
   });
-  if (!res.ok) throw new Error(await readError(res));
-  return (await res.json()) as OpsDashboardResponse;
 }
 
 export async function ingestEvent(eventKey: string): Promise<{
@@ -2067,9 +2078,7 @@ export async function ingestEvent(eventKey: string): Promise<{
     count?: number;
   };
 }> {
-  const res = await apiFetch(`${API}/events/${encodeURIComponent(eventKey)}/ingest`, { method: "POST" });
-  if (!res.ok) throw new Error(await readError(res));
-  return (await res.json()) as {
+  return apiJson<{
     ok: boolean;
     event_key: string;
     teams: number;
@@ -2085,7 +2094,7 @@ export async function ingestEvent(eventKey: string): Promise<{
       model_version?: string | null;
       count?: number;
     };
-  };
+  }>(`${API}/events/${encodeURIComponent(eventKey)}/ingest`, { method: "POST" });
 }
 
 export async function searchEvents(query: string): Promise<EventSearchResponse> {
@@ -2096,39 +2105,30 @@ export async function searchEvents(query: string): Promise<EventSearchResponse> 
   const isYearQuery = /^\d{4}$/.test(q);
   const limit = isYearQuery ? "700" : q.length >= 5 ? "220" : "100";
   const params = new URLSearchParams({ q, limit });
-  const res = await apiFetch(
+  return apiJson<EventSearchResponse>(
     `${API}/events/search?${params.toString()}`,
     _cacheRequestOptions(undefined, {
       cacheTtlMs: SEARCH_CACHE_TTL_MS,
       staleWhileRevalidateMs: SEARCH_CACHE_TTL_MS * 2,
     }),
   );
-  if (!res.ok) throw new Error(await readError(res));
-  return (await res.json()) as EventSearchResponse;
 }
 
-function mergeSuggestedFallbackEventLists(
-  ...lists: EventSearchItem[][]
-): EventSearchItem[] {
-  const byKey = new Map<string, EventSearchItem>();
-  for (const list of lists) {
-    for (const event of list || []) {
-      const key = normalizeKey(event.event_key);
-      if (!key) continue;
-      if (!byKey.has(key)) {
-        byKey.set(key, event);
-        continue;
-      }
-      const previous = byKey.get(key)!;
-      byKey.set(key, {
-        ...previous,
-        ...event,
-        start_date: event.start_date || previous.start_date,
-        end_date: event.end_date || previous.end_date,
-      });
-    }
+// Two seasons' events by search alone, for when the suggested list can't answer.
+export async function searchSeasonEvents(preferredYear: number, fallbackYear: number, limit: number): Promise<EventSearchItem[]> {
+  const [preferred, fallback] = await Promise.allSettled([
+    searchEvents(String(preferredYear)),
+    searchEvents(String(fallbackYear)),
+  ]);
+  // Both failed: say so. An empty list read as "no events" and left Home on an empty
+  // day with nothing to retry.
+  if (preferred.status === "rejected" && fallback.status === "rejected") {
+    throw preferred.reason instanceof Error ? preferred.reason : new Error("Couldn't load events. Check your connection.");
   }
-  return Array.from(byKey.values());
+  return mergeEventLists(
+    preferred.status === "fulfilled" ? preferred.value.events || [] : [],
+    fallback.status === "fulfilled" ? fallback.value.events || [] : [],
+  ).slice(0, Math.max(1, limit));
 }
 
 async function loadSuggestedEventsSearchFallback(
@@ -2136,20 +2136,7 @@ async function loadSuggestedEventsSearchFallback(
   fallbackYear: number,
   limit: number,
 ): Promise<SuggestedEventsResponse> {
-  const [primarySearch, fallbackSearch] = await Promise.allSettled([
-    searchEvents(String(preferredYear)),
-    searchEvents(String(fallbackYear)),
-  ]);
-  // Both failed: say so. An empty list "ok: true" read as "no events" and left Home on
-  // an empty day with nothing to retry.
-  if (primarySearch.status === "rejected" && fallbackSearch.status === "rejected") {
-    throw primarySearch.reason instanceof Error ? primarySearch.reason : new Error("Couldn't load events. Check your connection.");
-  }
-  const merged = mergeSuggestedFallbackEventLists(
-    primarySearch.status === "fulfilled" ? primarySearch.value.events || [] : [],
-    fallbackSearch.status === "fulfilled" ? fallbackSearch.value.events || [] : [],
-  );
-  const events = merged.slice(0, Math.max(1, limit));
+  const events = await searchSeasonEvents(preferredYear, fallbackYear, limit);
   const selectedYear = events.some((event) => Number(event.year) === preferredYear)
     ? preferredYear
     : events.some((event) => Number(event.year) === fallbackYear)
@@ -2238,57 +2225,57 @@ export async function searchTeams(query: string, limit = 25): Promise<TeamSearch
     preferred_year: String(SEASON.year),
     fallback_year: String(SEASON.fallbackYear),
   });
-  const res = await apiFetch(
+  return apiJson<TeamSearchResponse>(
     `${API}/teams/search?${params.toString()}`,
     _cacheRequestOptions(undefined, {
       cacheTtlMs: SEARCH_CACHE_TTL_MS,
       staleWhileRevalidateMs: SEARCH_CACHE_TTL_MS * 2,
     }),
   );
-  if (!res.ok) throw new Error(await readError(res));
-  return (await res.json()) as TeamSearchResponse;
 }
 
-export async function getTeamRobotImage(
-  teamKey: string,
-  eventKey?: string,
-): Promise<TeamRobotImageResponse> {
+function teamMediaQuery(eventKey?: string): string {
   const params = new URLSearchParams({
     preferred_year: String(SEASON.year),
     fallback_year: String(SEASON.fallbackYear),
     v: TEAM_MEDIA_CACHE_VERSION,
   });
   if (eventKey) params.set("event_key", eventKey);
-  const res = await apiFetch(
-    `${API}/teams/${encodeURIComponent(teamKey)}/robot-image?${params.toString()}`,
-    _cacheRequestOptions(undefined, {
-      cacheTtlMs: STATIC_MEDIA_CACHE_TTL_MS,
-      staleWhileRevalidateMs: STATIC_MEDIA_CACHE_TTL_MS,
-    }),
-  );
-  if (!res.ok) throw new Error(await readError(res));
-  return (await res.json()) as TeamRobotImageResponse;
+  return params.toString();
 }
 
-export async function getTeamLogo(
-  teamKey: string,
-  eventKey?: string,
-): Promise<TeamLogoResponse> {
-  const params = new URLSearchParams({
-    preferred_year: String(SEASON.year),
-    fallback_year: String(SEASON.fallbackYear),
-    v: TEAM_MEDIA_CACHE_VERSION,
-  });
-  if (eventKey) params.set("event_key", eventKey);
-  const res = await apiFetch(
-    `${API}/teams/${encodeURIComponent(teamKey)}/logo?${params.toString()}`,
-    _cacheRequestOptions(undefined, {
-      cacheTtlMs: STATIC_MEDIA_CACHE_TTL_MS,
-      staleWhileRevalidateMs: STATIC_MEDIA_CACHE_TTL_MS,
-    }),
-  );
-  if (!res.ok) throw new Error(await readError(res));
-  return (await res.json()) as TeamLogoResponse;
+const TEAM_MEDIA_FETCH = {
+  cacheTtlMs: STATIC_MEDIA_CACHE_TTL_MS,
+  staleWhileRevalidateMs: STATIC_MEDIA_CACHE_TTL_MS,
+};
+
+export function getTeamRobotImage(teamKey: string, eventKey?: string): Promise<TeamRobotImageResponse> {
+  return apiJson(`${API}/teams/${encodeURIComponent(teamKey)}/robot-image?${teamMediaQuery(eventKey)}`, _cacheRequestOptions(undefined, TEAM_MEDIA_FETCH));
+}
+
+export function getTeamLogo(teamKey: string, eventKey?: string): Promise<TeamLogoResponse> {
+  return apiJson(`${API}/teams/${encodeURIComponent(teamKey)}/logo?${teamMediaQuery(eventKey)}`, _cacheRequestOptions(undefined, TEAM_MEDIA_FETCH));
+}
+
+type AdminReadFlags = { auto_heal_ratings?: boolean; refresh?: boolean };
+
+// Team numbers, with the extra server work only an admin may ask for. Refused (the admin
+// session ran out): ask again for the plain numbers.
+async function getIntel<T>(url: string, params: URLSearchParams, flags: AdminReadFlags | undefined, init: ApiFetchInit): Promise<T> {
+  const read = (query: URLSearchParams) => apiFetch(`${url}?${query.toString()}`.replace(/\?$/, ''), init);
+  // Flags the server defaults to false go in the URL only when true, so equivalent
+  // requests share one cache entry (an offline pack missed pages that sent "=false").
+  const adminParams = new URLSearchParams(params);
+  if (clientAdminKeyAvailable()) {
+    if (flags?.auto_heal_ratings) adminParams.set("auto_heal_ratings", "true");
+    if (flags?.refresh) adminParams.set("refresh", "true");
+  }
+  const res = await read(adminParams);
+  if ((res.status === 401 || res.status === 403) && adminParams.toString() !== params.toString()) {
+    const plain = await read(params);
+    if (plain.ok) return readJson<T>(plain);
+  }
+  return readJson<T>(res);
 }
 
 export async function getTeamIntel(
@@ -2299,12 +2286,9 @@ export async function getTeamIntel(
     fallback_year?: number;
     include_tba?: boolean;
     allow_season_fallback?: boolean;
-    auto_heal_ratings?: boolean;
-    refresh?: boolean;
-  },
+  } & AdminReadFlags,
   requestOptions?: ApiRequestOptions,
 ): Promise<TeamIntelResponse> {
-  const canUseAdminReadFlags = clientAdminKeyAvailable();
   const params = new URLSearchParams();
   if (options?.event_key) params.set("event_key", options.event_key);
   if (typeof options?.preferred_year === "number") params.set("preferred_year", String(options.preferred_year));
@@ -2313,87 +2297,33 @@ export async function getTeamIntel(
   if (typeof options?.allow_season_fallback === "boolean") {
     params.set("allow_season_fallback", String(options.allow_season_fallback));
   }
-  // Flags the server defaults to false go in the URL only when true, so equivalent
-  // requests share one cache entry (an offline pack missed pages that sent "=false").
-  if (options?.auto_heal_ratings && canUseAdminReadFlags) params.set("auto_heal_ratings", "true");
-  if (options?.refresh && canUseAdminReadFlags) params.set("refresh", "true");
-  const makeSuffix = (query: URLSearchParams) => (query.toString() ? `?${query.toString()}` : "");
-  const resolvedRequestOptions = _cacheRequestOptions(requestOptions, {
+  return getIntel<TeamIntelResponse>(`${API}/teams/${encodeURIComponent(teamKey)}/intel`, params, options, _cacheRequestOptions(requestOptions, {
     cacheTtlMs: TEAM_INTEL_CACHE_TTL_MS,
     staleWhileRevalidateMs: TEAM_INTEL_CACHE_TTL_MS * 3,
-  });
-  let res = await apiFetch(`${API}/teams/${encodeURIComponent(teamKey)}/intel${makeSuffix(params)}`, resolvedRequestOptions);
-  if (
-    (res.status === 401 || res.status === 403) &&
-    ((params.get("auto_heal_ratings") || "").toLowerCase() === "true" ||
-      (params.get("refresh") || "").toLowerCase() === "true")
-  ) {
-    const fallbackParams = new URLSearchParams(params);
-    fallbackParams.delete("auto_heal_ratings");
-    fallbackParams.delete("refresh");
-    const fallbackRes = await apiFetch(
-      `${API}/teams/${encodeURIComponent(teamKey)}/intel${makeSuffix(fallbackParams)}`,
-      resolvedRequestOptions,
-    );
-    if (fallbackRes.ok) {
-      res = fallbackRes;
-    }
-  }
-  if (!res.ok) throw new Error(await readError(res));
-  return (await res.json()) as TeamIntelResponse;
+  }));
 }
 
 export async function getEventTeamsIntel(
   eventKey: string,
   options?: {
     include_tba?: boolean;
-    auto_heal_ratings?: boolean;
     include_season_fallback?: boolean;
     include_rating_details?: boolean;
     include_rating_signals?: boolean;
-    refresh?: boolean;
-  },
+  } & AdminReadFlags,
   requestOptions?: ApiRequestOptions,
 ): Promise<EventTeamsIntelResponse> {
-  const canUseAdminReadFlags = clientAdminKeyAvailable();
   const params = new URLSearchParams();
   if (typeof options?.include_tba === "boolean") params.set("include_tba", String(options.include_tba));
-  // Flags the server defaults to false go in the URL only when true, so equivalent
-  // requests share one cache entry (an offline pack missed pages that sent "=false").
-  if (options?.auto_heal_ratings && canUseAdminReadFlags) params.set("auto_heal_ratings", "true");
   if (typeof options?.include_season_fallback === "boolean") {
     params.set("include_season_fallback", String(options.include_season_fallback));
   }
   if (options?.include_rating_details) params.set("include_rating_details", "true");
   if (options?.include_rating_signals) params.set("include_rating_signals", "true");
-  if (options?.refresh && canUseAdminReadFlags) params.set("refresh", "true");
-  const makeSuffix = (query: URLSearchParams) => (query.toString() ? `?${query.toString()}` : "");
-  const resolvedRequestOptions = _cacheRequestOptions(requestOptions, {
+  return getIntel<EventTeamsIntelResponse>(`${API}/teams/event/${encodeURIComponent(eventKey)}/intel`, params, options, _cacheRequestOptions(requestOptions, {
     cacheTtlMs: EVENT_INTEL_CACHE_TTL_MS,
     staleWhileRevalidateMs: EVENT_INTEL_CACHE_TTL_MS * 3,
-  });
-  let res = await apiFetch(
-    `${API}/teams/event/${encodeURIComponent(eventKey)}/intel${makeSuffix(params)}`,
-    resolvedRequestOptions,
-  );
-  if (
-    (res.status === 401 || res.status === 403) &&
-    ((params.get("auto_heal_ratings") || "").toLowerCase() === "true" ||
-      (params.get("refresh") || "").toLowerCase() === "true")
-  ) {
-    const fallbackParams = new URLSearchParams(params);
-    fallbackParams.delete("auto_heal_ratings");
-    fallbackParams.delete("refresh");
-    const fallbackRes = await apiFetch(
-      `${API}/teams/event/${encodeURIComponent(eventKey)}/intel${makeSuffix(fallbackParams)}`,
-      resolvedRequestOptions,
-    );
-    if (fallbackRes.ok) {
-      res = fallbackRes;
-    }
-  }
-  if (!res.ok) throw new Error(await readError(res));
-  return (await res.json()) as EventTeamsIntelResponse;
+  }));
 }
 
 export async function getEventTeamsHistory(
@@ -2406,15 +2336,13 @@ export async function getEventTeamsHistory(
     history_limit: String(historyLimit),
     exclude_current_event: String(excludeCurrentEvent),
   });
-  const res = await apiFetch(
+  return apiJson<EventTeamsHistoryResponse>(
     `${API}/scouting/event/${encodeURIComponent(eventKey)}/teams/history?${params.toString()}`,
     _cacheRequestOptions(requestOptions, {
       cacheTtlMs: LONG_CONTEXT_CACHE_TTL_MS,
       staleWhileRevalidateMs: LONG_CONTEXT_CACHE_TTL_MS,
     }),
   );
-  if (!res.ok) throw new Error(await readError(res));
-  return (await res.json()) as EventTeamsHistoryResponse;
 }
 
 export async function getTeamBreakdown(
@@ -2427,15 +2355,13 @@ export async function getTeamBreakdown(
     track_limit: "1000",
   });
   if (eventKey) params.set("event_key", eventKey);
-  const res = await apiFetch(
+  return apiJson<TeamBreakdownResponse>(
     `${API}/scouting/team/${encodeURIComponent(teamKey)}/breakdown?${params.toString()}`,
     _cacheRequestOptions(undefined, {
       cacheTtlMs: TEAM_INTEL_CACHE_TTL_MS,
       staleWhileRevalidateMs: TEAM_INTEL_CACHE_TTL_MS * 2,
     }),
   );
-  if (!res.ok) throw new Error(await readError(res));
-  return (await res.json()) as TeamBreakdownResponse;
 }
 
 export async function getEventRatings(
@@ -2446,7 +2372,7 @@ export async function getEventRatings(
   // view=summary: no screen reads a rating's details or evidence, 2/3 of the payload.
   const params = new URLSearchParams({ refresh: String(refresh), view: "summary" });
   if (options?.includeTrend) params.set("include_trend", "true");
-  const res = await apiFetch(
+  return apiJson<EventRatingsResponse>(
     `${API}/scouting/event/${encodeURIComponent(eventKey)}/ratings?${params.toString()}`,
     _cacheRequestOptions(
       options?.bypassCache ? { bypassCache: true } : { showSavedMaxAgeMs: options?.showSavedMaxAgeMs },
@@ -2455,8 +2381,6 @@ export async function getEventRatings(
       staleWhileRevalidateMs: LONG_CONTEXT_CACHE_TTL_MS * 2,
     }),
   );
-  if (!res.ok) throw new Error(await readError(res));
-  return (await res.json()) as EventRatingsResponse;
 }
 
 // Live polling variant: always includes trend data and bypasses the long
@@ -2466,15 +2390,13 @@ export async function getEventRatingsLive(
   eventKey: string,
 ): Promise<EventRatingsResponse> {
   const params = new URLSearchParams({ refresh: "false", include_trend: "true", view: "summary" });
-  const res = await apiFetch(
+  return apiJson<EventRatingsResponse>(
     `${API}/scouting/event/${encodeURIComponent(eventKey)}/ratings?${params.toString()}`,
     // 2 s and no stale window: calls that overlap (the panel's first run, a page's own
     // load, a restart when the live flag flips) share one request, while polls (8 s at
     // the fastest) always get a fresh answer.
     _cacheRequestOptions(undefined, { cacheTtlMs: 2000, staleWhileRevalidateMs: 0 }),
   );
-  if (!res.ok) throw new Error(await readError(res));
-  return (await res.json()) as EventRatingsResponse;
 }
 
 /* Who is likely to be picked at alliance selection: a draft simulation on ratings and rank. */
@@ -2495,20 +2417,16 @@ export async function getSelectionModel(
     simulations: String(options.simulations),
     rank_source: options.rank_source ?? "auto",
   });
-  const res = await apiFetch(`${API}/events/${encodeURIComponent(eventKey)}/selection-model?${params.toString()}`, _cacheRequestOptions(undefined, {
+  return apiJson<SelectionModelResponse>(`${API}/events/${encodeURIComponent(eventKey)}/selection-model?${params.toString()}`, _cacheRequestOptions(undefined, {
     cacheTtlMs: EVENT_SCHEDULE_CACHE_TTL_MS,
   }));
-  if (!res.ok) throw new Error(await readError(res));
-  return (await res.json()) as SelectionModelResponse;
 }
 
 export async function getAllianceOutlook(eventKey: string, teamKeys: string[]): Promise<AllianceOutlookResponse> {
   const params = new URLSearchParams({ teams: teamKeys.join(',') });
-  const res = await apiFetch(`${API}/events/${encodeURIComponent(eventKey)}/alliance-outlook?${params.toString()}`, _cacheRequestOptions(undefined, {
+  return apiJson<AllianceOutlookResponse>(`${API}/events/${encodeURIComponent(eventKey)}/alliance-outlook?${params.toString()}`, _cacheRequestOptions(undefined, {
     cacheTtlMs: EVENT_SCHEDULE_CACHE_TTL_MS,
   }));
-  if (!res.ok) throw new Error(await readError(res));
-  return (await res.json()) as AllianceOutlookResponse;
 }
 
 export async function getEventSchedule(
@@ -2550,15 +2468,13 @@ export async function getEventSchedule(
   if (typeof options?.offset === "number") params.set("offset", String(options.offset));
   if (options?.ifModifiedSince) params.set("ifModifiedSince", options.ifModifiedSince);
   if (options?.onlyModifiedSince) params.set("onlyModifiedSince", options.onlyModifiedSince);
-  const res = await apiFetch(
+  const schedule = await apiJson<EventScheduleResponse>(
     withLiveVersion(`${API}/matches/event/${encodeURIComponent(eventKey)}/schedule?${params.toString()}`, [eventKey]),
     _cacheRequestOptions(requestOptions, {
       cacheTtlMs: EVENT_SCHEDULE_CACHE_TTL_MS,
       staleWhileRevalidateMs: EVENT_SCHEDULE_CACHE_TTL_MS * 3,
     }),
   );
-  if (!res.ok) throw new Error(await readError(res));
-  const schedule = (await res.json()) as EventScheduleResponse;
   noteLiveSchedule(eventKey, schedule.matches);
   return schedule;
 }
@@ -2622,15 +2538,13 @@ export async function getEventSchedules(
 }
 
 export async function getEventLiveStream(eventKey: string): Promise<EventLiveStreamResponse> {
-  const res = await apiFetch(
+  return apiJson<EventLiveStreamResponse>(
     `${API}/matches/event/${encodeURIComponent(eventKey)}/live-stream`,
     _cacheRequestOptions(undefined, {
       cacheTtlMs: LONG_CONTEXT_CACHE_TTL_MS,
       staleWhileRevalidateMs: LONG_CONTEXT_CACHE_TTL_MS * 3,
     }),
   );
-  if (!res.ok) throw new Error(await readError(res));
-  return (await res.json()) as EventLiveStreamResponse;
 }
 
 export async function getEventTeamLiveForm(
@@ -2645,15 +2559,13 @@ export async function getEventTeamLiveForm(
   if (typeof options?.form_window === "number") params.set("form_window", String(options.form_window));
   if (typeof options?.live_window_sec === "number") params.set("live_window_sec", String(options.live_window_sec));
   const suffix = params.toString() ? `?${params.toString()}` : "";
-  const res = await apiFetch(
+  return apiJson<EventTeamLiveFormResponse>(
     withLiveVersion(`${API}/matches/event/${encodeURIComponent(eventKey)}/team-live-form${suffix}`, [eventKey]),
     _cacheRequestOptions(requestOptions, {
       cacheTtlMs: EVENT_LIVE_FORM_CACHE_TTL_MS,
       staleWhileRevalidateMs: EVENT_LIVE_FORM_CACHE_TTL_MS * 3,
     }),
   );
-  if (!res.ok) throw new Error(await readError(res));
-  return (await res.json()) as EventTeamLiveFormResponse;
 }
 
 // The schedule with each match's prediction. The URL predates synergy's removal and is
@@ -2666,7 +2578,7 @@ export async function getEventPredictionSchedule(
     bypassCache?: boolean;
   },
 ): Promise<EventPredictionScheduleResponse> {
-  const res = await apiFetch(
+  return apiJson<EventPredictionScheduleResponse>(
     withLiveVersion(`${API}/events/${encodeURIComponent(eventKey)}/schedule-with-synergy`, [eventKey]),
     _cacheRequestOptions(
       options?.bypassCache ? { bypassCache: true } : { showSavedMaxAgeMs: options?.showSavedMaxAgeMs },
@@ -2675,8 +2587,6 @@ export async function getEventPredictionSchedule(
       staleWhileRevalidateMs: LONG_CONTEXT_CACHE_TTL_MS * 2,
     }),
   );
-  if (!res.ok) throw new Error(await readError(res));
-  return (await res.json()) as EventPredictionScheduleResponse;
 }
 
 export async function getEventAlliances(
@@ -2690,15 +2600,13 @@ export async function getEventAlliances(
   if (options?.ifModifiedSince) params.set("ifModifiedSince", options.ifModifiedSince);
   if (options?.onlyModifiedSince) params.set("onlyModifiedSince", options.onlyModifiedSince);
   const suffix = params.toString() ? `?${params.toString()}` : "";
-  const res = await apiFetch(
+  return apiJson<EventAlliancesResponse>(
     `${API}/matches/event/${encodeURIComponent(eventKey)}/alliances${suffix}`,
     _cacheRequestOptions(undefined, {
       cacheTtlMs: EVENT_SCHEDULE_CACHE_TTL_MS,
       staleWhileRevalidateMs: EVENT_SCHEDULE_CACHE_TTL_MS * 3,
     }),
   );
-  if (!res.ok) throw new Error(await readError(res));
-  return (await res.json()) as EventAlliancesResponse;
 }
 
 export type EventForecastTeam = {
@@ -2739,15 +2647,13 @@ export type EventForecastResponse = {
 /* The rest of the event played thousands of times from the team model: each team's
    expected rank and chances of the top 8, captaining, an alliance and the title. */
 export async function getEventForecast(eventKey: string, requestOptions?: ApiRequestOptions): Promise<EventForecastResponse> {
-  const res = await apiFetch(
+  return apiJson<EventForecastResponse>(
     `${API}/events/${encodeURIComponent(eventKey)}/forecast`,
     _cacheRequestOptions(requestOptions, {
       cacheTtlMs: EVENT_SCHEDULE_CACHE_TTL_MS,
       staleWhileRevalidateMs: EVENT_SCHEDULE_CACHE_TTL_MS * 3,
     }),
   );
-  if (!res.ok) throw new Error(await readError(res));
-  return (await res.json()) as EventForecastResponse;
 }
 
 export type PickValueCandidate = {
@@ -2792,23 +2698,19 @@ export type RatingHistoryResponse = { ok: boolean; team_key: string; seasons: Ra
 
 /* A team's FRCMOB ratings season by season; seasons are different games, listed apart. */
 export async function getTeamRatingHistory(teamKey: string): Promise<RatingHistoryResponse> {
-  const res = await apiFetch(`${API}/teams/${encodeURIComponent(teamKey)}/rating-history`, _cacheRequestOptions(undefined, {
+  return apiJson<RatingHistoryResponse>(`${API}/teams/${encodeURIComponent(teamKey)}/rating-history`, _cacheRequestOptions(undefined, {
     cacheTtlMs: LONG_CONTEXT_CACHE_TTL_MS,
     staleWhileRevalidateMs: LONG_CONTEXT_CACHE_TTL_MS * 2,
   }));
-  if (!res.ok) throw new Error(await readError(res));
-  return (await res.json()) as RatingHistoryResponse;
 }
 
 /* Who to pick next for an alliance of 1-2 teams: each candidate's chance to beat a
    strong alliance at the event with them. */
 export async function getPickValues(eventKey: string, teamKeys: string[], limit = 30): Promise<PickValuesResponse> {
   const params = new URLSearchParams({ teams: teamKeys.join(','), limit: String(limit) });
-  const res = await apiFetch(`${API}/events/${encodeURIComponent(eventKey)}/pick-values?${params.toString()}`, _cacheRequestOptions(undefined, {
+  return apiJson<PickValuesResponse>(`${API}/events/${encodeURIComponent(eventKey)}/pick-values?${params.toString()}`, _cacheRequestOptions(undefined, {
     cacheTtlMs: EVENT_SCHEDULE_CACHE_TTL_MS,
   }));
-  if (!res.ok) throw new Error(await readError(res));
-  return (await res.json()) as PickValuesResponse;
 }
 
 export interface EventMatchupResponse {
@@ -2829,11 +2731,9 @@ export interface EventMatchupResponse {
 // Any six teams at an event, predicted as if they played now (not a scheduled match).
 export async function getEventMatchup(eventKey: string, red: string[], blue: string[], playoff: boolean): Promise<EventMatchupResponse> {
   const params = new URLSearchParams({ red: red.join(','), blue: blue.join(','), playoff: String(playoff) });
-  const res = await apiFetch(`${API}/events/${encodeURIComponent(eventKey)}/matchup?${params.toString()}`, _cacheRequestOptions(undefined, {
+  return apiJson<EventMatchupResponse>(`${API}/events/${encodeURIComponent(eventKey)}/matchup?${params.toString()}`, _cacheRequestOptions(undefined, {
     cacheTtlMs: EVENT_SCHEDULE_CACHE_TTL_MS,
   }));
-  if (!res.ok) throw new Error(await readError(res));
-  return (await res.json()) as EventMatchupResponse;
 }
 
 export interface WhatIfRank {
@@ -2867,11 +2767,9 @@ export interface EventWhatIfResponse {
 // Where a team would finish the quals if it won or lost the matches given.
 export async function getEventWhatIf(eventKey: string, teamKey: string, wins: string[], losses: string[]): Promise<EventWhatIfResponse> {
   const params = new URLSearchParams({ team: teamKey, wins: wins.join(','), losses: losses.join(',') });
-  const res = await apiFetch(`${API}/events/${encodeURIComponent(eventKey)}/what-if?${params.toString()}`, _cacheRequestOptions(undefined, {
+  return apiJson<EventWhatIfResponse>(`${API}/events/${encodeURIComponent(eventKey)}/what-if?${params.toString()}`, _cacheRequestOptions(undefined, {
     cacheTtlMs: EVENT_SCHEDULE_CACHE_TTL_MS,
   }));
-  if (!res.ok) throw new Error(await readError(res));
-  return (await res.json()) as EventWhatIfResponse;
 }
 
 export interface HeadToHeadRecord { played: number; wins: number; losses: number; ties: number }
@@ -2902,11 +2800,9 @@ export interface HeadToHeadResponse {
 // Every match two teams played on the same alliance or against each other, any season.
 export async function getTeamHeadToHead(teamKey: string, otherKey: string): Promise<HeadToHeadResponse> {
   const params = new URLSearchParams({ other: otherKey });
-  const res = await apiFetch(`${API}/teams/${encodeURIComponent(teamKey)}/head-to-head?${params.toString()}`, _cacheRequestOptions(undefined, {
+  return apiJson<HeadToHeadResponse>(`${API}/teams/${encodeURIComponent(teamKey)}/head-to-head?${params.toString()}`, _cacheRequestOptions(undefined, {
     cacheTtlMs: EVENT_SCHEDULE_CACHE_TTL_MS,
   }));
-  if (!res.ok) throw new Error(await readError(res));
-  return (await res.json()) as HeadToHeadResponse;
 }
 
 export interface SeasonStoryMatch {
@@ -2943,14 +2839,10 @@ export interface SeasonStoryResponse {
 
 // A team's season event by event: finish, record, best match, rating.
 export async function getTeamSeasonStory(teamKey: string, season?: number): Promise<SeasonStoryResponse> {
-  const params = new URLSearchParams();
-  if (season) params.set('season', String(season));
-  const query = params.toString();
-  const res = await apiFetch(`${API}/teams/${encodeURIComponent(teamKey)}/season-story${query ? `?${query}` : ''}`, _cacheRequestOptions(undefined, {
+  const query = season ? `?season=${season}` : '';
+  return apiJson<SeasonStoryResponse>(`${API}/teams/${encodeURIComponent(teamKey)}/season-story${query}`, _cacheRequestOptions(undefined, {
     cacheTtlMs: EVENT_SCHEDULE_CACHE_TTL_MS,
   }));
-  if (!res.ok) throw new Error(await readError(res));
-  return (await res.json()) as SeasonStoryResponse;
 }
 
 export interface MatchPracticeResponse {
@@ -2975,59 +2867,49 @@ export interface MatchPracticeResponse {
 // Scout training: one robot in a played match and what the official result knows about it.
 export async function getMatchPractice(matchKey: string, teamKey: string): Promise<MatchPracticeResponse> {
   const params = new URLSearchParams({ team: teamKey });
-  const res = await apiFetch(`${API}/matches/${encodeURIComponent(matchKey)}/practice?${params.toString()}`, _cacheRequestOptions(undefined, {
+  return apiJson<MatchPracticeResponse>(`${API}/matches/${encodeURIComponent(matchKey)}/practice?${params.toString()}`, _cacheRequestOptions(undefined, {
     cacheTtlMs: EVENT_SCHEDULE_CACHE_TTL_MS,
   }));
-  if (!res.ok) throw new Error(await readError(res));
-  return (await res.json()) as MatchPracticeResponse;
 }
 
 export async function getSeasonAccuracy(season: number, requestOptions?: ApiRequestOptions): Promise<SeasonAccuracyResponse> {
-  const res = await apiFetch(
+  return apiJson<SeasonAccuracyResponse>(
     `${API}/seasons/${encodeURIComponent(String(season))}/accuracy`,
     _cacheRequestOptions(requestOptions, {
       cacheTtlMs: EVENT_SCHEDULE_CACHE_TTL_MS,
       staleWhileRevalidateMs: EVENT_SCHEDULE_CACHE_TTL_MS * 3,
     }),
   );
-  if (!res.ok) throw new Error(await readError(res));
-  return (await res.json()) as SeasonAccuracyResponse;
 }
 
 export async function getEventRankings(eventKey: string, requestOptions?: ApiRequestOptions): Promise<EventRankingsResponse> {
-  const res = await apiFetch(
+  return apiJson<EventRankingsResponse>(
     withLiveVersion(`${API}/events/${encodeURIComponent(eventKey)}/rankings`, [eventKey]),
     _cacheRequestOptions(requestOptions, {
       cacheTtlMs: EVENT_SCHEDULE_CACHE_TTL_MS,
       staleWhileRevalidateMs: EVENT_SCHEDULE_CACHE_TTL_MS * 3,
     }),
   );
-  if (!res.ok) throw new Error(await readError(res));
-  return (await res.json()) as EventRankingsResponse;
 }
 
 export async function getEventPredictions(eventKey: string, requestOptions?: ApiRequestOptions): Promise<EventPredictionsResponse> {
-  const res = await apiFetch(
+  return apiJson<EventPredictionsResponse>(
     `${API}/events/${encodeURIComponent(eventKey)}/predictions`,
     _cacheRequestOptions(requestOptions, {
       cacheTtlMs: LONG_CONTEXT_CACHE_TTL_MS,
       staleWhileRevalidateMs: LONG_CONTEXT_CACHE_TTL_MS * 2,
     }),
   );
-  if (!res.ok) throw new Error(await readError(res));
-  return (await res.json()) as EventPredictionsResponse;
 }
 
 export async function getEventAwards(eventKey: string, requestOptions?: ApiRequestOptions): Promise<EventAwardsResponse> {
-  const res = await apiFetch(
+  return apiJson<EventAwardsResponse>(
     `${API}/events/${encodeURIComponent(eventKey)}/awards`,
     _cacheRequestOptions(requestOptions, {
       cacheTtlMs: LONG_CONTEXT_CACHE_TTL_MS * 2,
       staleWhileRevalidateMs: LONG_CONTEXT_CACHE_TTL_MS * 4,
     }),
   );
-  if (!res.ok) throw new Error(await readError(res));
-  return (await res.json()) as EventAwardsResponse;
 }
 
 export type ScoutingRoomPresenceMember = {
@@ -3144,12 +3026,20 @@ export type ScoutingRoomKickMemberResponse = {
   leader_source?: string | null;
 };
 
-function withoutRoomAccessToken<T extends { room_access_token?: string }>(
-  payload: T,
-): Omit<T, "room_access_token"> {
-  const body = { ...payload } as T & { room_access_token?: string };
-  delete body.room_access_token;
-  return body as Omit<T, "room_access_token">;
+// The room token travels as a header, never in the body.
+function postToRoom<T>(
+  url: string,
+  { room_access_token, timeoutMs, ...body }: { room_access_token?: string; timeoutMs?: number },
+  defaultTimeoutMs?: number,
+): Promise<T> {
+  const post = jsonBody(body);
+  const token = String(room_access_token || "").trim();
+  return apiJson<T>(url, {
+    method: "POST",
+    ...post,
+    headers: token ? { ...post.headers, [ROOM_ACCESS_HEADER]: token } : post.headers,
+    timeoutMs: timeoutMs ?? defaultTimeoutMs,
+  });
 }
 
 export async function createOrJoinScoutingRoom(payload: {
@@ -3162,19 +3052,7 @@ export async function createOrJoinScoutingRoom(payload: {
   room_access_token?: string;
   timeoutMs?: number;
 }): Promise<ScoutingRoomStateResponse> {
-  const headers = new Headers({ "Content-Type": "application/json" });
-  if (payload.room_access_token) {
-    headers.set(ROOM_ACCESS_HEADER, String(payload.room_access_token || "").trim());
-  }
-  const body = withoutRoomAccessToken(payload);
-  const res = await apiFetch(`${API}/scouting/rooms`, {
-    method: "POST",
-    headers,
-    body: JSON.stringify(body),
-    timeoutMs: Math.max(2000, Math.floor(payload.timeoutMs ?? 25000)),
-  });
-  if (!res.ok) throw new Error(await readError(res));
-  return (await res.json()) as ScoutingRoomStateResponse;
+  return postToRoom<ScoutingRoomStateResponse>(`${API}/scouting/rooms`, payload, 25000);
 }
 
 export async function getScoutingRoomState(
@@ -3193,14 +3071,12 @@ export async function getScoutingRoomState(
   if (options?.client_id) params.set("client_id", String(options.client_id || "").trim());
   if (options?.presence_heartbeat) params.set("presence_heartbeat", "1");
   const roomAccessToken = String(options?.room_access_token || "").trim();
-  const res = await apiFetch(`${API}/scouting/rooms/${encodeURIComponent(roomKey)}?${params.toString()}`, {
+  return apiJson<ScoutingRoomStateResponse>(`${API}/scouting/rooms/${encodeURIComponent(roomKey)}?${params.toString()}`, {
     headers: roomAccessToken ? { [ROOM_ACCESS_HEADER]: roomAccessToken } : undefined,
     bypassCache: true,
     cacheTtlMs: 0,
     timeoutMs: Math.max(8000, Math.floor(options?.timeoutMs ?? 20000)),
   });
-  if (!res.ok) throw new Error(await readError(res));
-  return (await res.json()) as ScoutingRoomStateResponse;
 }
 
 // ── Team rooms: one room per workspace and event, found without a key ──
@@ -3242,16 +3118,13 @@ export type TeamRoomAssignmentChange = {
 };
 
 export async function ensureTeamRoom(eventKey: string, clientId?: string): Promise<TeamRoomEnsureResponse> {
-  const res = await apiFetch(`${API}/scouting/rooms/team`, {
+  const payload = await apiJson<TeamRoomEnsureResponse>(`${API}/scouting/rooms/team`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ event_key: normalizeKey(eventKey), client_id: clientId || undefined }),
+    ...jsonBody({ event_key: normalizeKey(eventKey), client_id: clientId || undefined }),
     bypassCache: true,
     cacheTtlMs: 0,
     timeoutMs: 20000,
   });
-  if (!res.ok) throw new Error(await readError(res));
-  const payload = (await res.json()) as TeamRoomEnsureResponse;
   // The keyed room code (socket, entries) still needs the room token.
   if (payload.access?.room_access_token && payload.room_key) {
     setStoredRoomAccessToken(payload.room_key, payload.access.room_access_token, payload.access.expires_at_unix);
@@ -3268,24 +3141,20 @@ export async function getTeamRoom(eventKey: string): Promise<TeamRoomSnapshot | 
     timeoutMs: 15000,
   });
   if (res.status === 404) return null;
-  if (!res.ok) throw new Error(await readError(res));
-  return (await res.json()) as TeamRoomSnapshot;
+  return readJson<TeamRoomSnapshot>(res);
 }
 
 export async function saveTeamRoomAssignments(
   eventKey: string,
   changes: TeamRoomAssignmentChange[],
 ): Promise<TeamRoomSnapshot> {
-  const res = await apiFetch(`${API}/scouting/rooms/team/${encodeURIComponent(normalizeKey(eventKey))}/assignments`, {
+  return apiJson<TeamRoomSnapshot>(`${API}/scouting/rooms/team/${encodeURIComponent(normalizeKey(eventKey))}/assignments`, {
     method: "PUT",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ changes }),
+    ...jsonBody({ changes }),
     bypassCache: true,
     cacheTtlMs: 0,
     timeoutMs: 30000,
   });
-  if (!res.ok) throw new Error(await readError(res));
-  return (await res.json()) as TeamRoomSnapshot;
 }
 
 export async function kickScoutingRoomMember(
@@ -3295,18 +3164,7 @@ export async function kickScoutingRoomMember(
     room_access_token?: string;
   },
 ): Promise<ScoutingRoomKickMemberResponse> {
-  const headers = new Headers({ "Content-Type": "application/json" });
-  if (payload.room_access_token) {
-    headers.set(ROOM_ACCESS_HEADER, String(payload.room_access_token || "").trim());
-  }
-  const body = withoutRoomAccessToken(payload);
-  const res = await apiFetch(`${API}/scouting/rooms/${encodeURIComponent(roomKey)}/kick`, {
-    method: "POST",
-    headers,
-    body: JSON.stringify(body),
-  });
-  if (!res.ok) throw new Error(await readError(res));
-  return (await res.json()) as ScoutingRoomKickMemberResponse;
+  return postToRoom<ScoutingRoomKickMemberResponse>(`${API}/scouting/rooms/${encodeURIComponent(roomKey)}/kick`, payload);
 }
 
 export async function addScoutingRoomSecondaryLeader(
@@ -3316,18 +3174,7 @@ export async function addScoutingRoomSecondaryLeader(
     room_access_token?: string;
   },
 ): Promise<ScoutingRoomLeaderUpdateResponse> {
-  const headers = new Headers({ "Content-Type": "application/json" });
-  if (payload.room_access_token) {
-    headers.set(ROOM_ACCESS_HEADER, String(payload.room_access_token || "").trim());
-  }
-  const body = withoutRoomAccessToken(payload);
-  const res = await apiFetch(`${API}/scouting/rooms/${encodeURIComponent(roomKey)}/leaders`, {
-    method: "POST",
-    headers,
-    body: JSON.stringify(body),
-  });
-  if (!res.ok) throw new Error(await readError(res));
-  return (await res.json()) as ScoutingRoomLeaderUpdateResponse;
+  return postToRoom<ScoutingRoomLeaderUpdateResponse>(`${API}/scouting/rooms/${encodeURIComponent(roomKey)}/leaders`, payload);
 }
 
 export async function removeScoutingRoomSecondaryLeader(
@@ -3337,18 +3184,7 @@ export async function removeScoutingRoomSecondaryLeader(
     room_access_token?: string;
   },
 ): Promise<ScoutingRoomLeaderUpdateResponse> {
-  const headers = new Headers({ "Content-Type": "application/json" });
-  if (payload.room_access_token) {
-    headers.set(ROOM_ACCESS_HEADER, String(payload.room_access_token || "").trim());
-  }
-  const body = withoutRoomAccessToken(payload);
-  const res = await apiFetch(`${API}/scouting/rooms/${encodeURIComponent(roomKey)}/leaders/remove`, {
-    method: "POST",
-    headers,
-    body: JSON.stringify(body),
-  });
-  if (!res.ok) throw new Error(await readError(res));
-  return (await res.json()) as ScoutingRoomLeaderUpdateResponse;
+  return postToRoom<ScoutingRoomLeaderUpdateResponse>(`${API}/scouting/rooms/${encodeURIComponent(roomKey)}/leaders/remove`, payload);
 }
 
 export async function saveScoutingRoomEntry(
@@ -3361,19 +3197,7 @@ export async function saveScoutingRoomEntry(
     timeoutMs?: number;
   },
 ): Promise<ScoutingRoomSaveEntryResponse> {
-  const headers = new Headers({ "Content-Type": "application/json" });
-  if (payload.room_access_token) {
-    headers.set(ROOM_ACCESS_HEADER, String(payload.room_access_token || "").trim());
-  }
-  const body = withoutRoomAccessToken(payload);
-  const res = await apiFetch(`${API}/scouting/rooms/${encodeURIComponent(roomKey)}/entries`, {
-    method: "POST",
-    headers,
-    body: JSON.stringify(body),
-    timeoutMs: Math.max(2000, Math.floor(payload.timeoutMs ?? 30000)),
-  });
-  if (!res.ok) throw new Error(await readError(res));
-  return (await res.json()) as ScoutingRoomSaveEntryResponse;
+  return postToRoom<ScoutingRoomSaveEntryResponse>(`${API}/scouting/rooms/${encodeURIComponent(roomKey)}/entries`, payload, 30000);
 }
 
 export async function generateAutoScoutDraft(payload: {
@@ -3382,13 +3206,10 @@ export async function generateAutoScoutDraft(payload: {
   team_key: string;
   force_regenerate?: boolean;
 }): Promise<AutoScoutDraftResponse> {
-  const res = await apiFetch(`${API}/scouting/auto-drafts/generate`, {
+  return apiJson<AutoScoutDraftResponse>(`${API}/scouting/auto-drafts/generate`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
+    ...jsonBody(payload),
   });
-  if (!res.ok) throw new Error(await readError(res));
-  return (await res.json()) as AutoScoutDraftResponse;
 }
 
 export async function getAutoScoutDraft(
@@ -3396,9 +3217,7 @@ export async function getAutoScoutDraft(
   matchKey: string,
   teamKey: string,
 ): Promise<AutoScoutDraftResponse> {
-  const res = await apiFetch(`${API}/scouting/auto-drafts/${encodeURIComponent(eventKey)}/${encodeURIComponent(matchKey)}/${encodeURIComponent(teamKey)}`);
-  if (!res.ok) throw new Error(await readError(res));
-  return (await res.json()) as AutoScoutDraftResponse;
+  return apiJson<AutoScoutDraftResponse>(`${API}/scouting/auto-drafts/${encodeURIComponent(eventKey)}/${encodeURIComponent(matchKey)}/${encodeURIComponent(teamKey)}`);
 }
 
 export async function approveAutoScoutDraft(
@@ -3409,13 +3228,10 @@ export async function approveAutoScoutDraft(
     edited_payload: Record<string, unknown>;
   },
 ): Promise<AutoScoutDraftResponse> {
-  const res = await apiFetch(`${API}/scouting/auto-drafts/${encodeURIComponent(draftId)}/approve`, {
+  return apiJson<AutoScoutDraftResponse>(`${API}/scouting/auto-drafts/${encodeURIComponent(draftId)}/approve`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
+    ...jsonBody(payload),
   });
-  if (!res.ok) throw new Error(await readError(res));
-  return (await res.json()) as AutoScoutDraftResponse;
 }
 
 export async function rejectAutoScoutDraft(
@@ -3425,13 +3241,10 @@ export async function rejectAutoScoutDraft(
     draft_version: number;
   },
 ): Promise<AutoScoutDraftResponse> {
-  const res = await apiFetch(`${API}/scouting/auto-drafts/${encodeURIComponent(draftId)}/reject`, {
+  return apiJson<AutoScoutDraftResponse>(`${API}/scouting/auto-drafts/${encodeURIComponent(draftId)}/reject`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
+    ...jsonBody(payload),
   });
-  if (!res.ok) throw new Error(await readError(res));
-  return (await res.json()) as AutoScoutDraftResponse;
 }
 
 // ── Heatmap and shift-play fetchers ──────────────────────────────
@@ -3457,15 +3270,13 @@ export async function getTeamHeatmap(
   if (options?.sigma != null) params.set("sigma", String(options.sigma));
   if (options?.include_unreviewed) params.set("include_unreviewed", "true");
   if (options?.include_workspace) params.set("include_workspace", "true");
-  const res = await apiFetch(
+  return apiJson<TeamHeatmapResponse>(
     `${API}/tracks/heatmap/${encodeURIComponent(teamKey)}?${params.toString()}`,
     _cacheRequestOptions(undefined, {
       cacheTtlMs: LONG_CONTEXT_CACHE_TTL_MS,
       staleWhileRevalidateMs: LONG_CONTEXT_CACHE_TTL_MS * 2,
     }),
   );
-  if (!res.ok) throw new Error(await readError(res));
-  return (await res.json()) as TeamHeatmapResponse;
 }
 
 // Shift-based offense/defense + attack/defense heat maps (the on-device-aligned
@@ -3490,15 +3301,13 @@ export async function getTeamShiftPlay(
 ): Promise<TeamShiftPlayResponse> {
   const params = new URLSearchParams({ event_key: eventKey });
   if (options?.include_workspace) params.set("include_workspace", "true");
-  const res = await apiFetch(
+  return apiJson<TeamShiftPlayResponse>(
     `${API}/tracks/shift-play/${encodeURIComponent(teamKey)}?${params.toString()}`,
     _cacheRequestOptions(undefined, {
       cacheTtlMs: LONG_CONTEXT_CACHE_TTL_MS,
       staleWhileRevalidateMs: LONG_CONTEXT_CACHE_TTL_MS * 2,
     }),
   );
-  if (!res.ok) throw new Error(await readError(res));
-  return (await res.json()) as TeamShiftPlayResponse;
 }
 
 // Per-robot shift-play as returned by the on-device session sync (the match-level
@@ -3554,13 +3363,11 @@ export async function syncOnDeviceSession(session: {
   workspaceId?: number | null;
   payload: unknown;
 }, workspaceToken?: string): Promise<OnDeviceSessionSyncResponse> {
+  const post = jsonBody(session);
   const res = await apiFetch(`${API}/tracks/on-device-session`, {
     method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      ...(workspaceToken ? { [WORKSPACE_ACCESS_HEADER]: workspaceToken } : {}),
-    },
-    body: JSON.stringify(session),
+    ...post,
+    headers: workspaceToken ? { ...post.headers, [WORKSPACE_ACCESS_HEADER]: workspaceToken } : post.headers,
     bypassCache: true,
     cacheTtlMs: 0,
     timeoutMs: 30000,
@@ -3657,14 +3464,12 @@ function summarizeMe(me: WorkspaceMemberRecord): WorkspaceMe {
   return { id: me.id, display_name: me.display_name, role: me.role };
 }
 
-const WORKSPACE_JSON = { "Content-Type": "application/json" };
 const WORKSPACE_FETCH = { bypassCache: true, cacheTtlMs: 0 } as const;
 
 // Every workspace route answers with the workspace, the caller and its members;
 // create/join also carry a token. Keep the stored session in step either way.
-async function applyWorkspaceResponse(res: Response): Promise<WorkspaceStateResponse> {
-  if (!res.ok) throw new Error(await readError(res));
-  const payload = (await res.json()) as WorkspaceStateResponse;
+async function workspaceCall(url: string, init: ApiFetchInit): Promise<WorkspaceStateResponse> {
+  const payload = await apiJson<WorkspaceStateResponse>(url, { ...init, ...WORKSPACE_FETCH });
   if (payload.join_code && payload.workspace) {
     rememberIssuedJoinCode(payload.workspace.id, payload.join_code);
   }
@@ -3690,9 +3495,7 @@ export interface WorkspaceSignupPolicy {
 }
 
 export async function getWorkspaceSignupPolicy(): Promise<WorkspaceSignupPolicy> {
-  const res = await apiFetch(`${API}/workspaces/signup-policy`, { method: "GET", cache: "no-store", ...WORKSPACE_FETCH });
-  if (!res.ok) throw new Error(await readError(res));
-  const payload = await res.json() as WorkspaceSignupPolicy;
+  const payload = await apiJson<WorkspaceSignupPolicy>(`${API}/workspaces/signup-policy`, { method: "GET", cache: "no-store", ...WORKSPACE_FETCH });
   if (typeof payload.required !== 'boolean' || (payload.site_key !== null && typeof payload.site_key !== 'string')) {
     throw new Error('Can\'t create workspaces right now. Try later.');
   }
@@ -3705,28 +3508,21 @@ export async function createWorkspace(payload: {
   display_name: string;
   challenge_token?: string | null;
 }): Promise<WorkspaceStateResponse> {
-  const res = await apiFetch(`${API}/workspaces`, {
+  return workspaceCall(`${API}/workspaces`, {
     method: "POST",
-    headers: WORKSPACE_JSON,
-    body: JSON.stringify(payload),
-    ...WORKSPACE_FETCH,
+    ...jsonBody(payload),
   });
-  return applyWorkspaceResponse(res);
 }
 
 export async function joinWorkspace(payload: { join_code: string; display_name: string }): Promise<WorkspaceStateResponse> {
-  const res = await apiFetch(`${API}/workspaces/join`, {
+  return workspaceCall(`${API}/workspaces/join`, {
     method: "POST",
-    headers: WORKSPACE_JSON,
-    body: JSON.stringify(payload),
-    ...WORKSPACE_FETCH,
+    ...jsonBody(payload),
   });
-  return applyWorkspaceResponse(res);
 }
 
 export async function getMyWorkspace(): Promise<WorkspaceStateResponse> {
-  const res = await apiFetch(`${API}/workspaces/me`, { method: "GET", ...WORKSPACE_FETCH });
-  return applyWorkspaceResponse(res);
+  return workspaceCall(`${API}/workspaces/me`, { method: "GET" });
 }
 
 export async function updateMyWorkspace(payload: {
@@ -3734,59 +3530,44 @@ export async function updateMyWorkspace(payload: {
   frc_team_number?: number | null;
   clear_team_number?: boolean;
 }): Promise<WorkspaceStateResponse> {
-  const res = await apiFetch(`${API}/workspaces/me`, {
+  return workspaceCall(`${API}/workspaces/me`, {
     method: "PATCH",
-    headers: WORKSPACE_JSON,
-    body: JSON.stringify(payload),
-    ...WORKSPACE_FETCH,
+    ...jsonBody(payload),
   });
-  return applyWorkspaceResponse(res);
 }
 
 export async function renameMeInWorkspace(displayName: string): Promise<WorkspaceStateResponse> {
-  const res = await apiFetch(`${API}/workspaces/me/profile`, {
+  return workspaceCall(`${API}/workspaces/me/profile`, {
     method: "PATCH",
-    headers: WORKSPACE_JSON,
-    body: JSON.stringify({ display_name: displayName }),
-    ...WORKSPACE_FETCH,
+    ...jsonBody({ display_name: displayName }),
   });
-  return applyWorkspaceResponse(res);
 }
 
 export async function rotateWorkspaceJoinCode(): Promise<WorkspaceStateResponse> {
-  const res = await apiFetch(`${API}/workspaces/me/join-code`, { method: "POST", ...WORKSPACE_FETCH });
-  return applyWorkspaceResponse(res);
+  return workspaceCall(`${API}/workspaces/me/join-code`, { method: "POST" });
 }
 
 export async function removeWorkspaceMember(memberId: number, rotateJoinCode = true): Promise<WorkspaceStateResponse> {
-  const res = await apiFetch(`${API}/workspaces/me/members/${encodeURIComponent(memberId)}/remove`, {
+  return workspaceCall(`${API}/workspaces/me/members/${encodeURIComponent(memberId)}/remove`, {
     method: "POST",
-    headers: WORKSPACE_JSON,
-    body: JSON.stringify({ rotate_join_code: rotateJoinCode }),
-    ...WORKSPACE_FETCH,
+    ...jsonBody({ rotate_join_code: rotateJoinCode }),
   });
-  return applyWorkspaceResponse(res);
 }
 
 export async function setWorkspaceMemberRole(memberId: number, role: "leader" | "member"): Promise<WorkspaceStateResponse> {
-  const res = await apiFetch(`${API}/workspaces/me/members/${encodeURIComponent(memberId)}/role`, {
+  return workspaceCall(`${API}/workspaces/me/members/${encodeURIComponent(memberId)}/role`, {
     method: "POST",
-    headers: WORKSPACE_JSON,
-    body: JSON.stringify({ role }),
-    ...WORKSPACE_FETCH,
+    ...jsonBody({ role }),
   });
-  return applyWorkspaceResponse(res);
 }
 
 export async function leaveWorkspace(confirmLastMember = false): Promise<void> {
-  const res = await apiFetch(`${API}/workspaces/me/leave`, {
+  await apiJson(`${API}/workspaces/me/leave`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ confirm_last_member: confirmLastMember }),
+    ...jsonBody({ confirm_last_member: confirmLastMember }),
     bypassCache: true,
     cacheTtlMs: 0,
   });
-  if (!res.ok) throw new Error(await readError(res));
   clearWorkspaceSession("left");
 }
 
@@ -3843,12 +3624,10 @@ export async function listPicklists(
 ): Promise<{ ok: boolean; picklists: Picklist[] }> {
   const params = new URLSearchParams({ event_key: eventKey });
   if (includeArchived) params.set("include_archived", "true");
-  const res = await apiFetch(`${API}/picklists?${params.toString()}`, {
+  return apiJson<{ ok: boolean; picklists: Picklist[] }>(`${API}/picklists?${params.toString()}`, {
     bypassCache: true,
     cacheTtlMs: 0,
   });
-  if (!res.ok) throw new Error(await readError(res));
-  return (await res.json()) as { ok: boolean; picklists: Picklist[] };
 }
 
 export async function createPicklist(payload: {
@@ -3857,22 +3636,17 @@ export async function createPicklist(payload: {
   created_by?: string;
   slots?: Partial<PicklistSlot>[];
 }): Promise<{ ok: boolean; picklist: Picklist }> {
-  const res = await apiFetch(`${API}/picklists`, {
+  return apiJson<{ ok: boolean; picklist: Picklist }>(`${API}/picklists`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
+    ...jsonBody(payload),
   });
-  if (!res.ok) throw new Error(await readError(res));
-  return (await res.json()) as { ok: boolean; picklist: Picklist };
 }
 
 export async function getPicklist(picklistId: number): Promise<{ ok: boolean; picklist: Picklist }> {
-  const res = await apiFetch(`${API}/picklists/${encodeURIComponent(picklistId)}`, {
+  return apiJson<{ ok: boolean; picklist: Picklist }>(`${API}/picklists/${encodeURIComponent(picklistId)}`, {
     bypassCache: true,
     cacheTtlMs: 0,
   });
-  if (!res.ok) throw new Error(await readError(res));
-  return (await res.json()) as { ok: boolean; picklist: Picklist };
 }
 
 export async function updatePicklist(
@@ -3885,13 +3659,10 @@ export async function updatePicklist(
     archived?: boolean;
   },
 ): Promise<PicklistUpdateResult> {
-  const res = await apiFetch(`${API}/picklists/${encodeURIComponent(picklistId)}`, {
+  return apiJson<PicklistUpdateResult>(`${API}/picklists/${encodeURIComponent(picklistId)}`, {
     method: "PUT",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
+    ...jsonBody(payload),
   });
-  if (!res.ok) throw new Error(await readError(res));
-  return (await res.json()) as PicklistUpdateResult;
 }
 
 export type StrategyStroke = {
@@ -3911,9 +3682,8 @@ export interface StrategyBoard {
 }
 
 export async function getStrategyBoard(matchKey: string): Promise<StrategyBoard> {
-  const res = await apiFetch(`${API}/strategy-boards/${encodeURIComponent(matchKey)}`, { bypassCache: true, cacheTtlMs: 0 });
-  if (!res.ok) throw new Error(await readError(res));
-  return ((await res.json()) as { board: StrategyBoard }).board;
+  const data = await apiJson<{ board: StrategyBoard }>(`${API}/strategy-boards/${encodeURIComponent(matchKey)}`, { bypassCache: true, cacheTtlMs: 0 });
+  return data.board;
 }
 
 // A stale `version` comes back as { conflict: true, board: <theirs> } rather than overwriting it.
@@ -3924,19 +3694,14 @@ export async function saveStrategyBoard(
   version: number,
   strokes: StrategyStroke[],
 ): Promise<SaveStrategyBoardResult> {
-  const res = await apiFetch(`${API}/strategy-boards/${encodeURIComponent(matchKey)}`, {
+  return apiJson<SaveStrategyBoardResult>(`${API}/strategy-boards/${encodeURIComponent(matchKey)}`, {
     method: "PUT",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ version, strokes }),
+    ...jsonBody({ version, strokes }),
   });
-  if (!res.ok) throw new Error(await readError(res));
-  return (await res.json()) as SaveStrategyBoardResult;
 }
 
 export async function deletePicklist(picklistId: number): Promise<{ ok: boolean }> {
-  const res = await apiFetch(`${API}/picklists/${encodeURIComponent(picklistId)}`, { method: "DELETE" });
-  if (!res.ok) throw new Error(await readError(res));
-  return (await res.json()) as { ok: boolean };
+  return apiJson<{ ok: boolean }>(`${API}/picklists/${encodeURIComponent(picklistId)}`, { method: "DELETE" });
 }
 
 // ── Pit scouting ───────────────────────────────────────────────
@@ -3968,12 +3733,10 @@ export async function listPitEntries(
   eventKey: string,
 ): Promise<{ ok: boolean; entries: PitScoutingEntry[] }> {
   const params = new URLSearchParams({ event_key: eventKey });
-  const res = await apiFetch(`${API}/pit-scouting?${params.toString()}`, {
+  return apiJson<{ ok: boolean; entries: PitScoutingEntry[] }>(`${API}/pit-scouting?${params.toString()}`, {
     bypassCache: true,
     cacheTtlMs: 0,
   });
-  if (!res.ok) throw new Error(await readError(res));
-  return (await res.json()) as { ok: boolean; entries: PitScoutingEntry[] };
 }
 
 export async function upsertPitEntry(payload: {
@@ -3984,13 +3747,10 @@ export async function upsertPitEntry(payload: {
   // What changed since the team was opened; the server merges instead of replacing.
   changes?: Record<string, { from?: unknown; to?: unknown }>;
 }): Promise<{ ok: boolean; entry: PitScoutingEntry }> {
-  const res = await apiFetch(`${API}/pit-scouting`, {
+  return apiJson<{ ok: boolean; entry: PitScoutingEntry }>(`${API}/pit-scouting`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
+    ...jsonBody(payload),
   });
-  if (!res.ok) throw new Error(await readError(res));
-  return (await res.json()) as { ok: boolean; entry: PitScoutingEntry };
 }
 
 export async function uploadPitPhoto(payload: {
@@ -4001,8 +3761,7 @@ export async function uploadPitPhoto(payload: {
 }): Promise<{ ok: boolean; photo: string; entry: PitScoutingEntry }> {
   const res = await apiFetch(`${API}/pit-scouting/photo`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
+    ...jsonBody(payload),
     timeoutMs: 45000,
   });
   if (!res.ok) throw new HttpStatusError(res.status, await readError(res));
@@ -4014,13 +3773,10 @@ export async function deletePitPhoto(payload: {
   team_key: string;
   photo_path: string;
 }): Promise<{ ok: boolean; entry: PitScoutingEntry }> {
-  const res = await apiFetch(`${API}/pit-scouting/photo/delete`, {
+  return apiJson<{ ok: boolean; entry: PitScoutingEntry }>(`${API}/pit-scouting/photo/delete`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
+    ...jsonBody(payload),
   });
-  if (!res.ok) throw new Error(await readError(res));
-  return (await res.json()) as { ok: boolean; entry: PitScoutingEntry };
 }
 
 export interface PitAssignment {
@@ -4032,24 +3788,12 @@ export interface PitAssignment {
   updated_at: string | null;
 }
 
-// Literal URLs at each call site: the frontend/backend route contract test reads them.
-async function readPitAssignmentResponse<T>(res: Response): Promise<T> {
-  if (!res.ok) throw new Error(await readError(res));
-  return (await res.json()) as T;
-}
-
-function pitAssignmentPost(body: Record<string, unknown>): RequestInit {
-  return { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) };
-}
-
 export async function getPitAssignments(eventKey: string): Promise<PitAssignment[]> {
   const params = new URLSearchParams({ event_key: eventKey });
-  const res = await apiFetch(`${API}/pit-scouting/assignments?${params.toString()}`, {
+  const data = await apiJson<{ ok: boolean; assignments: PitAssignment[] }>(`${API}/pit-scouting/assignments?${params.toString()}`, {
     bypassCache: true,
     cacheTtlMs: 0,
   });
-  if (!res.ok) throw new Error(await readError(res));
-  const data = (await res.json()) as { ok: boolean; assignments: PitAssignment[] };
   return data.assignments ?? [];
 }
 
@@ -4059,19 +3803,17 @@ export async function claimPitTeam(
   teamKey: string,
   opts?: { force?: boolean },
 ): Promise<{ ok: boolean; assignment: PitAssignment }> {
-  const res = await apiFetch(
+  return apiJson(
     `${API}/pit-scouting/assignments/claim`,
-    pitAssignmentPost({ event_key: eventKey, team_key: teamKey, ...(opts?.force ? { force: true } : {}) }),
+    { method: "POST", ...jsonBody({ event_key: eventKey, team_key: teamKey, ...(opts?.force ? { force: true } : {}) }) },
   );
-  return readPitAssignmentResponse(res);
 }
 
 export async function releasePitTeam(eventKey: string, teamKey: string): Promise<{ ok: boolean; released: boolean }> {
-  const res = await apiFetch(
+  return apiJson(
     `${API}/pit-scouting/assignments/release`,
-    pitAssignmentPost({ event_key: eventKey, team_key: teamKey }),
+    { method: "POST", ...jsonBody({ event_key: eventKey, team_key: teamKey }) },
   );
-  return readPitAssignmentResponse(res);
 }
 
 export async function setPitAssignment(
@@ -4079,28 +3821,26 @@ export async function setPitAssignment(
   teamKey: string,
   memberId: number | null,
 ): Promise<{ ok: boolean; assignment: PitAssignment | null }> {
-  const res = await apiFetch(
+  return apiJson(
     `${API}/pit-scouting/assignments/set`,
-    pitAssignmentPost({ event_key: eventKey, team_key: teamKey, member_id: memberId }),
+    { method: "POST", ...jsonBody({ event_key: eventKey, team_key: teamKey, member_id: memberId }) },
   );
-  return readPitAssignmentResponse(res);
 }
 
 export async function autoSplitPitTeams(
   eventKey: string,
   opts: { teamKeys: string[]; memberIds: number[]; onlyUnscouted?: boolean; replaceExisting?: boolean },
 ): Promise<PitAssignment[]> {
-  const res = await apiFetch(
+  const data = await apiJson<{ ok: boolean; assignments: PitAssignment[] }>(
     `${API}/pit-scouting/assignments/auto-split`,
-    pitAssignmentPost({
+    { method: "POST", ...jsonBody({
       event_key: eventKey,
       team_keys: opts.teamKeys,
       member_ids: opts.memberIds,
       only_unscouted: opts.onlyUnscouted ?? true,
       replace_existing: opts.replaceExisting ?? false,
-    }),
+    }) },
   );
-  const data = await readPitAssignmentResponse<{ ok: boolean; assignments: PitAssignment[] }>(res);
   return data.assignments ?? [];
 }
 
@@ -4157,11 +3897,9 @@ export interface ScoutingCoverageResponse {
 
 export async function getScoutingCoverage(eventKey: string): Promise<ScoutingCoverageResponse> {
   const params = new URLSearchParams({ event_key: eventKey });
-  const res = await apiFetch(`${API}/scouting/insights/coverage?${params.toString()}`, {
+  return apiJson<ScoutingCoverageResponse>(`${API}/scouting/insights/coverage?${params.toString()}`, {
     cacheTtlMs: 15000,
   });
-  if (!res.ok) throw new Error(await readError(res));
-  return (await res.json()) as ScoutingCoverageResponse;
 }
 
 export interface TeamScoutNote {
@@ -4188,11 +3926,9 @@ export interface TeamNotesResponse {
 export async function getTeamNotes(teamKey: string, eventKey?: string): Promise<TeamNotesResponse> {
   const params = new URLSearchParams({ team_key: teamKey });
   if (eventKey) params.set('event_key', eventKey);
-  const res = await apiFetch(`${API}/scouting/insights/team-notes?${params.toString()}`, {
+  return apiJson<TeamNotesResponse>(`${API}/scouting/insights/team-notes?${params.toString()}`, {
     cacheTtlMs: 15000,
   });
-  if (!res.ok) throw new Error(await readError(res));
-  return (await res.json()) as TeamNotesResponse;
 }
 
 export interface ExportedRoomEntry {
@@ -4215,13 +3951,11 @@ export async function exportEventScoutingEntries(
   eventKey: string,
 ): Promise<{ ok: boolean; count: number; entries: ExportedRoomEntry[] }> {
   const params = new URLSearchParams({ event_key: eventKey });
-  const res = await apiFetch(`${API}/scouting/insights/entries-export?${params.toString()}`, {
+  return apiJson<{ ok: boolean; count: number; entries: ExportedRoomEntry[] }>(`${API}/scouting/insights/entries-export?${params.toString()}`, {
     bypassCache: true,
     cacheTtlMs: 0,
     timeoutMs: 45000,
   });
-  if (!res.ok) throw new Error(await readError(res));
-  return (await res.json()) as { ok: boolean; count: number; entries: ExportedRoomEntry[] };
 }
 
 // ── Web push notifications ─────────────────────────────────────
@@ -4232,14 +3966,12 @@ export async function getPushPublicKey(): Promise<{
   public_key: string | null;
   detail?: string;
 }> {
-  const res = await apiFetch(`${API}/push/public-key`, { cacheTtlMs: 60000 });
-  if (!res.ok) throw new Error(await readError(res));
-  return (await res.json()) as {
+  return apiJson<{
     ok: boolean;
     configured: boolean;
     public_key: string | null;
     detail?: string;
-  };
+  }>(`${API}/push/public-key`, { cacheTtlMs: 60000 });
 }
 
 export async function subscribePush(payload: {
@@ -4254,33 +3986,24 @@ export async function subscribePush(payload: {
     room_key?: string;
   };
 }): Promise<{ ok: boolean }> {
-  const res = await apiFetch(`${API}/push/subscribe`, {
+  return apiJson<{ ok: boolean }>(`${API}/push/subscribe`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
+    ...jsonBody(payload),
   });
-  if (!res.ok) throw new Error(await readError(res));
-  return (await res.json()) as { ok: boolean };
 }
 
 export async function unsubscribePush(endpoint: string): Promise<{ ok: boolean }> {
-  const res = await apiFetch(`${API}/push/unsubscribe`, {
+  return apiJson<{ ok: boolean }>(`${API}/push/unsubscribe`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ endpoint }),
+    ...jsonBody({ endpoint }),
   });
-  if (!res.ok) throw new Error(await readError(res));
-  return (await res.json()) as { ok: boolean };
 }
 
 export async function sendPushTest(endpoint: string): Promise<{ ok: boolean }> {
-  const res = await apiFetch(`${API}/push/test`, {
+  return apiJson<{ ok: boolean }>(`${API}/push/test`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ endpoint }),
+    ...jsonBody({ endpoint }),
   });
-  if (!res.ok) throw new Error(await readError(res));
-  return (await res.json()) as { ok: boolean };
 }
 
 // Native admin/room access is tab-scoped memory, not WebView sessionStorage.

@@ -1,24 +1,17 @@
+import { idbDone, openIdb } from './idb';
+
 // WKWebView's capacitor: origin has IndexedDB but may have no Cache Storage.
 // Keep response bodies out of the small localStorage quota.
 type Row = { key: string; body: string; status: number; statusText: string; headers: [string, string][]; storedAt: number; retainUntil: number };
 const DB = 'frcmob-api-responses';
-async function open(): Promise<IDBDatabase> {
-  return new Promise((resolve, reject) => {
-    const request = indexedDB.open(DB, 1);
-    request.onupgradeneeded = () => request.result.createObjectStore('responses', { keyPath: 'key' });
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error);
-    request.onblocked = () => reject(new Error('API cache upgrade blocked'));
-  });
-}
+const open = () => openIdb(DB, 1, { responses: 'key' });
 async function transaction<T>(mode: IDBTransactionMode, action: (store: IDBObjectStore) => IDBRequest<T>): Promise<T> {
   const db = await open();
   try {
-    return await new Promise<T>((resolve, reject) => {
-      const tx = db.transaction('responses', mode); const request = action(tx.objectStore('responses'));
-      tx.oncomplete = () => resolve(request.result);
-      tx.onerror = tx.onabort = () => reject(tx.error || request.error || new Error('API cache transaction failed'));
-    });
+    const tx = db.transaction('responses', mode);
+    const request = action(tx.objectStore('responses'));
+    await idbDone(tx);
+    return request.result;
   } finally { db.close(); }
 }
 export async function putDatabaseResponse(row: Row): Promise<boolean> {

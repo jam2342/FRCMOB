@@ -1,5 +1,6 @@
 import type { PitScoutingEntry } from '../../api';
 import { PIT_FORM_SECTIONS, type PitFieldDef } from '../../config/gameFields';
+import { buildTeamCenterPath } from '../../utils/paths';
 
 // What a decision needs first: drivetrain, climb, claimed auto, cycle time.
 export const PIT_KEY_FIELDS = ['drivetrain', 'claimed_climb', 'auto_capabilities', 'claimed_cycle_time_sec'] as const;
@@ -68,8 +69,5 @@ export function pitPhotoCount(entry: PitScoutingEntry): number {
 }
 
 export function pitTeamCenterPath(teamKey: string, eventKey: string): string {
-  const params = new URLSearchParams({ team: teamKey });
-  if (eventKey) params.set('event', eventKey);
-  params.set('tab', 'media');
-  return `/team-center?${params.toString()}`;
+  return buildTeamCenterPath(teamKey, eventKey, 'media');
 }

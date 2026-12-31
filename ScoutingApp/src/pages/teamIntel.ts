@@ -1,4 +1,4 @@
-import type { EventTeamRatingItem, TeamBreakdownResponse } from '../api';
+import type { EventTeamRatingItem, TeamBreakdownResponse, TeamCompetitionsResponse } from '../api';
 import { asRecord, parseNumber } from './centerUtils';
 
 export type TeamIntelBreakdown = Omit<TeamBreakdownResponse, 'climb_sources' | 'matches_analyzed'> & {
@@ -189,6 +189,23 @@ export type PreviousSeasonRating = {
   rank: number | null;
   fieldSize: number | null;
 };
+
+// The team's registered events, as the team intel answer carries them. Null when it has none.
+export function competitionsFromIntel(intel: Record<string, unknown>, teamKey: string): TeamCompetitionsResponse | null {
+  const competitions = asRecord(intel.competitions);
+  if (!competitions) return null;
+  const registered = Array.isArray(competitions.registered_events) ? competitions.registered_events : [];
+  return {
+    ok: true,
+    team_key: teamKey,
+    event_key: typeof intel.event_key === 'string' ? intel.event_key : null,
+    registration_year: parseNumber(competitions.registration_year),
+    registered_events_count: parseNumber(competitions.registered_events_count) ?? registered.length,
+    registered_events_source:
+      typeof competitions.registered_events_source === 'string' ? competitions.registered_events_source : 'intel',
+    registered_events: registered as TeamCompetitionsResponse['registered_events'],
+  };
+}
 
 export function previousSeasonFromIntel(intel: Record<string, unknown>): PreviousSeasonRating | null {
   const rating = asRecord(intel.rating);

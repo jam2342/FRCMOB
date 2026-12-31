@@ -1,5 +1,6 @@
 import type { EventForecastResponse, PicklistSlot, PicklistSlotTier } from '../../api';
 import { isTeamKey } from '../../utils/keys';
+import { rankingRowsOf } from '../../utils/rankings';
 
 // Alliance selection on a picklist: eight alliances, a captain each, then picks in serpentine
 // order (round one 1→8, round two 8→1). Everything lives in the picklist's own slots —
@@ -66,8 +67,7 @@ export function draftFromSlots(slots: readonly PicklistSlot[], refusedCaptains: 
 
 // TBA/FIRST rankings → team keys, best first.
 export function rankedTeamKeys(rankings: Record<string, unknown> | null | undefined): string[] {
-  const rows = Array.isArray(rankings?.rankings) ? (rankings.rankings as Array<Record<string, unknown>>) : [];
-  return rows
+  return rankingRowsOf(rankings)
     .map((row) => ({ team: String(row.team_key ?? '').toLowerCase(), rank: Number(row.rank) }))
     .filter((row) => isTeamKey(row.team) && Number.isFinite(row.rank))
     .sort((a, b) => a.rank - b.rank)

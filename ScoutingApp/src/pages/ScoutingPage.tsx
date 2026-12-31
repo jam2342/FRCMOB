@@ -141,6 +141,7 @@ import { formatClock } from '../utils/formatTime';
 import { readScoutProfile, saveScoutProfile } from '../utils/scoutProfile';
 import { copyText } from '../utils/clipboard';
 import { messageOf } from '../utils/messageOf';
+import { buildMatchCenterPath, buildTeamCenterPath } from '../utils/paths';
 
 const SCOUTING_ROOM_KEY_STORAGE = 'scouting_room_active_key_v1';
 const ROOM_JOIN_SUPERSEDED = 'superseded';
@@ -2983,8 +2984,8 @@ export function ScoutingPage() {
         </SurfaceCard>
   </>);
 
-  const matchHref = (eventKey: string, matchKey: string) => `#/match-center?event=${eventKey}&match=${matchKey}`;
-  const teamHref = (eventKey: string, teamKey: string) => `#/team-center?event=${eventKey}&team=${teamKey}`;
+  const matchHref = (eventKey: string, matchKey: string) => `#${buildMatchCenterPath(eventKey, matchKey)}`;
+  const teamHref = (eventKey: string, teamKey: string) => `#${buildTeamCenterPath(teamKey, eventKey)}`;
   const reportActions = (entry: SavedScoutingEntry) => (
     <div className={styles.rowActions}>
       <Button as="a" size="sm" variant="quiet" href={matchHref(entry.event_key, entry.match_key)}>Match</Button>

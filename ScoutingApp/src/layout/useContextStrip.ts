@@ -8,6 +8,7 @@ import {
 import { storageGet, storageSet } from '../platform/safeStorage';
 import { matchLabelFromKey } from '../utils/matchLabel';
 import { eventKeyFromMatchKey, matchCode, normalizeKey, normalizeMatchKey, parseTeamKey } from '../utils/keys';
+import { buildEventPath, buildTeamCenterPath } from '../utils/paths';
 
 const CONTEXT_PINS_STORAGE = 'scouting_context_pins_v1';
 const CONTEXT_RECENTS_STORAGE = 'scouting_context_recents_v1';
@@ -216,15 +217,13 @@ export function useContextStrip(locationSearch: string) {
   const openEventQuickPick = useCallback((eventKey: string) => {
     const key = normalizeKey(eventKey);
     if (!key) return;
-    navigate(`/events?event=${key}`);
+    navigate(buildEventPath(key));
   }, [navigate]);
 
   const openTeamQuickPick = useCallback((teamKey: string) => {
     const key = normalizeQuickPick('team', teamKey);
     if (!key) return;
-    const params = new URLSearchParams();
-    params.set('team', key);
-    navigate(`/team-center?${params.toString()}`);
+    navigate(buildTeamCenterPath(key));
   }, [navigate]);
 
   return {

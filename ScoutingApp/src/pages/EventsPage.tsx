@@ -9,7 +9,6 @@ import {
   getApiHealth,
   getEventAlliances,
   getEventAwards,
-  getEventRatings,
   getEventSchedule,
   getEventTeamLiveForm,
   ingestEvent,
@@ -22,7 +21,6 @@ import type {
   EventScheduleItem,
   EventSearchItem,
   EventTeamLiveFormResponse,
-  EventTeamRatingItem,
   EventTeamsHistoryResponse,
 } from '../api';
 import { SkeletonBlock } from '../components/ui/SkeletonBlock';
@@ -42,7 +40,6 @@ import { usePageVisibility } from '../hooks/usePageVisibility';
 import { useSingleFlightPolling, type SingleFlightPollReason } from '../hooks/useSingleFlightPolling';
 import {
   asRecord,
-  buildMatchCenterPath,
   CURRENT_SEASON_YEAR,
   FALLBACK_SEASON_YEAR,
   fmtDateShort,
@@ -102,13 +99,17 @@ import { MISSING } from '../utils/formatValue';
 import { useEventNames } from '../hooks/useEventNames';
 import { KnockoutBracket } from '../features/knockoutBracket/KnockoutBracket';
 import { buildDoubleElimBracket, isEightAllianceDoubleElim } from '../features/knockoutBracket/bracketModel';
-import { compareTeamKeys, normalizeKey, teamDisplayNumber, teamNumberFromTeamKey, teamNumberText } from '../utils/keys';
+import { compareTeamKeys, lineupLabel, normalizeKey, teamDisplayNumber, teamLabel, teamNumberFromTeamKey } from '../utils/keys';
 import { byPlayOrder, byScheduledTime, isPlayoffLevel, matchLevel, type MatchLevel } from '../utils/matchOrder';
 import { byStatus, isMatchDone, isMatchLive, matchHasScores, matchWinner, winnerClass } from '../utils/matchStatus';
 import { levelName } from '../utils/matchLabel';
 import { utcMonthToken } from '../utils/localDay';
 import { copyText } from '../utils/clipboard';
 import { messageOf } from '../utils/messageOf';
+import { parseRankingRows } from '../utils/rankings';
+import { useEventRatings } from '../hooks/useEventRatings';
+import { buildMatchCenterPath, buildTeamCenterPath } from '../utils/paths';
+import { AllianceTeams } from '../components/AllianceTeams';
 
 const EVENT_TABS = ['overview', 'schedule', 'breakdown', 'rankings', 'forecast', 'teams'] as const;
 type EventTab = (typeof EVENT_TABS)[number];
@@ -137,16 +138,6 @@ const EVENT_TEAMS_AUTO_CHUNK_SIZE = 24;
 const EVENT_TEAMS_AUTO_VISIBLE_TARGET = 72;
 // One request: the server reads at least its 20-match window whatever limit is
 // asked, so the old "fast 2, then full 6" pair ran the same ~3 s query twice.
-
-type RankingRow = {
-  team_key: string;
-  team_number: number;
-  nickname: string;
-  rank: number | null;
-  matches_played: number | null;
-  record: string;
-  sort_orders: number[];
-};
 
 type AllianceSlot = {
   key: 'captain' | 'round1' | 'round2' | 'round3' | 'backup';
@@ -333,10 +324,6 @@ function formatAwardRecipient(
   return null;
 }
 
-function lineupLabel(teams: EventScheduleItem['red']): string {
-  return teams.map((team) => `#${teamDisplayNumber(team)}`).join(', ') || 'TBD';
-}
-
 function buildFallbackTeamsFromSchedule(matches: EventScheduleItem[]): EventTeamsHistoryResponse['teams'] {
   const teamMap = new Map<string, { team_key: string; team_number: number; nickname: string | null }>();
   for (const match of matches) {
@@ -461,7 +448,6 @@ export function EventsPage() {
   const [searchResultsRaw, setSearchResultsRaw] = useState<EventSearchItem[]>([]);
   const [eventTeams, setEventTeams] = useState<EventTeamsHistoryResponse | null>(null);
   // The FRCMOB rating per team for the Teams tab (the cached summary other pages read).
-  const [teamRatings, setTeamRatings] = useState<{ eventKey: string; byTeam: Record<string, EventTeamRatingItem> } | null>(null);
   const [eventSchedule, setEventSchedule] = useState<EventScheduleItem[]>([]);
   const [eventScheduleName, setEventScheduleName] = useState<string | null>(null);
   const [eventRankings, setEventRankings] = useState<EventRankingsResponse | null>(null);
@@ -613,21 +599,8 @@ export function EventsPage() {
           remoteTeamCountFetchLimit: EVENTS_SUGGESTED_REMOTE_TEAM_COUNT_FETCH_LIMIT,
         });
 
-        if (suggested.length > 0) {
-          setSuggestedEvents(suggested);
-          return;
-        }
-
-        const fallbackEvents = await loadSeasonSearchFallback({
-          preferredYear: CURRENT_SEASON_YEAR,
-          fallbackYear: FALLBACK_SEASON_YEAR,
-          limit: EVENTS_SUGGESTED_LIMIT,
-        });
         if (cancelled) return;
-        setSuggestedEvents(fallbackEvents);
-        if (fallbackEvents.length > 0) {
-          setStatusText('Using seasonal search fallback.');
-        }
+        setSuggestedEvents(suggested);
       } catch (error) {
         if (cancelled) return;
         try {
@@ -880,45 +853,10 @@ export function EventsPage() {
 
   const liveStatusByTeam = useMemo(() => eventLiveForm?.team_statuses || {}, [eventLiveForm]);
 
-  const rankingRows = useMemo(() => {
-    const payload = asRecord(eventRankings?.rankings);
-    const rows = Array.isArray(payload?.rankings) ? payload.rankings : [];
-
-    return rows
-      .map((item) => {
-        const row = asRecord(item);
-        if (!row) return null;
-        const teamKey = typeof row.team_key === 'string' ? row.team_key.toLowerCase() : '';
-        if (!teamKey) return null;
-        const record = asRecord(row.record);
-        const sortOrdersRaw = Array.isArray(row.sort_orders) ? row.sort_orders : [];
-        const sortOrders = sortOrdersRaw
-          .map((value) => parseNumber(value))
-          .filter((value): value is number => value !== null);
-        const teamInfo = teamLookupByKey[teamKey];
-
-        return {
-          team_key: teamKey,
-          team_number: teamInfo?.number ?? teamNumberFromTeamKey(teamKey) ?? 0,
-          // Until the team list arrives (it's the slow request), "Team 254", never "frc254".
-          nickname: teamInfo?.nickname || `Team ${teamInfo?.number ?? teamNumberText(teamKey)}`,
-          rank: parseNumber(row.rank),
-          matches_played: parseNumber(row.matches_played),
-          record:
-            record && (record.wins !== undefined || record.losses !== undefined || record.ties !== undefined)
-              ? `${parseNumber(record.wins) ?? 0}-${parseNumber(record.losses) ?? 0}-${parseNumber(record.ties) ?? 0}`
-              : MISSING,
-          sort_orders: sortOrders,
-        } satisfies RankingRow;
-      })
-      .filter((row): row is RankingRow => Boolean(row))
-      .sort((a, b) => {
-        const rankA = a.rank ?? Number.POSITIVE_INFINITY;
-        const rankB = b.rank ?? Number.POSITIVE_INFINITY;
-        if (rankA !== rankB) return rankA - rankB;
-        return a.team_number - b.team_number;
-      });
-  }, [eventRankings, teamLookupByKey]);
+  const rankingRows = useMemo(
+    () => parseRankingRows(eventRankings?.rankings, teamLookupByKey),
+    [eventRankings, teamLookupByKey],
+  );
 
   const rankingSortLabels = useMemo(() => {
     const payload = asRecord(eventRankings?.rankings);
@@ -1308,23 +1246,7 @@ export function EventsPage() {
     });
   }, [parsedEventAwards]);
 
-  useEffect(() => {
-    if (!selectedEventKey || activeTab !== 'teams' || teamRatings?.eventKey === selectedEventKey) return;
-    let live = true;
-    getEventRatings(selectedEventKey)
-      .then((response) => {
-        if (!live) return;
-        const byTeam: Record<string, EventTeamRatingItem> = {};
-        for (const row of response.ratings || []) byTeam[row.team_key.toLowerCase()] = row;
-        setTeamRatings({ eventKey: selectedEventKey, byTeam });
-      })
-      .catch(() => {
-        // The table still shows everything else; the rating columns read "—".
-      });
-    return () => { live = false; };
-  }, [selectedEventKey, activeTab, teamRatings?.eventKey]);
-  const ratingFor = (teamKey: string): EventTeamRatingItem | null =>
-    teamRatings?.eventKey === selectedEventKey ? teamRatings.byTeam[teamKey.toLowerCase()] || null : null;
+  const ratingFor = useEventRatings(selectedEventKey, activeTab === 'teams');
   const eventFinished = eventStatusLabel === 'Finished';
 
   const eventTeamRows = useMemo(() => {
@@ -1651,7 +1573,7 @@ export function EventsPage() {
 
   function openTeamCenter(teamKey: string) {
     if (!selectedEventKey) return;
-    navigate(`/team-center?event=${selectedEventKey}&team=${teamKey.toLowerCase()}`);
+    navigate(buildTeamCenterPath(teamKey, selectedEventKey));
   }
 
   function openMatchCenter(matchKey: string) {
@@ -2079,7 +2001,7 @@ export function EventsPage() {
                         <li key={`fm-overview-rank-${row.team_key}`}>
                           <span className="fm-top-rank">{row.rank ?? '-'}</span>
                           <button type="button" className="fm-top-team-btn" data-team-peek={row.team_key.toLowerCase()} data-team-peek-event={selectedEventKey} onClick={() => openTeamCenter(row.team_key)}>
-                            #{row.team_number} {row.nickname}
+                            {teamLabel(row)}
                           </button>
                           <span className="fm-top-value">{row.record}</span>
                         </li>
@@ -2104,7 +2026,7 @@ export function EventsPage() {
                         <li key={`fm-fuel-${team.team_key}`}>
                           <span className="fm-top-rank">{idx + 1}</span>
                           <button type="button" className="fm-top-team-btn" data-team-peek={team.team_key.toLowerCase()} data-team-peek-event={selectedEventKey} onClick={() => openTeamCenter(team.team_key)}>
-                            #{teamDisplayNumber(team)} {team.nickname || team.team_key}
+                            {teamLabel(team)}
                           </button>
                           <span className="fm-top-value">{metric(team.averages?.fuel_scoring_rate ?? null, 1)}/active min</span>
                         </li>
@@ -2152,7 +2074,7 @@ export function EventsPage() {
                   {topFuelTeams.map((team) => (
                     <li key={`fuel-${team.team_key}`}>
                       <button type="button" className="center-inline-link" data-team-peek={team.team_key.toLowerCase()} data-team-peek-event={selectedEventKey} onClick={() => openTeamCenter(team.team_key)}>
-                        #{teamDisplayNumber(team)} {team.nickname || team.team_key}
+                        {teamLabel(team)}
                       </button>
                       <span>{metric(team.averages?.fuel_scoring_rate ?? null, 1)} fuel/active min</span>
                     </li>
@@ -2196,61 +2118,13 @@ export function EventsPage() {
                       : `${titleizeKey(winner)} wins ${match.winning_score ?? ''}`.trim()
                     : null;
                 const allianceSplit = (
-                  <div className={`center-alliance-split ${isMobileLayout ? 'event-schedule-mobile-alliances' : ''}`.trim()}>
-                    <div className={`center-alliance-col red ${winner === 'red' ? 'winner' : ''}`.trim()}>
-                      <label>
-                        Red Alliance
-                        {hasScores ? ` · ${match.red_score}` : ''}
-                      </label>
-                      {match.red.map((team) => {
-                        const entry = liveStatusByTeam[team.team_key.toLowerCase()] || null;
-                        return (
-                          <button
-                            type="button"
-                            key={`${match.match_key}-red-${team.team_key}`}
-                            className="center-team-chip"
-                            data-team-peek={team.team_key.toLowerCase()} data-team-peek-event={selectedEventKey} onClick={() => openTeamCenter(team.team_key)}
-                            title={`View Team ${teamDisplayNumber(team)}`}
-                          >
-                            <span>
-                              #{teamDisplayNumber(team)} {team.nickname || team.team_key}
-                            </span>
-                            <span className="center-chip-inline">
-                              {entry?.is_live ? <i className="center-live-dot" aria-hidden="true" /> : null}
-                              <TeamFormStrip entry={entry} />
-                            </span>
-                          </button>
-                        );
-                      })}
-                    </div>
-
-                    <div className={`center-alliance-col blue ${winner === 'blue' ? 'winner' : ''}`.trim()}>
-                      <label>
-                        Blue Alliance
-                        {hasScores ? ` · ${match.blue_score}` : ''}
-                      </label>
-                      {match.blue.map((team) => {
-                        const entry = liveStatusByTeam[team.team_key.toLowerCase()] || null;
-                        return (
-                          <button
-                            type="button"
-                            key={`${match.match_key}-blue-${team.team_key}`}
-                            className="center-team-chip"
-                            data-team-peek={team.team_key.toLowerCase()} data-team-peek-event={selectedEventKey} onClick={() => openTeamCenter(team.team_key)}
-                            title={`View Team ${teamDisplayNumber(team)}`}
-                          >
-                            <span>
-                              #{teamDisplayNumber(team)} {team.nickname || team.team_key}
-                            </span>
-                            <span className="center-chip-inline">
-                              {entry?.is_live ? <i className="center-live-dot" aria-hidden="true" /> : null}
-                              <TeamFormStrip entry={entry} />
-                            </span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
+                  <AllianceTeams
+                    match={match}
+                    eventKey={selectedEventKey}
+                    liveStatus={liveStatusByTeam}
+                    onOpenTeam={openTeamCenter}
+                    className={isMobileLayout ? 'event-schedule-mobile-alliances' : ''}
+                  />
                 );
                 return (
                   <article
@@ -2702,9 +2576,9 @@ export function EventsPage() {
                           type="button"
                           className="center-inline-link"
                           data-team-peek={row.team_key.toLowerCase()} data-team-peek-event={selectedEventKey} onClick={() => openTeamCenter(row.team_key)}
-                          title={`View Team ${row.team_number} · Record: ${row.record}`}
+                          title={`View Team ${teamDisplayNumber(row)} · Record: ${row.record}`}
                         >
-                          #{row.team_number} {row.nickname}
+                          {teamLabel(row)}
                         </button>
                       ),
                     },
@@ -2743,12 +2617,12 @@ export function EventsPage() {
                           type="button"
                           className="fm-standings-row"
                           data-team-peek={row.team_key.toLowerCase()} data-team-peek-event={selectedEventKey} onClick={() => openTeamCenter(row.team_key)}
-                          title={`View Team ${row.team_number} · Record: ${row.record}`}
+                          title={`View Team ${teamDisplayNumber(row)} · Record: ${row.record}`}
                         >
                           <span className="fm-standings-rank">{row.rank ?? '-'}</span>
                           <div className="fm-standings-team">
-                            <strong>#{row.team_number}</strong>
-                            <small title={row.nickname}>{row.nickname}</small>
+                            <strong>#{teamDisplayNumber(row)}</strong>
+                            <small title={row.nickname}>{row.nickname || `Team ${teamDisplayNumber(row)}`}</small>
                           </div>
                           <span className="fm-standings-stat">{row.record}</span>
                           <span className="fm-standings-pts">{metric(row.sort_orders[0], 1)}</span>
@@ -2811,7 +2685,7 @@ export function EventsPage() {
                           className="center-inline-link"
                           data-team-peek={team.team_key.toLowerCase()} data-team-peek-event={selectedEventKey} onClick={() => openTeamCenter(team.team_key)}
                         >
-                          #{teamDisplayNumber(team)} {team.nickname || team.team_key}
+                          {teamLabel(team)}
                         </button>
                       ),
                     },
@@ -2907,7 +2781,7 @@ export function EventsPage() {
                         >
                           <div className="fm-standings-team">
                             <strong>#{teamDisplayNumber(team)}</strong>
-                            <small title={team.nickname || undefined}>{team.nickname || team.team_key}</small>
+                            <small title={team.nickname || undefined}>{team.nickname || `Team ${teamDisplayNumber(team)}`}</small>
                           </div>
                           <span className="fm-standings-pts">{metric(ratingFor(team.team_key)?.rating_0_100 ?? null, 1)}</span>
                           <span className="fm-standings-stat">{metric(ratingFor(team.team_key)?.expected_points?.total ?? null, 0)}</span>

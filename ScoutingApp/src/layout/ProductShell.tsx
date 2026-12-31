@@ -50,6 +50,7 @@ import { isPlainClick, navigateWithTransition, notifyRouteCommitted, sectionDire
 import './ProductShell.css';
 import { storageGet, storageSet } from '../platform/safeStorage';
 import { eventKeyFromMatchKey, isEventKey, isTeamKey, normalizeKey, parseTeamKey, teamNumberText } from '../utils/keys';
+import { buildEventPath, buildEventSearchPath, buildMatchCenterPath, buildTeamCenterPath } from '../utils/paths';
 
 
 // Each item carries its icon, so the collapsed rail has something to show.
@@ -510,7 +511,7 @@ export function ProductShell() {
     if (activeMode === 'match') {
       const matchJump = parseMatchJump(value);
       if (matchJump) {
-        go(`/match-center?event=${matchJump.eventKey}&match=${matchJump.matchKey}`);
+        go(buildMatchCenterPath(matchJump.eventKey, matchJump.matchKey));
         return;
       }
     }
@@ -525,9 +526,7 @@ export function ProductShell() {
           );
           const selected = filtered[0] || payload.teams[0];
           if (selected?.team_key) {
-            const params = new URLSearchParams();
-            params.set('team', selected.team_key.toLowerCase());
-            go(`/team-center?${params.toString()}`);
+            go(buildTeamCenterPath(selected.team_key));
             return;
           }
         } catch {
@@ -536,15 +535,13 @@ export function ProductShell() {
         go(`/team-center`);
         return;
       }
-      const params = new URLSearchParams();
-      params.set('team', teamKey);
-      go(`/team-center?${params.toString()}`);
+      go(buildTeamCenterPath(teamKey));
       return;
     }
 
     if (activeMode === 'event') {
       if (isEventKey(value)) {
-        go(`/events?event=${value}`);
+        go(buildEventPath(value));
         return;
       }
       try {
@@ -558,16 +555,13 @@ export function ProductShell() {
         );
         const selected = filtered[0] || resolved.bestMatch;
         if (selected?.event_key) {
-          go(`/events?event=${selected.event_key.toLowerCase()}`);
+          go(buildEventPath(selected.event_key));
           return;
         }
       } catch {
         // fallback below
       }
-      const params = new URLSearchParams();
-      params.set('q', value);
-      if (region !== 'all') params.set('region', region);
-      go(`/events?${params.toString()}`);
+      go(buildEventSearchPath(value, region));
       return;
     }
 
@@ -577,7 +571,7 @@ export function ProductShell() {
         const payload = await searchTeams(value, 10);
         const named = payload.teams.find((team) => typedTeamName(value, team.nickname));
         if (named?.team_key) {
-          go(`/team-center?team=${named.team_key.toLowerCase()}`);
+          go(buildTeamCenterPath(named.team_key));
           return;
         }
       } catch {
@@ -585,10 +579,7 @@ export function ProductShell() {
       }
     }
 
-    const params = new URLSearchParams();
-    params.set('q', value);
-    if (region !== 'all') params.set('region', region);
-    go(`/events?${params.toString()}`);
+    go(buildEventSearchPath(value, region));
   }
 
   function handleJumpSubmit(event: FormEvent<HTMLFormElement>) {

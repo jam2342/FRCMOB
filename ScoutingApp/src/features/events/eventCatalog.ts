@@ -1,5 +1,5 @@
 import { mergeEventLists } from '../../utils/mergeEventLists';
-import { getSuggestedEvents, searchEvents, type EventSearchItem } from '../../api';
+import { getSuggestedEvents, searchSeasonEvents, type EventSearchItem } from '../../api';
 
 type EventCatalogOptions = {
   preferredYear?: number;
@@ -10,26 +10,13 @@ type EventCatalogOptions = {
   remoteTeamCountFetchLimit?: number;
 };
 
-
-
 export async function loadSeasonSearchFallback(options?: EventCatalogOptions): Promise<EventSearchItem[]> {
   const preferredYear = options?.preferredYear ?? new Date().getUTCFullYear();
-  const fallbackYear = options?.fallbackYear ?? preferredYear - 1;
-  const limit = Math.max(1, Math.min(options?.limit ?? 120, 900));
-
-  const [primarySearch, fallbackSearch] = await Promise.allSettled([
-    searchEvents(String(preferredYear)),
-    searchEvents(String(fallbackYear)),
-  ]);
-  // Nothing answered: an error, not "there are no events".
-  if (primarySearch.status === 'rejected' && fallbackSearch.status === 'rejected') {
-    throw primarySearch.reason instanceof Error ? primarySearch.reason : new Error("Couldn't load events. Check your connection.");
-  }
-
-  return mergeEventLists(
-    primarySearch.status === 'fulfilled' ? primarySearch.value.events || [] : [],
-    fallbackSearch.status === 'fulfilled' ? fallbackSearch.value.events || [] : [],
-  ).slice(0, limit);
+  return searchSeasonEvents(
+    preferredYear,
+    options?.fallbackYear ?? preferredYear - 1,
+    Math.max(1, Math.min(options?.limit ?? 120, 900)),
+  );
 }
 
 export async function loadSeasonEventCatalog(options?: EventCatalogOptions): Promise<EventSearchItem[]> {
