@@ -33,7 +33,7 @@ describe('palette items', () => {
   it('finds events by the start of any word and matches from short codes in the current event', () => {
     expect(buildPaletteItems({ ...base, query: 'san di' }).find((i) => i.group === 'Events')?.label).toBe('San Diego Regional');
     expect(buildPaletteItems({ ...base, query: 'hou' }).filter((i) => i.group === 'Events')).toHaveLength(2);
-    expect(buildPaletteItems({ ...base, query: 'q41' })[0]).toMatchObject({ group: 'Matches', label: 'Qualification 41', to: '/match-center?event=2026arc&match=2026arc_qm41' });
+    expect(buildPaletteItems({ ...base, query: 'q41' })[0]).toMatchObject({ group: 'Matches', label: 'QM 41', to: '/match-center?event=2026arc&match=2026arc_qm41' });
     expect(buildPaletteItems({ ...base, query: 'theme' }).map((i) => i.id)).toContain('action-theme');
     expect(buildPaletteItems({ ...base, query: 'pick' }).map((i) => i.label)).toContain('Picklist');
   });

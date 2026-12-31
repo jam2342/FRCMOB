@@ -49,7 +49,7 @@ import { Spinner } from '../components/ui/Spinner';
 import { isPlainClick, navigateWithTransition, notifyRouteCommitted, sectionDirection } from '../utils/viewTransition';
 import './ProductShell.css';
 import { storageGet, storageSet } from '../platform/safeStorage';
-import { isEventKeyShape } from '../utils/eventKey';
+import { eventKeyFromMatchKey, isEventKey, isTeamKey, normalizeKey, parseTeamKey, teamNumberText } from '../utils/keys';
 
 
 // Each item carries its icon, so the collapsed rail has something to show.
@@ -91,35 +91,16 @@ const DESKTOP_SIDEBAR_BREAKPOINT_PX = 1120;
 const FINDER_COLLAPSED_STORAGE = 'scouting_finder_collapsed';
 const SIDEBAR_COLLAPSED_STORAGE = 'scouting_sidebar_collapsed';
 
-function normalizedTeamKey(raw: string): string | null {
-  const value = raw
-    .trim()
-    .toLowerCase()
-    .replace(/^team\s+/, '')
-    .replace(/^#/, '');
-  if (!value) return null;
-  if (/^frc\d+$/.test(value)) return value;
-  if (/^\d{1,5}$/.test(value)) return `frc${String(Number(value))}`;
-  return null;
-}
-
-function isEventKey(value: string): boolean {
-  return isEventKeyShape(value);
-}
-
 function parseMatchJump(value: string): { eventKey: string; matchKey: string } | null {
-  const normalized = value.trim().toLowerCase();
-  if (!normalized.includes('_')) return null;
-  const [eventKey] = normalized.split('_');
-  if (!isEventKey(eventKey)) return null;
-  return { eventKey, matchKey: normalized };
+  const eventKey = eventKeyFromMatchKey(value);
+  return eventKey ? { eventKey, matchKey: normalizeKey(value) } : null;
 }
 
 function guessQuickJump(raw: string): QuickJumpGuess {
   const value = raw.trim().toLowerCase();
   if (!value) return 'search';
   if (parseMatchJump(value)) return 'match';
-  if (normalizedTeamKey(value)) return 'team';
+  if (parseTeamKey(value)) return 'team';
   if (isEventKey(value)) return 'event';
   if (/(^|\s)(team|frc)\s*\d{1,5}$/.test(value)) return 'team';
   if (/(event|regional|district|championship|cmp|week\s*\d+)/.test(value)) return 'event';
@@ -139,9 +120,9 @@ function formatEventDisplay(raw: string): string {
 }
 
 function formatTeamDisplay(raw: string): string {
-  const normalized = normalizedTeamKey(raw) || String(raw || '').trim().toLowerCase();
+  const normalized = parseTeamKey(raw) || String(raw || '').trim().toLowerCase();
   if (!normalized) return 'Choose team';
-  if (/^frc\d+$/.test(normalized)) return `Team ${normalized.slice(3)}`;
+  if (isTeamKey(normalized)) return `Team ${teamNumberText(normalized)}`;
   return normalized.toUpperCase();
 }
 
@@ -535,7 +516,7 @@ export function ProductShell() {
     }
 
     if (activeMode === 'team') {
-      const teamKey = normalizedTeamKey(value);
+      const teamKey = parseTeamKey(value);
       if (!teamKey) {
         try {
           const payload = await searchTeams(value, 40);

@@ -26,30 +26,21 @@ import { useEventKeyParam } from '../hooks/useEventKeyParam';
 import { useSingleFlightPolling } from '../hooks/useSingleFlightPolling';
 import { usePageVisibility } from '../hooks/usePageVisibility';
 import { useLiveRefreshSetting } from '../hooks/useLiveRefreshSetting';
-import { metric, pct, normalizeTeamKeyInput, teamNumberFromTeamKey } from './centerUtils';
+import { metric, pct } from './centerUtils';
 import { readMyTeamKey, saveMyTeamKey, workspaceTeamKey } from '../features/workspace/myTeam';
 import { matchWinProbability } from '../features/predictions/winProbability';
 import { MISSING, signedChange } from '../utils/formatValue';
 import { StrategyBoard } from '../features/strategyBoard/StrategyBoard';
 import { useWorkspace } from '../features/workspace/useWorkspace';
+import { normalizeKey, parseTeamKey, teamNumberFromTeamKey, teamNumberText } from '../utils/keys';
+import { isMatchDone } from '../utils/matchStatus';
+import { byPlayOrder } from '../utils/matchOrder';
 
 /* ------------------------------------------------------------------ */
 /*  Constants & types                                                  */
 /* ------------------------------------------------------------------ */
 
-const STORAGE_KEY = 'scouting_center_event_key';
 
-const COMP_LEVEL_ORDER: Record<string, number> = { qm: 0, ef: 1, qf: 2, sf: 3, f: 4 };
-
-function matchSortKey(m: { comp_level: string; set_number: number; match_number: number }): number {
-  const level = COMP_LEVEL_ORDER[m.comp_level] ?? 9;
-  return level * 1_000_000 + m.set_number * 1_000 + m.match_number;
-}
-
-function teamNum(teamKey: string): string {
-  const n = teamNumberFromTeamKey(teamKey);
-  return n ? String(n) : teamKey;
-}
 
 function averageMetric(values: Array<number | null | undefined>): number | null {
   const valid = values.filter((value): value is number => typeof value === 'number' && Number.isFinite(value));
@@ -220,13 +211,13 @@ function buildBriefing(
     const targetThroughput = defenseTarget.rating.subscores.throughput ?? 0;
     const targetVsAlliance = oppThroughputAvg != null ? targetThroughput - oppThroughputAvg : null;
     if (targetThroughput >= 72) {
-      defensiveRec = `Defend ${teamNum(defenseTarget.team_key)} as they cross the field: throughput ${metric(targetThroughput, 0)}/100`;
+      defensiveRec = `Defend ${teamNumberText(defenseTarget.team_key)} as they cross the field: throughput ${metric(targetThroughput, 0)}/100`;
       if (targetVsAlliance != null) {
         defensiveRec += ` (${signed(targetVsAlliance, 0)} vs their alliance average)`;
       }
       defensiveRec += '. Stopping a few trips can swing teleop.';
     } else if (targetThroughput >= 60) {
-      defensiveRec = `Pressure ${teamNum(defenseTarget.team_key)} after your first trips: throughput ${metric(targetThroughput, 0)}/100. Full-time defense probably isn't worth it.`;
+      defensiveRec = `Pressure ${teamNumberText(defenseTarget.team_key)} after your first trips: throughput ${metric(targetThroughput, 0)}/100. Full-time defense probably isn't worth it.`;
     } else {
       defensiveRec = 'Their robots score about evenly. Skip defense and score.';
     }
@@ -260,14 +251,14 @@ function buildBriefing(
   // Check for cold form opponents (could be underrated)
   for (const opp of opponents) {
     if (opp.form?.in_form_label === 'in_form') {
-      warnings.push(`${teamNum(opp.team_key)} is in form (${opp.form.recent_form.join('')}).`);
+      warnings.push(`${teamNumberText(opp.team_key)} is in form (${opp.form.recent_form.join('')}).`);
     }
   }
   // Check if any ally has low confidence rating
   for (const ally of allies) {
     if (ally.rating && ally.rating.confidence_0_1 < 0.3) {
       warnings.push(
-        `Little data on ${teamNum(ally.team_key)} (rating confidence ${(ally.rating.confidence_0_1 * 100).toFixed(0)}%).`,
+        `Little data on ${teamNumberText(ally.team_key)} (rating confidence ${pct(ally.rating.confidence_0_1, 0)}).`,
       );
     }
   }
@@ -275,7 +266,7 @@ function buildBriefing(
     const ratingGap = strongest.rating.rating_0_100 - myProfile.rating.rating_0_100;
     if (ratingGap >= 12) {
       warnings.push(
-        `Top opponent ${teamNum(strongest.team_key)} is rated ${metric(ratingGap, 0)} above your robot (${metric(strongest.rating.rating_0_100, 0)} vs ${metric(myProfile.rating.rating_0_100, 0)}).`,
+        `Top opponent ${teamNumberText(strongest.team_key)} is rated ${metric(ratingGap, 0)} above your robot (${metric(strongest.rating.rating_0_100, 0)} vs ${metric(myProfile.rating.rating_0_100, 0)}).`,
       );
     }
   }
@@ -316,7 +307,7 @@ export function StrategyBriefingPage() {
   const navigate = useNavigate();
   const isMobile = useMobileLayout();
 
-  const { eventKey, eventInput, setEventInput, commitInput, selectEvent, fetchTrigger } = useEventKeyParam(STORAGE_KEY);
+  const { eventKey, eventInput, setEventInput, commitInput, selectEvent, fetchTrigger } = useEventKeyParam();
   const [eventName, setEventName] = useState('');
   const [myTeamKey, setMyTeamKey] = useState(() => readMyTeamKey());
   const [myTeamInput, setMyTeamInput] = useState(() => {
@@ -329,12 +320,12 @@ export function StrategyBriefingPage() {
   const [schedule, setSchedule] = useState<EventScheduleItem[] | null>(null);
   const [scheduleEventKey, setScheduleEventKey] = useState('');
   // Until the schedule loads, assume live so a running event isn't shown as finished.
-  const eventHasMatchesLeft = schedule == null || schedule.some((match) => !match.is_completed);
-  const upcomingCount = schedule ? schedule.filter((match) => !match.is_completed).length : 0;
+  const eventHasMatchesLeft = schedule == null || schedule.some((match) => !isMatchDone(match));
+  const upcomingCount = schedule ? schedule.filter((match) => !isMatchDone(match)).length : 0;
   // Only finished finals end an event. An empty schedule (not published yet) or
   // a gap before playoffs are published is not the end, so keep refreshing.
   const finals = schedule ? schedule.filter((match) => match.comp_level === 'f') : [];
-  const eventOver = finals.length > 0 && finals.every((match) => match.is_completed);
+  const eventOver = finals.length > 0 && finals.every((match) => isMatchDone(match));
   const [predictedMatches, setPredictedMatches] = useState<PredictedScheduleMatch[]>([]);
   const [ratings, setRatings] = useState<EventTeamRatingItem[]>([]);
   const [liveFormStatuses, setLiveFormStatuses] = useState<Record<string, EventTeamLiveFormEntry>>({});
@@ -416,7 +407,7 @@ export function StrategyBriefingPage() {
   useEffect(() => {
     const previous = previousScope.current;
     // Router navigation can settle after the picker increments its retry counter.
-    if (previous.eventKey === eventKey && previous.fetchTrigger !== fetchTrigger && eventInput.trim().toLowerCase() !== eventKey) return;
+    if (previous.eventKey === eventKey && previous.fetchTrigger !== fetchTrigger && normalizeKey(eventInput) !== eventKey) return;
     if (previous.eventKey !== eventKey || previous.fetchTrigger !== fetchTrigger) {
       if (!pollingEnabled) void fetchData(eventKey, true);
       else if (previous.pollingEnabled) triggerNow();
@@ -449,10 +440,10 @@ export function StrategyBriefingPage() {
   const briefings = useMemo<MatchBriefing[]>(() => {
     if (!schedule || !myTeamKey) return [];
     return schedule
-      .filter((m) => !m.is_completed)
+      .filter((m) => !isMatchDone(m))
       .map((m) => buildBriefing(m, predictionMap.get(m.match_key), myTeamKey, ratingsMap, liveFormMap))
       .filter((b): b is MatchBriefing => b !== null)
-      .sort((a, b) => matchSortKey(a) - matchSortKey(b));
+      .sort(byPlayOrder);
   }, [schedule, myTeamKey, predictionMap, ratingsMap, liveFormMap]);
 
   const myTeamPlaysHere = useMemo(
@@ -460,10 +451,10 @@ export function StrategyBriefingPage() {
     [schedule, myTeamKey],
   );
   const myTeamInputUnchanged =
-    !myTeamInput.trim() || normalizeTeamKeyInput(myTeamInput.trim()) === myTeamKey;
+    !myTeamInput.trim() || parseTeamKey(myTeamInput.trim()) === myTeamKey;
 
   function commitMyTeam() {
-    const normalized = normalizeTeamKeyInput(myTeamInput.trim());
+    const normalized = parseTeamKey(myTeamInput.trim());
     if (!normalized) return;
     setMyTeamKey(normalized);
     const teamNumber = teamNumberFromTeamKey(normalized);
@@ -541,7 +532,7 @@ export function StrategyBriefingPage() {
             <p className="center-callout muted">
               {myTeamKey === teamFromWorkspace
                 ? 'Set by your workspace.'
-                : `Your workspace's team is ${teamNum(teamFromWorkspace)}.`}
+                : `Your workspace's team is ${teamNumberText(teamFromWorkspace)}.`}
             </p>
           ) : null}
         </SurfaceCard>
@@ -550,7 +541,7 @@ export function StrategyBriefingPage() {
         {briefings.length > 0 ? (
           <SurfaceCard tourId="strategy-briefings"
             title="Briefings"
-            subtitle={`${briefings.length} match${briefings.length === 1 ? '' : 'es'} for Team ${teamNum(myTeamKey)}`}
+            subtitle={`${briefings.length} match${briefings.length === 1 ? '' : 'es'} for Team ${teamNumberText(myTeamKey)}`}
             right={
               <span style={{ display: 'inline-flex', gap: '0.5rem', alignItems: 'center' }}>
                 {!isMobile ? (
@@ -663,7 +654,7 @@ export function StrategyBriefingPage() {
                       onClick={() => openTeamCenter(briefing.my_profile.team_key)}
                       style={{ fontWeight: 700 }}
                     >
-                      {teamNum(briefing.my_profile.team_key)}
+                      {teamNumberText(briefing.my_profile.team_key)}
                       {briefing.my_profile.rating ? ` (${metric(briefing.my_profile.rating.rating_0_100, 0)})` : ''}
                     </button>
                     {briefing.allies.map((ally) => (
@@ -673,7 +664,7 @@ export function StrategyBriefingPage() {
                         className="center-chip clickable"
                         onClick={() => openTeamCenter(ally.team_key)}
                       >
-                        {teamNum(ally.team_key)}
+                        {teamNumberText(ally.team_key)}
                         {ally.rating ? ` (${metric(ally.rating.rating_0_100, 0)})` : ''}
                       </button>
                     ))}
@@ -691,7 +682,7 @@ export function StrategyBriefingPage() {
                         className="center-chip clickable"
                         onClick={() => openTeamCenter(opp.team_key)}
                       >
-                        {teamNum(opp.team_key)}
+                        {teamNumberText(opp.team_key)}
                         {opp.rating ? ` (${metric(opp.rating.rating_0_100, 0)})` : ''}
                       </button>
                     ))}
@@ -765,7 +756,7 @@ export function StrategyBriefingPage() {
                               onClick={() => openTeamCenter(opp.team_key)}
                               style={{ fontWeight: 600 }}
                             >
-                              {opp.rating?.nickname || teamNum(opp.team_key)}
+                              {opp.rating?.nickname || teamNumberText(opp.team_key)}
                             </button>
                             {opp.form ? (
                               <span className={`center-chip freshness ${opp.form.in_form_label === 'in_form' ? 'fresh' : opp.form.in_form_label === 'cold' ? 'stale' : ''}`}>
@@ -803,7 +794,7 @@ export function StrategyBriefingPage() {
                     <div className="briefing-climb-plan">
                       {briefing.climb_plan.map((plan) => (
                         <div key={plan.team_key} className="briefing-climb-row">
-                          <span className="briefing-climb-team">{teamNum(plan.team_key)}</span>
+                          <span className="briefing-climb-team">{teamNumberText(plan.team_key)}</span>
                           <span className={`center-chip ${plan.action === 'climb' ? (plan.confidence === 'High' ? 'tone-green' : 'tone-yellow') : 'tone-red'}`}>
                             {plan.action === 'climb' ? 'Climb' : plan.action === 'park' ? 'Park' : 'Keep Scoring'}
                           </span>
@@ -820,7 +811,7 @@ export function StrategyBriefingPage() {
                       {[briefing.my_profile, ...briefing.allies].map((ally) =>
                         ally.rating?.pros?.slice(0, 2).map((p, i) => (
                           <span key={`${ally.team_key}-pro-${i}`} className="center-chip" style={{ fontSize: '0.78rem' }}>
-                            {teamNum(ally.team_key)}: {p.label}
+                            {teamNumberText(ally.team_key)}: {p.label}
                           </span>
                         )),
                       )}
@@ -854,8 +845,8 @@ export function StrategyBriefingPage() {
               {schedule.length === 0
                 ? `${eventName || 'This event'} hasn't published its schedule yet.`
                 : myTeamPlaysHere
-                ? `Team ${teamNum(myTeamKey)} has no matches left.`
-                : `Team ${teamNum(myTeamKey)} isn't on the schedule at ${eventName || 'this event'}. Pick another event above.`}
+                ? `Team ${teamNumberText(myTeamKey)} has no matches left.`
+                : `Team ${teamNumberText(myTeamKey)} isn't on the schedule at ${eventName || 'this event'}. Pick another event above.`}
             </p>
           </SurfaceCard>
         ) : null}

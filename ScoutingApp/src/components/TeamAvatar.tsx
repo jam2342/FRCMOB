@@ -1,19 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { getTeamLogo } from '../api';
+import { normalizeKey } from '../utils/keys';
 
 const logoCache = new Map<string, string | null>();
 const inflight = new Map<string, Promise<string | null>>();
 
-function normalizeTeamKey(teamKey: string): string {
-  return String(teamKey || '').trim().toLowerCase();
-}
-
-function normalizeEventKey(eventKey?: string): string {
-  return String(eventKey || '').trim().toLowerCase();
-}
-
 function buildCacheKey(teamKey: string, eventKey?: string): string {
-  return `${normalizeTeamKey(teamKey)}|${normalizeEventKey(eventKey)}`;
+  return `${normalizeKey(teamKey)}|${normalizeKey(eventKey)}`;
 }
 
 async function resolveLogoUrl(teamKey: string, eventKey?: string): Promise<string | null> {
@@ -104,8 +97,8 @@ export function TeamAvatar({
   size = 20,
   className,
 }: TeamAvatarProps) {
-  const normalizedTeamKey = normalizeTeamKey(teamKey);
-  const normalizedEventKey = normalizeEventKey(eventKey);
+  const normalizedTeamKey = normalizeKey(teamKey);
+  const normalizedEventKey = normalizeKey(eventKey);
   const cacheKey = buildCacheKey(normalizedTeamKey, normalizedEventKey);
   const fallbackCacheKey = buildCacheKey(normalizedTeamKey);
   const cachedUrl = useMemo(() => {

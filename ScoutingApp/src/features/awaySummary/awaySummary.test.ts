@@ -5,7 +5,7 @@ import { awayDuration, summarizeAway } from './awaySummary';
 const NOW = 1_800_000_000_000;
 const slot = (n: number) => ({ team_key: `frc${n}`, team_number: n, nickname: null, station: null });
 const match = (n: number, startMinAgo: number, red: number[], blue: number[], score?: [number, number]): EventScheduleItem => ({
-  match_key: `2026test_qm${n}`, display_name: `Qual ${n}`, comp_level: 'qm', set_number: 1, match_number: n,
+  match_key: `2026test_qm${n}`, display_name: `QM ${n}`, comp_level: 'qm', set_number: 1, match_number: n,
   scheduled_time: (NOW - startMinAgo * 60_000) / 1000, has_time: true,
   red: red.map(slot), blue: blue.map(slot),
   red_score: score ? score[0] : null, blue_score: score ? score[1] : null, is_completed: Boolean(score),
@@ -23,7 +23,7 @@ describe('summarizeAway', () => {
     const summary = summarizeAway(schedule, NOW - 42 * 60_000, NOW, 'frc1678');
     expect(summary?.headline).toBe('While you were away (42 min)');
     expect(summary?.newMatchKeys).toEqual(['2026test_qm11', '2026test_qm12']);
-    expect(summary?.details).toEqual(['2 results', 'you won Q11 131–126', 'next: Q13 in 18 min']);
+    expect(summary?.details).toEqual(['2 results', 'you won QM 11 131–126', 'next: QM 13 in 18 min']);
   });
 
   it('stays quiet after a short break or when nothing finished', () => {

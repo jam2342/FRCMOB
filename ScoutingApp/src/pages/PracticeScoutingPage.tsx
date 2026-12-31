@@ -11,19 +11,16 @@ import { gradePractice, practiceScore, type PracticeAnswers, type PracticeCheck 
 import { ENDGAME_LABELS } from './scoutingPage.helpers';
 import type { EndgameMode } from './scoutingPage.types';
 import styles from './PracticeScoutingPage.module.css';
+import { teamNumberText } from '../utils/keys';
+import { isMatchDone } from '../utils/matchStatus';
 
-const STORAGE_KEY = 'scouting_center_event_key';
 const EMPTY: PracticeAnswers = { autoFuel: 0, teleopFuel: 0, autoClimb: false, endgame: 'none' };
 const VERDICT_TEXT: Record<PracticeCheck['verdict'], string> = { right: 'Right', off: 'Off', plausible: 'Plausible', unknown: 'Not checked' };
-
-function teamNumber(teamKey: string): string {
-  return teamKey.replace(/^frc/i, '');
-}
 
 // Scout training: watch a robot in a match that's already been played, scout it, then see how
 // the report compares with the official result. Nothing here is saved or shared: it's practice.
 export function PracticeScoutingPage() {
-  const { eventKey, eventInput, setEventInput, commitInput, selectEvent } = useEventKeyParam(STORAGE_KEY);
+  const { eventKey, eventInput, setEventInput, commitInput, selectEvent } = useEventKeyParam();
   const [schedule, setSchedule] = useState<{ eventKey: string; matches: EventScheduleItem[] } | null>(null);
   const [scheduleFailed, setScheduleFailed] = useState(false);
   const [matchKey, setMatchKey] = useState('');
@@ -47,7 +44,7 @@ export function PracticeScoutingPage() {
   }, [eventKey]);
 
   const played = useMemo(
-    () => (schedule?.eventKey === eventKey ? schedule.matches.filter((match) => match.is_completed) : []),
+    () => (schedule?.eventKey === eventKey ? schedule.matches.filter((match) => isMatchDone(match)) : []),
     [eventKey, schedule],
   );
   const match = played.find((row) => row.match_key === matchKey) ?? null;
@@ -98,7 +95,7 @@ export function PracticeScoutingPage() {
                   segmented
                   value={teamKey}
                   onValueChange={setTeamKey}
-                  options={[...match.red, ...match.blue].map((team) => ({ value: team.team_key, label: teamNumber(team.team_key) }))}
+                  options={[...match.red, ...match.blue].map((team) => ({ value: team.team_key, label: teamNumberText(team.team_key) }))}
                 />
               ) : null}
             </div>
@@ -109,7 +106,7 @@ export function PracticeScoutingPage() {
 
         {practice ? (
           <SurfaceCard
-            title={`Scout ${teamNumber(practice.team_key)} · ${practice.label}`}
+            title={`Scout ${teamNumberText(practice.team_key)} · ${practice.label}`}
             subtitle={`${practice.alliance === 'red' ? 'Red' : 'Blue'} alliance`}
             mobileCollapsible={false}
           >

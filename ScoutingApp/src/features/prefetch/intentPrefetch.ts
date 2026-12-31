@@ -6,6 +6,7 @@ import {
   loadTeamCenterIntel,
   loadTeamCenterLogo,
 } from './pageRequests';
+import { isEventKey, isTeamKey, normalizeKey } from '../../utils/keys';
 
 // Starts a page's first requests when a finger touches a link to it (or a mouse
 // rests on one), ~100-300 ms before the click lands and the page renders. The
@@ -28,10 +29,10 @@ export function prefetchForHref(href: string, base: string): Prefetch | null {
   if (url.origin !== new URL(base).origin || !url.hash.startsWith('#/')) return null;
   const [path, query = ''] = url.hash.slice(1).split('?');
   const params = new URLSearchParams(query);
-  const event = (params.get('event') || '').trim().toLowerCase();
+  const event = normalizeKey(params.get('event'));
   if (path === '/team-center') {
-    const team = (params.get('team') || '').trim().toLowerCase();
-    if (!/^frc\d+[a-z]?$/.test(team)) return null;
+    const team = normalizeKey(params.get('team'));
+    if (!isTeamKey(team)) return null;
     return {
       key: `team|${team}|${event}`,
       run: () => [
@@ -41,7 +42,7 @@ export function prefetchForHref(href: string, base: string): Prefetch | null {
       ],
     };
   }
-  if (!/^\d{4}[a-z0-9]+$/.test(event)) return null;
+  if (!isEventKey(event)) return null;
   if (path === '/match-center') {
     return {
       key: `match|${event}`,

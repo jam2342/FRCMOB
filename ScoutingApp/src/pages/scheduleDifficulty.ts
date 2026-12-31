@@ -1,3 +1,5 @@
+import { clampNumber } from './centerUtils';
+
 // Team Center's schedule difficulty: how strong a match's opponents are, 1-10.
 //
 // The model's expected points for the opposing alliance, ranked against every alliance
@@ -18,7 +20,6 @@ export type DifficultyInput = {
 
 export type Difficulty = { score: number; tier: DifficultyTier; basis: 'season' | 'event' };
 
-const clamp = (value: number, low: number, high: number) => Math.min(high, Math.max(low, value));
 
 export function difficultyTier(score: number): DifficultyTier {
   if (score >= 8.5) return 'very-hard';
@@ -30,11 +31,11 @@ export function difficultyTier(score: number): DifficultyTier {
 export function scheduleDifficulty(input: DifficultyInput): Difficulty {
   const pct = input.opponentStrengthPct;
   if (typeof pct === 'number' && Number.isFinite(pct)) {
-    const score = clamp(1 + (9 * pct) / 100, 1, 10);
+    const score = clampNumber(1 + (9 * pct) / 100, 1, 10);
     return { score, tier: difficultyTier(score), basis: 'season' };
   }
   const spread = Math.max(1, input.eventRatingSd);
-  const score = clamp(5 + ((input.opponentRatingAvg - input.eventRatingMean) / spread) * 1.75, 1, 10);
+  const score = clampNumber(5 + ((input.opponentRatingAvg - input.eventRatingMean) / spread) * 1.75, 1, 10);
   return { score, tier: difficultyTier(score), basis: 'event' };
 }
 

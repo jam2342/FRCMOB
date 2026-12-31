@@ -2,10 +2,10 @@ import { useEffect, useRef, useState } from 'react';
 import type { PitAssignment } from '../../api';
 import { Button, FieldCheckbox, FieldSelect, Modal } from '../../components/ui/primitives';
 import type { PitAssignments } from './usePitAssignments';
-import { teamNumber } from './pitTeams';
 import type { PitQueueRow } from './pitTeams';
 import type { Scout } from './usePitScouts';
 import styles from './PitQueue.module.css';
+import { teamNumberText } from '../../utils/keys';
 
 type SplitProps = {
   open: boolean;
@@ -151,7 +151,7 @@ export function PitReassign({ row, onClose, scouts, assignments, meId }: Reassig
       <Modal
         open
         onClose={onClose}
-        title={`Take Team ${teamNumber(row.team.team_key)}?`}
+        title={`Take Team ${teamNumberText(row.team.team_key)}?`}
         size="sm"
         footer={
           <>
@@ -169,7 +169,7 @@ export function PitReassign({ row, onClose, scouts, assignments, meId }: Reassig
     <Modal
       open
       onClose={onClose}
-      title={`Team ${teamNumber(row.team.team_key)}`}
+      title={`Team ${teamNumberText(row.team.team_key)}`}
       size="sm"
       footer={
         <>

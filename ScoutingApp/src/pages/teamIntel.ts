@@ -1,11 +1,12 @@
 import type { EventTeamRatingItem, TeamBreakdownResponse } from '../api';
-import { asRecord, parseNumber, teamNumberFromTeamKey } from './centerUtils';
+import { asRecord, parseNumber } from './centerUtils';
 
 export type TeamIntelBreakdown = Omit<TeamBreakdownResponse, 'climb_sources' | 'matches_analyzed'> & {
   climb_sources?: Pick<NonNullable<TeamBreakdownResponse['climb_sources']>, 'level_capability'>;
 };
 
 import { parseOfficialStats } from './teamCenterOfficial';
+import { teamNumberFromTeamKey } from '../utils/keys';
 
 export function breakdownFromIntel(
   intel: Record<string, unknown>,

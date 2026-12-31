@@ -1,7 +1,8 @@
 import { cx } from './cx';
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import styles from './Table.module.css';
 import { renderCell, type TableColumn } from './tableCell';
+import { useMediaQuery } from '../../../hooks/useMediaQuery';
 
 
 export type SortDirection = 'asc' | 'desc';
@@ -36,25 +37,6 @@ export type TableProps<Row> = {
 };
 
 const CARD_BREAKPOINT = 560;
-
-function useIsNarrow(breakpoint: number) {
-  const query = `(max-width: ${breakpoint}px)`;
-  const [narrow, setNarrow] = useState(() => {
-    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false;
-    return window.matchMedia(query).matches;
-  });
-
-  useEffect(() => {
-    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return undefined;
-    const media = window.matchMedia(query);
-    const update = () => setNarrow(media.matches);
-    update();
-    media.addEventListener('change', update);
-    return () => media.removeEventListener('change', update);
-  }, [query]);
-
-  return narrow;
-}
 
 // A table never scrolls sideways inside its card. Four did on a 1366px desktop (Team Center's
 // schedule needed 611px in a 371px column, Compare 977 in 782), cutting columns off at the card
@@ -126,7 +108,7 @@ export function Table<Row>({
   className,
   caption,
 }: TableProps<Row>) {
-  const narrowScreen = useIsNarrow(cardBreakpoint);
+  const narrowScreen = useMediaQuery(`(max-width: ${cardBreakpoint}px)`);
   const { boxRef, overflows } = useOverflowsBox(!narrowScreen && rows.length > 0, rows.length);
   const narrow = narrowScreen || overflows;
 

@@ -1,4 +1,6 @@
 import { getWorkspaceSession } from './workspaceSession';
+import { saveStorageText, storageText } from '../../platform/safeStorage';
+import { parseTeamKey } from '../../utils/keys';
 
 // "My team" for pages that tailor themselves to one team (Strategy,
 // Data Viz). A team that joined a workspace already told us its number there,
@@ -15,24 +17,11 @@ export function workspaceTeamKey(): string {
 export function readMyTeamKey(): string {
   const fromWorkspace = workspaceTeamKey();
   if (fromWorkspace) return fromWorkspace;
-  let stored: string;
-  try {
-    stored = (window.localStorage.getItem(MY_TEAM_STORAGE_KEY) || '').trim().toLowerCase();
-  } catch {
-    stored = '';
-  }
-  if (!stored) return '';
-  return stored.startsWith('frc') ? stored : `frc${stored.replace(/\D/g, '')}`;
+  return parseTeamKey(storageText(MY_TEAM_STORAGE_KEY)) ?? '';
 }
 
 // Only people without a workspace keep a per-device choice; a workspace
 // member who types another team is looking at it for this visit.
 export function saveMyTeamKey(teamKey: string): void {
-  if (workspaceTeamKey()) return;
-  try {
-    if (teamKey) window.localStorage.setItem(MY_TEAM_STORAGE_KEY, teamKey);
-    else window.localStorage.removeItem(MY_TEAM_STORAGE_KEY);
-  } catch {
-    // storage unavailable; the choice lasts for this visit
-  }
+  if (!workspaceTeamKey()) saveStorageText(MY_TEAM_STORAGE_KEY, teamKey);
 }

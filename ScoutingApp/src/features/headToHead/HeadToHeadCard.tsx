@@ -4,17 +4,17 @@ import { EmptyState } from '../../components/ui/EmptyState';
 import { SkeletonBlock } from '../../components/ui/SkeletonBlock';
 import { SurfaceCard } from '../../components/ui/SurfaceCard';
 import { Button, FieldRadioGroup } from '../../components/ui/primitives';
-import { teamNumberFromTeamKey } from '../../pages/centerUtils';
 import { matchLabelFromKey } from '../../utils/matchLabel';
 import { recordLine } from './headToHead';
 import styles from './HeadToHead.module.css';
+import { teamNumberText } from '../../utils/keys';
 
 const FIRST_PAGE = 6;
 
 type Props = { teamKeys: readonly string[] };
 
 function num(teamKey: string): string {
-  return `#${teamNumberFromTeamKey(teamKey) ?? teamKey}`;
+  return `#${teamNumberText(teamKey)}`;
 }
 
 // How two teams have done with and against each other, every season on record. With three

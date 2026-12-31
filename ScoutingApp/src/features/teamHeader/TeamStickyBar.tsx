@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { SegmentedTabs } from '../../components/ui/SegmentedTabs';
 import styles from './TeamStickyBar.module.css';
+import { prefersReducedMotion } from '../../platform/media';
 
 // Team Center's header shrinks into this bar once you scroll past it: team, name and rating stay
 // in view, and so do the tabs, so switching tab never means scrolling back up. Tapping the team
@@ -67,7 +68,7 @@ export function TeamStickyBar<T extends string>({ watchRef, teamNumber, nickname
     const anchor = anchorRef.current;
     if (!anchor) return;
     const scroller = scrollerOf(anchor);
-    const smooth = !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    const smooth = !prefersReducedMotion();
     scroller.scrollTo({ top: 0, behavior: smooth ? 'smooth' : 'auto' });
   };
 

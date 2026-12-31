@@ -52,6 +52,8 @@ import { AUTHOR_NAME, AUTHOR_SITE_URL } from './legalContent';
 import { storageGet, storageRemove } from '../platform/safeStorage';
 import { MISSING } from '../utils/formatValue';
 import { ChevronDownIcon } from '../components/ui/Icons';
+import { isTeamKey, normalizeKey } from '../utils/keys';
+import { readStoredKeys } from '../utils/storedKeys';
 
 const COMPARE_KEYS = {
   event: 'scouting_compare_event_key',
@@ -67,26 +69,12 @@ type LocalDiagnostics = {
 
 type AdminAuthStatusTone = 'muted' | 'success' | 'warning' | 'danger';
 
-function readCompareTeamCount(): number {
-  const raw = storageGet(COMPARE_KEYS.teams);
-  if (!raw) return 0;
-  try {
-    const parsed = JSON.parse(raw) as unknown;
-    if (!Array.isArray(parsed)) return 0;
-    return parsed
-      .map((value) => String(value || '').trim().toLowerCase())
-      .filter((value, idx, array) => /^frc\d+$/.test(value) && array.indexOf(value) === idx).length;
-  } catch {
-    return 0;
-  }
-}
-
 function readLocalDiagnostics(): LocalDiagnostics {
   return {
     favoriteEventsCount: readFavoriteEvents().length,
     favoriteTeamsCount: readFavoriteTeams().length,
-    compareEventKey: (storageGet(COMPARE_KEYS.event) || '').trim().toLowerCase(),
-    compareTeamCount: readCompareTeamCount(),
+    compareEventKey: normalizeKey(storageGet(COMPARE_KEYS.event)),
+    compareTeamCount: readStoredKeys(COMPARE_KEYS.teams, isTeamKey).length,
   };
 }
 

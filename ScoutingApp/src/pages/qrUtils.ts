@@ -13,6 +13,7 @@
 import { MATCH_FIELDS } from '../config/gameFields';
 import { SEASON } from '../config/season';
 import type { SavedScoutingEntry, ScoutFormState } from './scoutingPage.types';
+import { normalizeRoomKey } from '../utils/keys';
 
 /* ------------------------------------------------------------------ */
 /*  Compact key mapping – keeps QR payload small                      */
@@ -221,14 +222,10 @@ export function isQrEntryString(str: string): boolean {
   return str.trim().startsWith(QR_PREFIX);
 }
 
-function normalizeRoomKeyToken(raw: string): string {
-  return raw.trim().toLowerCase().replace(/[^a-z0-9_-]+/g, '').slice(0, 48);
-}
-
 function roomKeyFromCandidate(value: unknown): string | null {
   const raw = String(value ?? '').trim();
   if (!/^[a-z0-9_-]{1,48}$/i.test(raw)) return null;
-  const normalized = normalizeRoomKeyToken(raw);
+  const normalized = normalizeRoomKey(raw);
   return normalized || null;
 }
 

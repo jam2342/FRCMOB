@@ -6,8 +6,8 @@ import { PitToggleField, PitValueField } from './PitFields';
 import { PitSteps } from './PitSteps';
 import { sectionsForStep } from './pitStepConfig';
 import type { PitStepper } from './pitStepConfig';
-import { teamNumber } from './pitTeams';
 import styles from './PitForm.module.css';
+import { teamNumberText } from '../../utils/keys';
 import './pit.css';
 
 export type PitFormProps = {
@@ -49,7 +49,7 @@ export function PitForm({ teamKey, nickname, values, onChange, photos, stepper }
     <div ref={cardRef} className={styles.card}>
       <SurfaceCard
         tourId="pit-form"
-        title={`Team ${teamNumber(teamKey)}`}
+        title={`Team ${teamNumberText(teamKey)}`}
         subtitle={nickname ?? 'Pit scouting entry'}
         mobileCollapsible={false}
         // The team strip pinned above the form already names the team on a phone.

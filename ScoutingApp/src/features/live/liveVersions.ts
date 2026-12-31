@@ -1,3 +1,4 @@
+import { normalizeKey } from '../../utils/keys';
 // What the live results socket (liveResults.ts) has said about each event, read by
 // api.ts. Kept free of imports so api.ts can use it without a cycle.
 //
@@ -36,13 +37,13 @@ export function eventInPlay(matches: readonly ScheduleMatch[], nowSec = Date.now
 // A page just loaded this event's schedule: worth a socket if a match is due soon.
 export function noteLiveSchedule(eventKey: string, matches: readonly ScheduleMatch[] | undefined): void {
   if (!interestListener || !Array.isArray(matches) || !eventInPlay(matches)) return;
-  interestListener(eventKey.trim().toLowerCase());
+  interestListener(normalizeKey(eventKey));
 }
 
 // Returns true when this is news: a version that differs from one already known.
 // The first version an event's socket reports is only remembered.
 export function applyLiveVersion(eventKey: string, version: string, nowMs = Date.now()): boolean {
-  const key = eventKey.trim().toLowerCase();
+  const key = normalizeKey(eventKey);
   const previous = versions.get(key);
   versions.set(key, version);
   if (previous === undefined || previous === version) return false;
@@ -58,7 +59,7 @@ function eventsInUrl(url: string): string[] {
   const query = url.split('?')[1];
   if (!query || !url.includes('/matches/schedules')) return [];
   const keys = new URLSearchParams(query).get('event_keys');
-  return keys ? keys.split(',').map((key) => key.trim().toLowerCase()).filter(Boolean) : [];
+  return keys ? keys.split(',').map(normalizeKey).filter(Boolean) : [];
 }
 
 // A live read for an event whose results just changed skips cached copies.
@@ -70,7 +71,7 @@ export function liveFreshRead(url: string, nowMs = Date.now()): boolean {
 // The URL with the known results version of its event(s), once one has changed.
 export function withLiveVersion(url: string, eventKeys: readonly string[]): string {
   const known = eventKeys
-    .map((key) => key.trim().toLowerCase())
+    .map(normalizeKey)
     .filter((key) => freshUntil.has(key) && versions.has(key))
     .sort()
     .map((key) => versions.get(key))

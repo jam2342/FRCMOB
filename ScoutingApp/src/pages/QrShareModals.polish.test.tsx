@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { RoomQrModal } from './QrShareModals';
-import { copyToClipboard } from './scoutingPage.helpers';
+import { copyText } from '../utils/clipboard';
 vi.mock('qrcode', () => ({ default: { toCanvas: vi.fn(async () => {}) } }));
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 function blockClipboard(fallback: () => boolean) {
@@ -10,13 +10,13 @@ function blockClipboard(fallback: () => boolean) {
 }
 it('honors the fallback boolean and removes its temporary textarea even when it throws', async () => {
   blockClipboard(() => false);
-  expect(await copyToClipboard('room')).toBe(false);
+  expect(await copyText('room')).toBe(false);
   expect(document.querySelector('textarea')).toBeNull();
   blockClipboard(() => { throw new Error('blocked'); });
-  expect(await copyToClipboard('room')).toBe(false);
+  expect(await copyText('room')).toBe(false);
   expect(document.querySelector('textarea')).toBeNull();
   blockClipboard(() => true);
-  expect(await copyToClipboard('room')).toBe(true);
+  expect(await copyText('room')).toBe(true);
 });
 it('offers selectable text instead of claiming a blocked copy succeeded', async () => {
   blockClipboard(() => false);

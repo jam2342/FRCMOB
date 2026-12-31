@@ -12,6 +12,7 @@ import { flushPendingOnDeviceSessions } from '../onDevice/sync';
 import { Button } from '../../components/ui/primitives';
 import { SurfaceCard } from '../../components/ui/SurfaceCard';
 import { clearSyncIssue, lastConfirmedSync, lastSyncIssue } from './syncReceipt';
+import { messageOf } from '../../utils/messageOf';
 
 function recoveryLabel(label: string): string {
   if (!/^(POST|PUT|PATCH|DELETE)\s/i.test(label)) return label;
@@ -80,7 +81,7 @@ export function SyncStatusCard() {
     try {
       const [, result] = await Promise.all([flush(), flushPendingOnDeviceSessions({ retryRejected: true })]);
       if (result.failed > 0) setError(`${result.failed} recording${result.failed === 1 ? '' : 's'} didn't sync. They're still on this phone; see below.`);
-    } catch (err) { setError(err instanceof Error ? err.message : 'Sync failed. Retry when connected.'); }
+    } catch (err) { setError(messageOf(err, 'Sync failed. Retry when connected.')); }
     finally { await (flushRefreshRef.current?.() ?? refresh()); setBusy(false); }
   };
 

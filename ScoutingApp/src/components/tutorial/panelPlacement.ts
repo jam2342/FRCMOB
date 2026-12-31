@@ -1,13 +1,10 @@
 import type { CSSProperties } from 'react';
 import type { TutorialStepPlacement } from '../../tutorial/tutorialBlueprints';
+import { clampNumber } from '../../pages/centerUtils';
 
 const DESKTOP_PANEL_WIDTH_PX = 400;
 const DESKTOP_VIEWPORT_MARGIN_PX = 12;
 const TARGET_GAP_PX = 16;
-
-function clamp(value: number, min: number, max: number): number {
-  return Math.max(min, Math.min(max, value));
-}
 
 type Side = Exclude<TutorialStepPlacement, 'auto'>;
 const SIDES: Side[] = ['right', 'left', 'bottom', 'top'];
@@ -45,8 +42,8 @@ export function placeDesktopPanel(
     left = rect.left + rect.width / 2 - width / 2;
     top = side === 'bottom' ? rect.bottom + TARGET_GAP_PX : rect.top - height - TARGET_GAP_PX;
   }
-  top = clamp(top, margin, Math.max(margin, viewport.height - height - margin));
-  left = clamp(left, margin, Math.max(margin, viewport.width - width - margin));
+  top = clampNumber(top, margin, Math.max(margin, viewport.height - height - margin));
+  left = clampNumber(left, margin, Math.max(margin, viewport.width - width - margin));
   return { width: `${width}px`, top: `${top}px`, left: `${left}px`, maxHeight: `${viewport.height - top - margin}px` };
 }
 

@@ -1,7 +1,6 @@
 import QRCode from 'qrcode';
 import { useSearchParams } from 'react-router-dom';
 import { type FormEvent, useCallback, useEffect, useRef, useState } from 'react';
-import { copyTextToClipboard } from './centerUtils';
 import {
   createWorkspace,
   getMyWorkspace,
@@ -31,10 +30,8 @@ import { isNativeApp, shareableAppUrl } from '../platform/runtime';
 import { hapticSuccess } from '../utils/haptics';
 import { useMobileLayout } from '../hooks/useMobileLayout';
 import './MyTeamPage.css';
-
-function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : 'Something went wrong. Try again.';
-}
+import { copyText } from '../utils/clipboard';
+import { messageOf } from '../utils/messageOf';
 
 function parseTeamNumber(raw: string): number | null {
   const value = raw.trim();
@@ -105,7 +102,7 @@ function SetUpTeam() {
       await joinWorkspace({ join_code: code, display_name: joinName.trim() });
       hapticSuccess();
     } catch (err) {
-      setError({ form: 'join', text: errorMessage(err) });
+      setError({ form: 'join', text: messageOf(err) });
     } finally {
       setBusy(null);
     }
@@ -129,7 +126,7 @@ function SetUpTeam() {
       });
       hapticSuccess();
     } catch (err) {
-      setError({ form: 'create', text: errorMessage(err) });
+      setError({ form: 'create', text: messageOf(err) });
     } finally {
       // Challenge tokens are single-use, including when the request fails.
       setChallengeToken(null);
@@ -267,14 +264,14 @@ function JoinCodePanel({ code, isLeader, onRotate, busy }: {
         if (err instanceof DOMException && err.name === 'AbortError') return;
       }
     }
-    const ok = await copyTextToClipboard(inviteLink);
+    const ok = await copyText(inviteLink);
     setLinkCopied(ok ? 'copied' : 'failed');
     if (ok) window.setTimeout(() => setLinkCopied('idle'), 2000);
   };
 
   const copy = async () => {
     if (!code) return;
-    const ok = await copyTextToClipboard(code);
+    const ok = await copyText(code);
     setCopied(ok ? 'copied' : 'failed');
     if (ok) window.setTimeout(() => setCopied('idle'), 2000);
   };
@@ -344,7 +341,7 @@ function TeamWorkspaceView() {
         setState(await getMyWorkspace());
         setRefreshError(null);
       } catch (err) {
-        setRefreshError(errorMessage(err));
+        setRefreshError(messageOf(err));
       }
     })();
     refreshInFlightRef.current = request;
@@ -385,8 +382,8 @@ function TeamWorkspaceView() {
       }
       return true;
     } catch (err) {
-      if (label === 'remove') setRemoveError(errorMessage(err));
-      else setError(errorMessage(err));
+      if (label === 'remove') setRemoveError(messageOf(err));
+      else setError(messageOf(err));
       return false;
     } finally {
       setBusy(null);
@@ -406,7 +403,7 @@ function TeamWorkspaceView() {
       await leaveWorkspace(confirmLast);
       setLeaving(null);
     } catch (err) {
-      const text = errorMessage(err);
+      const text = messageOf(err);
       if (!confirmLast && /last member/i.test(text)) {
         setLeaving('last-member');
       } else {

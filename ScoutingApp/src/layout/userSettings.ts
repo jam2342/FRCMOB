@@ -1,6 +1,7 @@
 export type ThemeMode = 'dark' | 'light';
 import { storageGet, storageSet } from '../platform/safeStorage';
-import { isEventKeyShape } from '../utils/eventKey';
+import { isEventKey, isTeamKey } from '../utils/keys';
+import { readStoredKeys, saveStoredKeys } from '../utils/storedKeys';
 export type DensityMode = 'comfortable' | 'compact';
 export type UIMode = 'simple' | 'full';
 export type QuickJumpRegion = 'all' | 'usa' | 'canada' | 'international' | 'tx' | 'ca' | 'mi' | 'ny';
@@ -184,45 +185,18 @@ export function emitSettingsUpdated(settings?: ScoutingSettings): void {
 }
 
 export function readFavoriteTeams(): string[] {
-  const raw = storageGet(FAVORITES_KEYS.teams);
-  if (!raw) return [];
-  try {
-    const parsed = JSON.parse(raw) as unknown;
-    if (!Array.isArray(parsed)) return [];
-    return parsed
-      .map((value) => String(value || '').trim().toLowerCase())
-      .filter((value, idx, array) => /^frc\d+$/.test(value) && array.indexOf(value) === idx);
-  } catch {
-    return [];
-  }
+  return readStoredKeys(FAVORITES_KEYS.teams, isTeamKey);
 }
 
 export function readFavoriteEvents(): string[] {
-  const raw = storageGet(FAVORITES_KEYS.events);
-  if (!raw) return [];
-  try {
-    const parsed = JSON.parse(raw) as unknown;
-    if (!Array.isArray(parsed)) return [];
-    return parsed
-      .map((value) => String(value || '').trim().toLowerCase())
-      .filter((value, idx, array) => isEventKeyShape(value) && array.indexOf(value) === idx);
-  } catch {
-    return [];
-  }
+  return readStoredKeys(FAVORITES_KEYS.events, isEventKey);
 }
 
 export function saveFavoriteTeams(teamKeys: string[]): string[] {
-  const normalized = teamKeys
-    .map((value) => String(value || '').trim().toLowerCase())
-    .filter((value, idx, array) => /^frc\d+$/.test(value) && array.indexOf(value) === idx);
-  storageSet(FAVORITES_KEYS.teams, JSON.stringify(normalized));
-  return normalized;
+  return saveStoredKeys(FAVORITES_KEYS.teams, teamKeys, isTeamKey);
 }
 
 export function saveFavoriteEvents(eventKeys: string[]): string[] {
-  const normalized = eventKeys
-    .map((value) => String(value || '').trim().toLowerCase())
-    .filter((value, idx, array) => isEventKeyShape(value) && array.indexOf(value) === idx);
-  storageSet(FAVORITES_KEYS.events, JSON.stringify(normalized));
-  return normalized;
+  return saveStoredKeys(FAVORITES_KEYS.events, eventKeys, isEventKey);
 }
+

@@ -1,6 +1,6 @@
 import { setItemMakingRoom } from '../utils/apiCacheSpace';
 import { storageGet, storageRemove } from '../platform/safeStorage';
-import { TEAM_NUMBER_PLACEHOLDER } from './centerUtils';
+import { TEAM_NUMBER_PLACEHOLDER, pct } from './centerUtils';
 import { useCallback, useEffect, useMemo, useRef, useState, useEffectEvent } from 'react';
 import { useEventNames } from '../hooks/useEventNames';
 import { ScheduleStatus } from '../features/workspace/ScheduleStatus';
@@ -73,11 +73,10 @@ import {
   FALLBACK_SEASON_YEAR,
   fmtDateShort,
   isTransientAbortLikeError,
-  liveTimerLabel, matchStartTime,
+  liveTimerLabel,
+  matchStartTime,
   parseNumber,
   relativeFromTimestamp,
-  teamNumberFromTeamKey,
-  normalizeTeamKeyInput,
   titleizeKey,
 } from './centerUtils';
 import { SEASON } from '../config/season';
@@ -96,16 +95,11 @@ import { choiceLabel, formIsBlank, pointsFromForm, recordedSummary, shotAccuracy
 import {
   scoutingTeamLabel,
   buildSavedScoutingEntry,
-  compLevelLabel,
-  copyToClipboard,
   EMPTY_FORM,
   entriesFromRoomRecords,
   entryFileName,
-  inferMatchCompleted,
   mergeEntry,
   normalizeEntry,
-  normalizeEventKeyInput,
-  normalizeRoomKey,
   normalizeScoutingNotes,
   normalizeScoutProfile,
   parseTeamOptions,
@@ -139,8 +133,15 @@ import { NextAssignment } from '../features/workspace/NextAssignment';
 import { clearWorkspaceSession, getWorkspaceSession, getWorkspaceToken } from '../features/workspace/workspaceSession';
 import { MY_TEAM_STORAGE_KEY, workspaceTeamKey } from '../features/workspace/myTeam';
 import { MISSING } from '../utils/formatValue';
+import { compareTeamKeys, normalizeKey, normalizeRoomKey, parseTeamKey, teamNumberFromTeamKey, teamNumberText } from '../utils/keys';
+import { byScheduledTime, matchLevel } from '../utils/matchOrder';
+import { levelName } from '../utils/matchLabel';
+import { isMatchDone } from '../utils/matchStatus';
+import { formatClock } from '../utils/formatTime';
+import { readScoutProfile, saveScoutProfile } from '../utils/scoutProfile';
+import { copyText } from '../utils/clipboard';
+import { messageOf } from '../utils/messageOf';
 
-const SCOUT_PROFILE_STORAGE = 'scouting_manual_profile_v1';
 const SCOUTING_ROOM_KEY_STORAGE = 'scouting_room_active_key_v1';
 const ROOM_JOIN_SUPERSEDED = 'superseded';
 const SAVED_ON_PHONE_NOTICE = "Syncs when you're online.";
@@ -212,7 +213,6 @@ function readStoredPanelPrefs(): StoredPanelPrefs {
   }
 }
 
-const percent = (value: number | null) => (value === null ? MISSING : `${Math.round(value * 100)}%`);
 const oneDecimal = (value: number | null) => (value === null ? MISSING : value.toFixed(1));
 const ratingsText = (ratings: TeamRollup['ratings']) =>
   ratings.map((rating) => `${rating.label} ${rating.average.toFixed(1)}`).join(' · ') || MISSING;
@@ -223,7 +223,7 @@ function reportFacts(entry: SavedScoutingEntry): [string, string | number][] {
   const accuracy = shotAccuracy([entry.form]);
   return [
     ['Points', entry.points.total],
-    ...(accuracy === null ? [] : [['Accuracy', percent(accuracy)] as [string, string]]),
+    ...(accuracy === null ? [] : [['Accuracy', pct(accuracy, 0)] as [string, string]]),
     ...(entry.form.endgame_mode === EMPTY_FORM.endgame_mode ? [] : [['Endgame', choiceLabel(entry.form, 'endgame_mode') ?? MISSING] as [string, string]]),
     ...recordedSummary([entry]).ratings.map((rating): [string, string] => [rating.label, `${rating.average}/5`]),
   ];
@@ -313,11 +313,11 @@ export function ScoutingPage() {
   const pageVisible = usePageVisibility();
   const storedCenterContext = readStoredCenterContext();
 
-  const defaultEventKey = normalizeEventKeyInput(
+  const defaultEventKey = normalizeKey(
     searchParams.get('event') || storedCenterContext.eventKey || '',
   );
-  const defaultMatchKey = normalizeEventKeyInput(searchParams.get('match') || storedCenterContext.matchKey || '');
-  const defaultTeamKey = (searchParams.get('team') || storedCenterContext.teamKey || '').trim().toLowerCase();
+  const defaultMatchKey = normalizeKey(searchParams.get('match') || storedCenterContext.matchKey || '');
+  const defaultTeamKey = normalizeKey(searchParams.get('team') || storedCenterContext.teamKey);
   // Only an explicit choice: "my team" switches this page to scouting that team's
   // opponents, so it doesn't fall back to the workspace's number like Strategy does.
   const defaultMyTeamKey = (searchParams.get('my_team') || storageGet(SCOUT_MY_TEAM_STORAGE) || '')
@@ -390,7 +390,7 @@ export function ScoutingPage() {
     normalizeScoutProfile(
       // The server knows a team member only by their workspace name, so that wins
       // over a name typed on this device before joining.
-      workspace?.me.display_name || storageGet(SCOUT_PROFILE_STORAGE) || '',
+      workspace?.me.display_name || readScoutProfile(),
     ),
   );
   const [setupNameRequested] = useState(!scoutProfile);
@@ -584,35 +584,24 @@ export function ScoutingPage() {
     }
     return Array.from(map.entries())
       .map(([team_key, team_label]) => ({ team_key, team_label }))
-      .sort((a, b) => {
-        const aNum = teamNumberFromTeamKey(a.team_key) ?? Number.MAX_SAFE_INTEGER;
-        const bNum = teamNumberFromTeamKey(b.team_key) ?? Number.MAX_SAFE_INTEGER;
-        if (aNum !== bNum) return aNum - bNum;
-        return a.team_key.localeCompare(b.team_key);
-      });
+      .sort((a, b) => compareTeamKeys(a.team_key, b.team_key));
   }, [scheduleRows]);
 
   const upcomingScheduleTargets = useMemo(() => {
-    const nowMs = Date.now();
     return scheduleRows
-      .filter((match) => !inferMatchCompleted(match, nowMs))
+      .filter((match) => !isMatchDone(match))
       .map((match) => ({
         match_key: match.match_key.toLowerCase(),
         match_display: match.display_name,
         scheduled_time: match.scheduled_time,
         teams: parseTeamOptions(match),
       }))
-      .sort((a, b) => {
-        const aTime = a.scheduled_time || Number.MAX_SAFE_INTEGER;
-        const bTime = b.scheduled_time || Number.MAX_SAFE_INTEGER;
-        if (aTime !== bTime) return aTime - bTime;
-        return a.match_key.localeCompare(b.match_key);
-      });
+      .sort(byScheduledTime);
   }, [scheduleRows]);
 
   const nextMatchTarget = useMemo(() => {
     if (upcomingScheduleTargets.length === 0) return null;
-    const currentMatchKey = selectedMatchKey.trim().toLowerCase();
+    const currentMatchKey = normalizeKey(selectedMatchKey);
     const currentIndex = upcomingScheduleTargets.findIndex((row) => row.match_key === currentMatchKey);
     if (currentIndex >= 0 && currentIndex < upcomingScheduleTargets.length - 1) {
       return upcomingScheduleTargets[currentIndex + 1];
@@ -628,14 +617,14 @@ export function ScoutingPage() {
       status: 'upcoming' | 'live' | 'unknown';
       opponents: MatchTeamOption[];
     }>;
-    const normalizedMyTeam = myTeamKey.trim().toLowerCase();
+    const normalizedMyTeam = normalizeKey(myTeamKey);
     if (!normalizedMyTeam) return [];
     const nowMs = Date.now();
     return scheduleRows
       .map((match) => {
         const alliance = teamAllianceForMatch(match, normalizedMyTeam);
         if (!alliance) return null;
-        if (inferMatchCompleted(match, nowMs)) return null;
+        if (isMatchDone(match)) return null;
         const timer = liveTimerLabel(matchStartTime(match), nowMs);
         const opponents = parseTeamOptions(match).filter((team) => team.team_key !== normalizedMyTeam);
         return {
@@ -653,12 +642,7 @@ export function ScoutingPage() {
         status: 'upcoming' | 'live' | 'unknown';
         opponents: MatchTeamOption[];
       } => Boolean(row))
-      .sort((a, b) => {
-        const aTime = a.scheduled_time || Number.MAX_SAFE_INTEGER;
-        const bTime = b.scheduled_time || Number.MAX_SAFE_INTEGER;
-        if (aTime !== bTime) return aTime - bTime;
-        return a.match_key.localeCompare(b.match_key);
-      })
+      .sort(byScheduledTime)
       .slice(0, 20);
   }, [myTeamKey, scheduleRows]);
 
@@ -727,7 +711,7 @@ export function ScoutingPage() {
   // A match under way, clock running or paused: the screen stays on until it ends.
   useScreenWakeLock(timerRunning || (timerSec > 0 && timerSec < MATCH_DURATION_SEC));
 
-  const timerClockLabel = `${String(Math.floor(timerSec / 60)).padStart(2, '0')}:${String(timerSec % 60).padStart(2, '0')}`;
+  const timerClockLabel = formatClock(timerSec, 2);
   const timerPhaseState: 'live' | 'upcoming' | 'ended' | 'unknown' = timerPhase === 'Auto'
     ? 'upcoming'
     : timerPhase === 'Teleop'
@@ -825,7 +809,7 @@ export function ScoutingPage() {
     }>;
     const scheduleIndexByMatch = new Map<string, { row: EventScheduleItem; index: number }>();
     scheduleRows.forEach((row, index) => {
-      const key = String(row.match_key || '').trim().toLowerCase();
+      const key = normalizeKey(row.match_key);
       if (!key || scheduleIndexByMatch.has(key)) return;
       scheduleIndexByMatch.set(key, { row, index });
     });
@@ -839,8 +823,8 @@ export function ScoutingPage() {
     });
     return scoped
       .map((row) => {
-        const matchKey = String(row.match_key || '').trim().toLowerCase();
-        const teamKey = String(row.team_key || '').trim().toLowerCase();
+        const matchKey = normalizeKey(row.match_key);
+        const teamKey = normalizeKey(row.team_key);
         const scheduleRow = scheduleIndexByMatch.get(matchKey)?.row || null;
         const matchDisplay = scheduleRow?.display_name || matchKey.toUpperCase();
         const teamNumber = teamNumberFromTeamKey(teamKey);
@@ -892,7 +876,7 @@ export function ScoutingPage() {
     .find(Boolean) ?? null;
 
   const selectedTeamMatches = useMemo(() => {
-    const teamKey = selectedTeamKey.trim().toLowerCase();
+    const teamKey = normalizeKey(selectedTeamKey);
     if (!teamKey || !selectedEventKey) return [] as TeamMatchRow[];
     const nowMs = Date.now();
     return scheduleRows
@@ -907,9 +891,9 @@ export function ScoutingPage() {
         return [{
           match_key: match.match_key.toLowerCase(),
           match_display: match.display_name,
-          comp_level: compLevelLabel(match.comp_level),
+          comp_level: levelName(matchLevel(match)),
           scheduled_time: match.scheduled_time,
-          status: inferMatchCompleted(match, nowMs) ? 'completed' : timer.state === 'live' || timer.state === 'upcoming' ? timer.state : 'unknown',
+          status: isMatchDone(match) ? 'completed' : timer.state === 'live' || timer.state === 'upcoming' ? timer.state : 'unknown',
           alliance_score: alliance === 'red' ? red : blue,
           opponent_score: alliance === 'red' ? blue : red,
           reports: reports.length,
@@ -917,9 +901,7 @@ export function ScoutingPage() {
           latest_note: latestNoteOf(reports),
         }];
       })
-      .sort((a, b) =>
-        (a.scheduled_time || Number.MAX_SAFE_INTEGER) - (b.scheduled_time || Number.MAX_SAFE_INTEGER)
-        || a.match_key.localeCompare(b.match_key));
+      .sort(byScheduledTime);
   }, [entries, scheduleRows, selectedEventKey, selectedTeamKey]);
 
   const teamRollups = useMemo(() => {
@@ -1050,10 +1032,7 @@ export function ScoutingPage() {
   }, [entries]);
 
   useEffect(() => {
-    try {
-      if (scoutProfile) window.localStorage.setItem(SCOUT_PROFILE_STORAGE, scoutProfile);
-      else storageRemove(SCOUT_PROFILE_STORAGE);
-    } catch { /* The current profile remains usable. */ }
+    saveScoutProfile(scoutProfile);
   }, [scoutProfile]);
 
   useEffect(() => {
@@ -1068,10 +1047,10 @@ export function ScoutingPage() {
   // selection straight back. Drafts are per match, so following the link is
   // as safe as picking it in the dropdown.
   const urlSync = useExternalSearchSync(searchParams, (params) => {
-    const urlEvent = normalizeEventKeyInput(params.get('event') || '');
-    const urlMatch = normalizeEventKeyInput(params.get('match') || '');
-    const urlTeam = (params.get('team') || '').trim().toLowerCase();
-    const urlMyTeam = (params.get('my_team') || '').trim().toLowerCase();
+    const urlEvent = normalizeKey(params.get('event') || '');
+    const urlMatch = normalizeKey(params.get('match') || '');
+    const urlTeam = normalizeKey(params.get('team'));
+    const urlMyTeam = normalizeKey(params.get('my_team'));
     if (urlEvent && urlEvent !== selectedEventKey) {
       setEventInput(urlEvent);
       setSelectedEventKey(urlEvent);
@@ -1192,7 +1171,7 @@ export function ScoutingPage() {
         const payload = await getSuggestedEvents(CURRENT_SEASON_YEAR, FALLBACK_SEASON_YEAR, 80);
         if (cancelled) return;
         if (!selectedEventKey && payload.events.length > 0) {
-          const nextEventKey = normalizeEventKeyInput(payload.events[0].event_key);
+          const nextEventKey = normalizeKey(payload.events[0].event_key);
           setEventInput(nextEventKey);
           setSelectedEventKey(nextEventKey);
         }
@@ -1446,13 +1425,13 @@ export function ScoutingPage() {
         if (messageType === 'assignment_updated') {
           const assignment = payload.assignment as ScoutingRoomAssignmentRecord | undefined;
           if (!assignment || !assignment.match_key || !assignment.team_key) return;
-          const assignmentMatchKey = String(assignment.match_key || '').trim().toLowerCase();
-          const assignmentTeamKey = String(assignment.team_key || '').trim().toLowerCase();
+          const assignmentMatchKey = normalizeKey(assignment.match_key);
+          const assignmentTeamKey = normalizeKey(assignment.team_key);
           if (!assignmentMatchKey || !assignmentTeamKey) return;
           setRoomAssignments((current) => {
             const next = current.filter((row) => (
-              String(row.match_key || '').trim().toLowerCase() !== assignmentMatchKey
-              || String(row.team_key || '').trim().toLowerCase() !== assignmentTeamKey
+              normalizeKey(row.match_key) !== assignmentMatchKey
+              || normalizeKey(row.team_key) !== assignmentTeamKey
             ));
             next.push(assignment);
             return next;
@@ -1461,12 +1440,12 @@ export function ScoutingPage() {
         }
         if (messageType === 'assignment_deleted') {
           const assignment = asRecord(payload.assignment);
-          const assignmentMatchKey = String(assignment?.match_key || '').trim().toLowerCase();
-          const assignmentTeamKey = String(assignment?.team_key || '').trim().toLowerCase();
+          const assignmentMatchKey = normalizeKey(assignment?.match_key);
+          const assignmentTeamKey = normalizeKey(assignment?.team_key);
           if (!assignmentMatchKey || !assignmentTeamKey) return;
           setRoomAssignments((current) => current.filter((row) => (
-            String(row.match_key || '').trim().toLowerCase() !== assignmentMatchKey
-            || String(row.team_key || '').trim().toLowerCase() !== assignmentTeamKey
+            normalizeKey(row.match_key) !== assignmentMatchKey
+            || normalizeKey(row.team_key) !== assignmentTeamKey
           )));
           return;
         }
@@ -1650,7 +1629,7 @@ export function ScoutingPage() {
         setStatusText('Syncing every few seconds.');
       } catch (error) {
         if (cancelled) return;
-        const detail = error instanceof Error ? error.message : 'Couldn\'t refresh the room.';
+        const detail = messageOf(error, 'Couldn\'t refresh the room.');
         if (isRoomAccessAuthError(detail)) {
           setRoomConnectionState('connecting');
           const refreshedToken = await refreshRoomAccessSession(roomKey, { silent: true });
@@ -2209,7 +2188,7 @@ export function ScoutingPage() {
       setRoomErrorText('No room key yet.');
       return;
     }
-    const copied = await copyToClipboard(activeRoom.room_key);
+    const copied = await copyText(activeRoom.room_key);
     if (copied) {
       setStatusText('Copied.');
       setRoomErrorText('');
@@ -2611,7 +2590,7 @@ export function ScoutingPage() {
           mean(counted.map((entry) => entry.points.auto)),
           mean(counted.map((entry) => entry.points.teleop)),
           mean(counted.map((entry) => entry.points.endgame)),
-          summary.accuracy === null ? '' : percent(summary.accuracy),
+          summary.accuracy === null ? '' : pct(summary.accuracy, 0),
           summary.climbs,
           ...scales.map((field) => summary.ratings.find((rating) => rating.label === field.label)?.average.toFixed(1) ?? ''),
           sorted.map((entry) => entry.match_display).join(', '),
@@ -2767,11 +2746,11 @@ export function ScoutingPage() {
               <input
                 id="scout-my-team-input"
                 className="center-input"
-                value={myTeamKey ? teamNumberFromTeamKey(myTeamKey)?.toString() ?? myTeamKey : ''}
+                value={myTeamKey ? teamNumberText(myTeamKey) : ''}
                 onChange={(event) => {
                   const raw = event.target.value.trim();
                   if (!raw) { setMyTeamKey(''); return; }
-                  const normalized = normalizeTeamKeyInput(raw);
+                  const normalized = parseTeamKey(raw);
                   if (normalized) setMyTeamKey(normalized);
                   else setMyTeamKey(raw.toLowerCase());
                 }}
@@ -3087,7 +3066,7 @@ export function ScoutingPage() {
           },
           { key: 'reports', label: 'Reports', numeric: true, sortable: true },
           { key: 'points', label: 'Avg points', numeric: true, sortable: true, render: (row) => oneDecimal(row.points) },
-          { key: 'accuracy', label: 'Accuracy', numeric: true, sortable: true, render: (row) => percent(row.accuracy) },
+          { key: 'accuracy', label: 'Accuracy', numeric: true, sortable: true, render: (row) => pct(row.accuracy, 0) },
           { key: 'climbs', label: 'Climbs', numeric: true, sortable: true, render: (row) => (row.counted ? `${row.climbs}/${row.counted}` : MISSING) },
           {
             key: 'ratings',
@@ -3320,16 +3299,16 @@ export function ScoutingPage() {
         value={selectedEventKey}
         inputId="scout-event-select"
         onSelect={(key) => {
-          const next = normalizeEventKeyInput(key);
+          const next = normalizeKey(key);
           if (!confirmDraftScopeChange(next !== selectedEventKey)) return false;
           setEventInput(next);
           setSelectedEventKey(next);
           setEventFetchCtr((c) => c + 1);
         }}
         inputValue={eventInput}
-        onInputChange={(v) => setEventInput(normalizeEventKeyInput(v))}
+        onInputChange={(v) => setEventInput(normalizeKey(v))}
         onSubmit={() => {
-          const next = normalizeEventKeyInput(eventInput);
+          const next = normalizeKey(eventInput);
           if (!confirmDraftScopeChange(next !== selectedEventKey)) return;
           setSelectedEventKey(next);
           setEventFetchCtr((c) => c + 1);

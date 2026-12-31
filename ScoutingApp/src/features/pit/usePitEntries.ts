@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { listPitEntries, type PitScoutingEntry } from '../../api';
 import { useWorkspace } from '../workspace/useWorkspace';
+import { normalizeKey } from '../../utils/keys';
 
 // Team Center, the peek, Compare and the picklist all ask for the same event's pit notes. One
 // request per workspace + event is shared between them; it is reused for a short while so
@@ -52,7 +53,7 @@ const NONE: Entries = new Map();
 export function usePitEntries(eventKey: string | null | undefined): PitEntriesState {
   const workspace = useWorkspace();
   const workspaceId = workspace?.workspace.id ?? null;
-  const event = (eventKey || '').trim().toLowerCase();
+  const event = normalizeKey(eventKey);
   const key = workspaceId !== null && event ? slotKey(workspaceId, event) : '';
   const [loaded, setLoaded] = useState<{ key: string; entries: Entries | null } | null>(null);
 

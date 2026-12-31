@@ -15,7 +15,7 @@ import { NextMatchPill } from './NextMatchPill';
 import { currentToast, runToastAction } from '../../components/ui/toast';
 
 const inMinutes = (min: number): EventScheduleItem => ({
-  match_key: '2026test_qm41', display_name: 'Qual 41', comp_level: 'qm', set_number: 1, match_number: 41,
+  match_key: '2026test_qm41', display_name: 'QM 41', comp_level: 'qm', set_number: 1, match_number: 41,
   scheduled_time: Math.floor((Date.now() + min * 60_000) / 1000), has_time: true,
   red: [{ team_key: 'frc4414', team_number: 4414, nickname: null, station: 'r1' }, { team_key: 'frc1678', team_number: 1678, nickname: null, station: 'r2' }],
   blue: [{ team_key: 'frc254', team_number: 254, nickname: null, station: 'b1' }],
@@ -36,7 +36,7 @@ afterEach(() => {
 it('shows the next match, opens into partners and opponents, and leaves room under the page', async () => {
   schedule.matches = [inMinutes(6)];
   mount();
-  const bar = await screen.findByRole('button', { name: /Your next match: Q41 · you're Red 2/ });
+  const bar = await screen.findByRole('button', { name: /Your next match: QM 41 · you're Red 2/ });
   expect(bar).toHaveAttribute('aria-expanded', 'false');
   expect(document.documentElement.style.getPropertyValue('--next-match-pill-space')).not.toBe('');
   fireEvent.click(bar);

@@ -7,3 +7,9 @@ export function formatTime(ms: number): string {
 export function formatDayTime(ms: number): string {
   return new Date(ms).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 }
+
+// A running clock: "2:05", or "02:05" where the width has to hold still.
+export function formatClock(seconds: number, minuteDigits = 1): string {
+  const whole = Math.max(0, Math.floor(seconds));
+  return `${String(Math.floor(whole / 60)).padStart(minuteDigits, '0')}:${String(whole % 60).padStart(2, '0')}`;
+}

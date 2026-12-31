@@ -58,13 +58,10 @@ import {
   meanNumber,
   hasPointsSplit,
   metric,
-  normalizeMatchKey,
-  normalizeTeamKeyInput,
   isTransientAbortLikeError,
   parseNumber,
   pct,
   relativeFromTimestamp,
-  teamNumberFromTeamKey,
   titleizeKey,
 } from './centerUtils';
 import {
@@ -94,6 +91,9 @@ import { ScoutNotesCard } from '../features/scoutNotes/ScoutNotesCard';
 import { WhatWeNeedCard } from '../features/forecast/WhatWeNeedCard';
 import { SeasonStoryCard } from '../features/seasonStory/SeasonStoryCard';
 import { MISSING } from '../utils/formatValue';
+import { eventKeyFromMatchKey, normalizeKey, normalizeMatchKey, parseTeamKey, teamNumberFromTeamKey, teamNumberText } from '../utils/keys';
+import { byScheduledTime } from '../utils/matchOrder';
+import { messageOf } from '../utils/messageOf';
 
 const BASE_TEAM_TABS = ['overview', 'performance', 'events', 'media'] as const;
 /* titleizeKey turns 'events' into "Events", which is also the name of a
@@ -159,14 +159,6 @@ const CLIMB_LEVEL_LABELS: Record<ClimbCapabilityLevel, string> = {
 const TEAM_SCHEDULE_INITIAL_VISIBLE_COUNT = 30;
 const TEAM_SCHEDULE_AUTO_CHUNK_SIZE = 30;
 const TEAM_SCHEDULE_AUTO_VISIBLE_TARGET = 120;
-
-function eventKeyFromMatchKey(matchKey: string): string | null {
-  const normalized = matchKey.trim().toLowerCase();
-  if (!normalized.includes('_')) return null;
-  const [eventKey] = normalized.split('_');
-  if (!/^\d{4}[a-z0-9]+$/.test(eventKey)) return null;
-  return eventKey;
-}
 
 function stripHtmlTags(value: string): string {
   return value.replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim();
@@ -322,7 +314,7 @@ type ProfileRow = { key: string; label: string; headline: string; sub: string; b
 function profileFieldToRow(key: string, field: AutoScoutProfileField): ProfileRow {
   const label = humanizeFieldKey(key);
   const conf =
-    field.avg_confidence_0_1 != null ? `${Math.round(field.avg_confidence_0_1 * 100)}% conf` : 'conf n/a';
+    field.avg_confidence_0_1 != null ? `${pct(field.avg_confidence_0_1, 0)} conf` : 'conf n/a';
   const samples = `${field.samples} match${field.samples === 1 ? '' : 'es'}`;
   if (field.type === 'rate') {
     const pct = field.true_rate_0_1 != null ? Math.round(field.true_rate_0_1 * 100) : null;
@@ -354,11 +346,6 @@ function profileFieldToRow(key: string, field: AutoScoutProfileField): ProfileRo
   };
 }
 
-// The finder shows the number people type, not the frc-prefixed key.
-function teamInputLabel(teamKey: string): string {
-  return teamKey.replace(/^frc/i, '');
-}
-
 // Recordings your team made that nobody has reviewed yet: counted here for you,
 // hidden from everyone else until an operator accepts them.
 function OwnRecordingsNote({ matches }: { matches?: number }) {
@@ -380,14 +367,14 @@ export function TeamCenterPage() {
   const adminModeEnabled = isClientAdminModeEnabled();
   const teamTabs: readonly TeamTab[] = adminModeEnabled ? ALL_TEAM_TABS : BASE_TEAM_TABS;
 
-  const defaultEventKey = (searchParams.get('event') || '').trim().toLowerCase();
+  const defaultEventKey = normalizeKey(searchParams.get('event'));
   const defaultTeamKey =
-    (searchParams.get('team') || storedCenterContext.teamKey || '').trim().toLowerCase();
+    normalizeKey(searchParams.get('team') || storedCenterContext.teamKey);
   const tabParam = searchParams.get('tab');
   const defaultTab = resolveTab(tabParam, teamTabs, 'overview');
 
   const [eventInput, setEventInput] = useState(defaultEventKey);
-  const [teamInput, setTeamInput] = useState(() => teamInputLabel(defaultTeamKey));
+  const [teamInput, setTeamInput] = useState(() => teamNumberText(defaultTeamKey));
   const [selectedEventKey, setSelectedEventKey] = useState(defaultEventKey);
   const [selectedTeamKey, setSelectedTeamKey] = useState(defaultTeamKey);
   const [activeTab, setActiveTab] = useState<TeamTab>(defaultTab);
@@ -457,9 +444,9 @@ export function TeamCenterPage() {
   });
 
   const urlSync = useExternalSearchSync(searchParams, (params) => {
-    const urlEventKey = (params.get('event') || '').trim().toLowerCase();
+    const urlEventKey = normalizeKey(params.get('event'));
     const urlTeamKey =
-      (params.get('team') || readStoredCenterContext().teamKey || '').trim().toLowerCase();
+      normalizeKey(params.get('team') || readStoredCenterContext().teamKey);
     const urlTabParam = params.get('tab');
     const urlTab = resolveTab(urlTabParam, teamTabs, 'overview');
 
@@ -467,7 +454,7 @@ export function TeamCenterPage() {
     setSelectedTeamKey(urlTeamKey);
     setActiveTab(urlTab);
     setEventInput(urlEventKey);
-    setTeamInput(teamInputLabel(urlTeamKey));
+    setTeamInput(teamNumberText(urlTeamKey));
   });
 
   useEffect(() => {
@@ -582,7 +569,7 @@ export function TeamCenterPage() {
     setErrorMessages([]);
     setStatusText(
       contextChanged || reason === 'initial'
-        ? `Loading team ${teamInputLabel(selectedTeamKey)}…`
+        ? `Loading team ${teamNumberText(selectedTeamKey)}…`
         : 'Refreshing…',
     );
     try {
@@ -659,7 +646,7 @@ export function TeamCenterPage() {
       } else if (shouldRefreshStatic && intelResult.status === 'rejected') {
         setIntelFailedFor(selectedTeamKey);
         if (!isTransientAbortLikeError(intelResult.reason)) {
-          errors.push(`Team intel: ${intelResult.reason instanceof Error ? intelResult.reason.message : 'failed'}`);
+          errors.push(`Team intel: ${messageOf(intelResult.reason, 'failed')}`);
         }
       }
 
@@ -667,7 +654,7 @@ export function TeamCenterPage() {
         setTeamLogo(logoResult.value);
       } else if (shouldRefreshStatic && logoResult.status === 'rejected') {
         if (!isTransientAbortLikeError(logoResult.reason)) {
-          errors.push(`Logo: ${logoResult.reason instanceof Error ? logoResult.reason.message : 'failed'}`);
+          errors.push(`Logo: ${messageOf(logoResult.reason, 'failed')}`);
         }
       }
 
@@ -675,7 +662,7 @@ export function TeamCenterPage() {
         setEventLiveForm(liveFormResult.value);
       } else if (shouldLoadEventSpecific) {
         if (!isTransientAbortLikeError(liveFormResult.reason)) {
-          errors.push(`Live form: ${liveFormResult.reason instanceof Error ? liveFormResult.reason.message : 'failed'}`);
+          errors.push(`Live form: ${messageOf(liveFormResult.reason, 'failed')}`);
         }
       }
 
@@ -698,7 +685,7 @@ export function TeamCenterPage() {
               teamsLoaded: false,
             };
             if (isTransientAbortLikeError(error)) return;
-            const detail = error instanceof Error ? error.message : 'failed';
+            const detail = messageOf(error, 'failed');
             addErrorMessage(`Event teams: ${detail}`);
           });
       }
@@ -722,7 +709,7 @@ export function TeamCenterPage() {
               scheduleLoaded: false,
             };
             if (isTransientAbortLikeError(error)) return;
-            const detail = error instanceof Error ? error.message : 'failed';
+            const detail = messageOf(error, 'failed');
             addErrorMessage(`Schedule: ${detail}`);
           });
       }
@@ -1006,12 +993,7 @@ export function TeamCenterPage() {
       })
       .filter((row): row is TeamScheduleDifficultyRow => Boolean(row));
 
-    return baseRows.sort((a, b) => {
-      if (!a.scheduled_time && !b.scheduled_time) return a.match_key.localeCompare(b.match_key);
-      if (!a.scheduled_time) return 1;
-      if (!b.scheduled_time) return -1;
-      return a.scheduled_time - b.scheduled_time;
-    });
+    return baseRows.sort(byScheduledTime);
   }, [defaultEventEpa, eventEpaSpread, eventScheduleRows, eventTeamEpaByKey, schedulePredictions, selectedEventKey, selectedTeamKey]);
 
   // Prepared for future display metrics; compute eagerly for warm cache paths.
@@ -1043,12 +1025,7 @@ export function TeamCenterPage() {
       });
       return rows;
     }
-    rows.sort((a, b) => {
-      if (!a.scheduled_time && !b.scheduled_time) return a.match_key.localeCompare(b.match_key);
-      if (!a.scheduled_time) return 1;
-      if (!b.scheduled_time) return -1;
-      return a.scheduled_time - b.scheduled_time;
-    });
+    rows.sort(byScheduledTime);
     return rows;
   }, [scheduleRowsWithDifficulty, scheduleSortMode]);
 
@@ -1101,7 +1078,7 @@ export function TeamCenterPage() {
       key: 'win_chance',
       label: 'Win chance',
       numeric: true,
-      render: (row) => (row.win_chance === null ? '—' : `${Math.round(row.win_chance * 100)}%`),
+      render: (row) => (pct(row.win_chance, 0)),
     },
     {
       key: 'opponent_epa',
@@ -1280,8 +1257,8 @@ export function TeamCenterPage() {
 
   function submitTeamAndEvent(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const normalizedTeam = normalizeTeamKeyInput(teamInput);
-    const normalizedEvent = eventInput.trim().toLowerCase();
+    const normalizedTeam = parseTeamKey(teamInput);
+    const normalizedEvent = normalizeKey(eventInput);
     const currentSelectionKey = `${selectedTeamKey}|${selectedEventKey || ''}`;
 
     if (!normalizedTeam) {
@@ -1292,7 +1269,7 @@ export function TeamCenterPage() {
 
     setSelectedTeamKey(normalizedTeam);
     setSelectedEventKey(normalizedEvent);
-    setTeamInput(teamInputLabel(normalizedTeam));
+    setTeamInput(teamNumberText(normalizedTeam));
     setEventInput(normalizedEvent);
     setActiveTab('overview');
     const nextSelectionKey = `${normalizedTeam}|${normalizedEvent || ''}`;
@@ -1344,7 +1321,7 @@ export function TeamCenterPage() {
           actions={
             mobileFinderOpen
               ? selectedTeamKey
-                ? [{ label: `Back to Team ${teamNumberFromTeamKey(selectedTeamKey) ?? selectedTeamKey}`, onClick: () => setMobileFinderOpen(false), back: true }]
+                ? [{ label: `Back to Team ${teamNumberText(selectedTeamKey)}`, onClick: () => setMobileFinderOpen(false), back: true }]
                 : []
               : [{ label: 'Change team', onClick: () => setMobileFinderOpen(true) }]
           }
@@ -1924,7 +1901,7 @@ export function TeamCenterPage() {
                           <div className="center-metric-bar-track">
                             <div className="center-metric-bar-fill" style={{ width: `${(teamShiftPlay.offense.level_1_5 / 5) * 100}%` }} />
                           </div>
-                          <small className="muted">{Math.round(teamShiftPlay.offense.confidence_0_1 * 100)}% conf · own active shifts</small>
+                          <small className="muted">{pct(teamShiftPlay.offense.confidence_0_1, 0)} conf · own active shifts</small>
                         </article>
                         <article className="center-metric-bar-row">
                           <header>
@@ -1936,7 +1913,7 @@ export function TeamCenterPage() {
                           </div>
                           <small className="muted">
                             {teamShiftPlay.defense.assessable
-                              ? `${Math.round(teamShiftPlay.defense.confidence_0_1 * 100)}% conf · opponent active shifts`
+                              ? `${pct(teamShiftPlay.defense.confidence_0_1, 0)} conf · opponent active shifts`
                               : 'Not assessable (needs opponent tracking)'}
                           </small>
                         </article>
@@ -2070,7 +2047,7 @@ export function TeamCenterPage() {
                                     <small>
                                       {[
                                         opponentRankLabel(row.opponent_strength_pct),
-                                        row.win_chance === null ? null : `${Math.round(row.win_chance * 100)}% to win`,
+                                        row.win_chance === null ? null : `${pct(row.win_chance, 0)} to win`,
                                       ].filter(Boolean).join(' · ')}
                                     </small>
                                   ) : null}

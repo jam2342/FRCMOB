@@ -10,12 +10,9 @@ import { SharePictureDialog } from '../shareCard/SharePictureDialog';
 import { renderRecapCard } from './renderRecapCard';
 import { bestMatchText, finishText, rankFigure, recordText } from './story';
 import styles from './SeasonStory.module.css';
+import { teamNumberFromTeamKey } from '../../utils/keys';
 
 type Props = { teamKey: string; season?: number; title?: string; onOpenEvent?: (eventKey: string) => void };
-
-function teamNumber(teamKey: string): number {
-  return Number(teamKey.replace(/^frc/i, '')) || 0;
-}
 
 // A team's season told event by event, ending in the season's totals. Each event can be shared
 // as a picture. Drawn only once the team has played somewhere this season.
@@ -36,7 +33,7 @@ export function SeasonStoryCard({ teamKey, season, title = 'Season story', onOpe
 
   const story = loaded?.scope === scope ? loaded.story : null;
   if (story && story.events.length === 0) return null;
-  const number = teamNumber(teamKey);
+  const number = teamNumberFromTeamKey(teamKey) ?? 0;
   const totals = story?.totals;
   const seasonBest = totals?.best_match ? bestMatchText(totals.best_match) : null;
   // Which event, once there's more than one to choose from.

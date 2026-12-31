@@ -4,8 +4,9 @@ import { EmptyState } from '../../components/ui/EmptyState';
 import { SkeletonBlock } from '../../components/ui/SkeletonBlock';
 import { SurfaceCard } from '../../components/ui/SurfaceCard';
 import { Table } from '../../components/ui/primitives';
-import { metric, pct, teamNumberFromTeamKey } from '../../pages/centerUtils';
+import { metric, pct } from '../../pages/centerUtils';
 import styles from './EventForecast.module.css';
+import { teamNumberText } from '../../utils/keys';
 
 type Props = {
   eventKey: string;
@@ -48,7 +49,7 @@ export function EventForecast({ eventKey, onOpenTeam }: Props) {
           : data.playoffs_started
             ? 'Qualifications done; playoff chances re-run selection from the final rankings'
             : `Qualifications done, playoffs played ${runs} times`;
-  const teamLabel = (teamKey: string) => `#${teamNumberFromTeamKey(teamKey)}`;
+  const teamLabel = (teamKey: string) => `#${teamNumberText(teamKey)}`;
 
   if (data?.unavailable === 'season_not_rated') {
     return (
@@ -133,7 +134,7 @@ export function EventForecast({ eventKey, onOpenTeam }: Props) {
               label: 'Team',
               render: (row) => (
                 <button type="button" className="center-inline-link" data-team-peek={row.team_key} data-team-peek-event={eventKey} onClick={() => onOpenTeam(row.team_key)}>
-                  #{teamNumberFromTeamKey(row.team_key)}
+                  #{teamNumberText(row.team_key)}
                 </button>
               ),
             },
@@ -162,7 +163,7 @@ export function EventForecast({ eventKey, onOpenTeam }: Props) {
                 <button key={`forecast-${row.team_key}`} type="button" className="fm-standings-row" onClick={() => onOpenTeam(row.team_key)}>
                   <span className="fm-standings-rank">{metric(row.expected_rank ?? null, 0)}</span>
                   <div className="fm-standings-team">
-                    <strong>#{teamNumberFromTeamKey(row.team_key)}</strong>
+                    <strong>#{teamNumberText(row.team_key)}</strong>
                     <small>{metric(row.points_per_match ?? null, 0)} pts/match</small>
                   </div>
                   <span className="fm-standings-stat">{chance(row.top8)}</span>

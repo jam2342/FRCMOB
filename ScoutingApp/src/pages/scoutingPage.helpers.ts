@@ -23,17 +23,16 @@ import type {
 import {
   asRecord,
   parseNumber,
-  liveTimerLabel, matchStartTime,
-  teamNumberFromTeamKey,
-  titleizeKey,
 } from './centerUtils';
 import { SEASON } from '../config/season';
 import { MATCH_FIELDS, blankAnswer, type EndgameMode, type MatchField } from '../config/gameFields';
 import { pointsFromForm } from './scoutRecorded';
-import { inferMatchCompleted } from './matchStatus';
 import { storageGet } from '../platform/safeStorage';
+import { normalizeKey, normalizeRoomKey, teamNumberFromTeamKey } from '../utils/keys';
+import { liveOrNextUp } from '../utils/matchStatus';
+import { byScheduledTime } from '../utils/matchOrder';
 
-export { inferMatchCompleted, pointsFromForm };
+export { pointsFromForm };
 
 const SCOUTING_ENTRIES_STORAGE = 'scouting_manual_entries_v2';
 const SCOUTING_ENTRIES_STORAGE_LEGACY = 'scouting_manual_entries_v1';
@@ -49,10 +48,6 @@ export const ENDGAME_LABELS = Object.fromEntries(
   FIELDS.flatMap((field) => (field.kind === 'choice' && field.key === 'endgame_mode' ? field.options : []))
     .map((option) => [option.value, option.label]),
 ) as Record<EndgameMode, string>;
-
-export function normalizeEventKeyInput(raw: string): string {
-  return raw.trim().toLowerCase();
-}
 
 export function normalizeScoutProfile(raw: string): string {
   const cleaned = raw.trim().replace(/\s+/g, ' ');
@@ -176,10 +171,10 @@ export function buildSavedScoutingEntry(payload: {
     scout_profile: normalizeScoutProfile(payload.scout_profile),
     room_key: payload.room_key ? normalizeRoomKey(payload.room_key) || null : null,
     mode: payload.mode === 'rapid' ? 'rapid' : 'match',
-    event_key: normalizeEventKeyInput(payload.event_key),
-    match_key: normalizeEventKeyInput(payload.match_key),
+    event_key: normalizeKey(payload.event_key),
+    match_key: normalizeKey(payload.match_key),
     match_display: String(payload.match_display || payload.match_key || 'Match'),
-    team_key: String(payload.team_key || '').trim().toLowerCase(),
+    team_key: normalizeKey(payload.team_key),
     team_label: String(payload.team_label || payload.team_key || 'Team'),
     alliance: payload.alliance === 'blue' ? 'blue' : 'red',
     station: payload.station ?? null,
@@ -211,10 +206,10 @@ export function normalizeEntry(value: unknown): SavedScoutingEntry | null {
     scout_profile: normalizeScoutProfile(typeof row.scout_profile === 'string' ? row.scout_profile : ''),
     room_key: typeof row.room_key === 'string' ? normalizeRoomKey(row.room_key) || null : null,
     mode: row.mode === 'rapid' ? 'rapid' : 'match',
-    event_key: normalizeEventKeyInput(String(row.event_key || '')),
-    match_key: normalizeEventKeyInput(String(row.match_key || '')),
+    event_key: normalizeKey(String(row.event_key || '')),
+    match_key: normalizeKey(String(row.match_key || '')),
     match_display: String(row.match_display || row.match_key || 'Match'),
-    team_key: String(row.team_key || '').trim().toLowerCase(),
+    team_key: normalizeKey(row.team_key),
     team_label: String(row.team_label || row.team_key || 'Team'),
     alliance: row.alliance === 'blue' ? 'blue' : 'red',
     station: typeof row.station === 'string' ? row.station : null,
@@ -277,41 +272,11 @@ function teamLabel(team: EventScheduleTeam): string {
 }
 
 export function preferredMatchKey(rows: EventScheduleItem[]): string {
-  const nowMs = Date.now();
-  const withTimer = rows
-    .map((row) => ({
-      row,
-      timer: liveTimerLabel(matchStartTime(row), nowMs),
-    }))
-    .sort((a, b) => {
-      const aTime = a.row.scheduled_time || 0;
-      const bTime = b.row.scheduled_time || 0;
-      return aTime - bTime;
-    });
-  const live = withTimer.find((item) => item.timer.state === 'live');
-  if (live) return live.row.match_key;
-  const upcoming = withTimer.find((item) => item.timer.state === 'upcoming');
-  if (upcoming) return upcoming.row.match_key;
-  return rows[0]?.match_key || '';
-}
-
-function normalizeCompLevel(compLevel: string): string {
-  return compLevel.trim().toLowerCase();
-}
-
-export function compLevelLabel(compLevel: string): string {
-  const normalized = normalizeCompLevel(compLevel);
-  if (normalized === 'qm') return 'Qualification';
-  if (normalized === 'ef') return 'Eighth Finals';
-  if (normalized === 'qf') return 'Quarterfinal';
-  if (normalized === 'sf') return 'Semifinal';
-  if (normalized === 'f') return 'Final';
-  if (normalized === 'playoff' || normalized === 'elim' || normalized === 'elimination') return 'Playoff';
-  return titleizeKey(normalized || 'Match');
+  return (liveOrNextUp([...rows].sort(byScheduledTime), Date.now()) ?? rows[0])?.match_key || '';
 }
 
 export function teamAllianceForMatch(match: EventScheduleItem, teamKey: string): 'red' | 'blue' | null {
-  const normalized = teamKey.trim().toLowerCase();
+  const normalized = normalizeKey(teamKey);
   if (!normalized) return null;
   if ((match.red || []).some((team) => team.team_key.toLowerCase() === normalized)) return 'red';
   if ((match.blue || []).some((team) => team.team_key.toLowerCase() === normalized)) return 'blue';
@@ -430,34 +395,6 @@ export function withReportsFromOtherTabs(
   const extra = stored.filter((entry) => !known.has(entry.id));
   if (!extra.length) return entries;
   return [...entries, ...extra].sort((a, b) => (b.saved_at_ms ?? 0) - (a.saved_at_ms ?? 0)).slice(0, 600);
-}
-
-export function normalizeRoomKey(raw: string): string {
-  return raw.trim().toLowerCase().replace(/[^a-z0-9_-]+/g, '').slice(0, 48);
-}
-
-// Clipboard access is blocked outside a secure context and on some in-app
-// browsers, so the temporary-textarea path is a real fallback, not legacy.
-// Resolves false when both fail, so callers never claim "Copied!".
-export async function copyToClipboard(text: string): Promise<boolean> {
-  try {
-    await navigator.clipboard.writeText(text);
-    return true;
-  } catch {
-    const area = document.createElement('textarea');
-    area.value = text;
-    area.style.position = 'fixed';
-    area.style.left = '-99999px';
-    document.body.appendChild(area);
-    try {
-      area.select();
-      return document.execCommand('copy');
-    } catch {
-      return false;
-    } finally {
-      area.remove();
-    }
-  }
 }
 
 // Unsaved match reports, so an accidental tab tap, refresh or app eviction

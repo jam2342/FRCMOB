@@ -1,41 +1,11 @@
 import type { EventScheduleItem, EventSearchItem } from '../api';
-import { liveTimerLabel, matchStartTime } from './centerUtils';
-import { isEventKeyShape } from '../utils/eventKey';
+import { matchStartTime } from './centerUtils';
+import { isEventKey, normalizeKey } from '../utils/keys';
+import { isMatchDone, liveOrNextUp, matchState, type MatchState } from '../utils/matchStatus';
+import { byPlayOrder } from '../utils/matchOrder';
+import { localDayStart } from '../utils/localDay';
 
 export type HomeFilter = 'all' | 'live' | 'upcoming' | 'completed';
-
-function normalizeHomeEventKey(eventKey: string | null | undefined): string {
-  return String(eventKey || '').trim().toLowerCase();
-}
-
-export function hasResolvedMatchScores(match: Pick<EventScheduleItem, 'red_score' | 'blue_score'>): boolean {
-  const red = match.red_score;
-  const blue = match.blue_score;
-  return (
-    typeof red === 'number' &&
-    Number.isFinite(red) &&
-    red >= 0 &&
-    typeof blue === 'number' &&
-    Number.isFinite(blue) &&
-    blue >= 0
-  );
-}
-
-export function resolveHomeMatchState(
-  match: EventScheduleItem,
-  nowMs: number,
-): ReturnType<typeof liveTimerLabel>['state'] {
-  const timer = liveTimerLabel(matchStartTime(match), nowMs);
-  const winner = match.winner_alliance || null;
-  const isCompleted =
-    Boolean(match.is_completed) ||
-    winner === 'red' ||
-    winner === 'blue' ||
-    winner === 'tie' ||
-    hasResolvedMatchScores(match);
-  if (isCompleted) return 'ended';
-  return timer.state;
-}
 
 function isSameLocalDate(unixSeconds: number | null, nowMs: number): boolean {
   if (typeof unixSeconds !== 'number' || !Number.isFinite(unixSeconds)) return false;
@@ -83,7 +53,7 @@ export function filterHomeWindowMatches(
 ): EventScheduleItem[] {
   if (activeFilter === 'all') return windowMatches;
   return windowMatches.filter((match) => {
-    const state = resolveHomeMatchState(match, nowMs);
+    const state = matchState(match, nowMs);
     if (activeFilter === 'live') return state === 'live';
     if (activeFilter === 'upcoming') return state === 'upcoming' || state === 'unknown';
     return state === 'ended';
@@ -93,10 +63,10 @@ export function filterHomeWindowMatches(
 // Keep the action at the top without making viewers scroll past the morning's results
 // or the rest of the afternoon's schedule. Only Home uses this order.
 export function sortHomeFeedMatches(matches: EventScheduleItem[], nowMs: number): EventScheduleItem[] {
-  const groups: Record<ReturnType<typeof resolveHomeMatchState>, EventScheduleItem[]> = {
+  const groups: Record<MatchState, EventScheduleItem[]> = {
     live: [], upcoming: [], ended: [], unknown: [],
   };
-  for (const match of matches) groups[resolveHomeMatchState(match, nowMs)].push(match);
+  for (const match of matches) groups[matchState(match, nowMs)].push(match);
 
   const compare = (newestFirst: boolean) => (a: EventScheduleItem, b: EventScheduleItem): number => {
     const aTime = matchStartTime(a);
@@ -104,12 +74,7 @@ export function sortHomeFeedMatches(matches: EventScheduleItem[], nowMs: number)
     const aTimed = aTime !== null && Number.isFinite(aTime);
     const bTimed = bTime !== null && Number.isFinite(bTime);
     if (aTimed !== bTimed) return aTimed ? -1 : 1;
-    const stages = ['qm', 'ef', 'qf', 'sf', 'f'];
-    const order = (aTimed && bTimed ? aTime - bTime : 0)
-      || stages.indexOf(a.comp_level) - stages.indexOf(b.comp_level)
-      || a.set_number - b.set_number
-      || a.match_number - b.match_number
-      || a.match_key.localeCompare(b.match_key, undefined, { numeric: true });
+    const order = (aTimed && bTimed ? aTime - bTime : 0) || byPlayOrder(a, b);
     return newestFirst ? -order : order;
   };
   groups.live.sort(compare(true));
@@ -127,8 +92,7 @@ export function sortHomeFeedMatches(matches: EventScheduleItem[], nowMs: number)
 
 // A match whose clock ran out with no result yet says nothing on Home, so it isn't listed.
 export function hasSomethingToShow(match: EventScheduleItem, nowMs: number): boolean {
-  return resolveHomeMatchState(match, nowMs) !== 'ended'
-    || hasResolvedMatchScores(match) || Boolean(match.winner_alliance) || Boolean(match.is_completed);
+  return matchState(match, nowMs) !== 'ended' || isMatchDone(match);
 }
 
 // The few matches an event shows before "Show all": what's live, what's next, then the latest
@@ -140,7 +104,7 @@ export function previewHomeMatches(sorted: EventScheduleItem[], nowMs: number, l
   const next: EventScheduleItem[] = [];
   const ended: EventScheduleItem[] = [];
   for (const match of sorted) {
-    const state = resolveHomeMatchState(match, nowMs);
+    const state = matchState(match, nowMs);
     (state === 'live' ? live : state === 'ended' ? ended : next).push(match);
   }
   const shownLive = live.slice(0, limit);
@@ -171,7 +135,7 @@ export function buildHomeFilterCounts(
       : selectHomeWindowMatches(schedule?.matches || [], nowMs);
     counts.all += windowMatches.length;
     for (const match of windowMatches) {
-      const state = resolveHomeMatchState(match, nowMs);
+      const state = matchState(match, nowMs);
       if (state === 'live') counts.live += 1;
       else if (state === 'upcoming' || state === 'unknown') counts.upcoming += 1;
       else counts.completed += 1;
@@ -187,7 +151,7 @@ export function pickMobileHomeAutoEventKey(
 ): string {
   const ranked = events
     .map((event) => {
-      const eventKey = normalizeHomeEventKey(event.event_key);
+      const eventKey = normalizeKey(event.event_key);
       if (!eventKey) return null;
 
       // Only an event with matches today to show: one that merely runs today by its
@@ -201,7 +165,7 @@ export function pickMobileHomeAutoEventKey(
       let nextPendingSec = Number.POSITIVE_INFINITY;
 
       for (const match of dayMatches) {
-        const state = resolveHomeMatchState(match, nowMs);
+        const state = matchState(match, nowMs);
         if (state === 'live') liveCount += 1;
         if (state !== 'ended') {
           pendingCount += 1;
@@ -254,11 +218,9 @@ export function pickMobileHomeAutoEventKey(
 // morning in the afternoon was the old default.
 export function pickDefaultMatchKey(rows: EventScheduleItem[], nowMs: number): string | null {
   if (rows.length === 0) return null;
-  const live = rows.find((row) => resolveHomeMatchState(row, nowMs) === 'live');
-  if (live) return live.match_key;
-  const upcoming = rows.find((row) => resolveHomeMatchState(row, nowMs) === 'upcoming');
-  if (upcoming) return upcoming.match_key;
-  const finished = rows.filter((row) => resolveHomeMatchState(row, nowMs) === 'ended');
+  const current = liveOrNextUp(rows, nowMs);
+  if (current) return current.match_key;
+  const finished = rows.filter((row) => matchState(row, nowMs) === 'ended');
   if (finished.length > 0) return finished[finished.length - 1].match_key;
   return rows[0].match_key;
 }
@@ -285,7 +247,7 @@ function eventsByDistance(
   if (target === null) return [];
   const rows = [];
   for (const event of events) {
-    const key = normalizeHomeEventKey(event.event_key);
+    const key = normalizeKey(event.event_key);
     if (skipEventKeys.has(key)) continue;
     const start = String(event.start_date || '').slice(0, 10);
     const end = String(event.end_date || '').slice(0, 10) || start;
@@ -335,12 +297,6 @@ export function upcomingEvents(events: EventSearchItem[], dayToken: string, limi
     .slice(0, limit);
 }
 
-function localDayStart(ms: number): number {
-  const d = new Date(ms);
-  d.setHours(0, 0, 0, 0);
-  return d.getTime();
-}
-
 // The closest other day that has a match we have actually loaded. Preferred
 // over event dates because an event on the calendar can still have no match
 // list (off-season events usually don't), and a jump button that lands on
@@ -388,6 +344,6 @@ export function closerDay(
 // rarely in it; swapping it for another event made Home show your event for a moment
 // and then replace it.
 export function homeStartEvent(storedEventKey: string | null | undefined, suggestedKeys: string[]): string {
-  const stored = String(storedEventKey || '').trim().toLowerCase();
-  return isEventKeyShape(stored) ? stored : suggestedKeys[0] || '';
+  const stored = normalizeKey(storedEventKey);
+  return isEventKey(stored) ? stored : suggestedKeys[0] || '';
 }

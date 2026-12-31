@@ -1,5 +1,6 @@
 import type { EventScheduleItem, TeamRoomAssignment } from '../../api';
 import { matchSlots, slotKey } from './teamAssignments';
+import { isMatchDone } from '../../utils/matchStatus';
 
 export type AssignFilter = 'mine' | 'unassigned' | 'next5' | 'all';
 
@@ -28,8 +29,8 @@ export function filterMatches(
   filter: AssignFilter,
   memberId: number,
 ): EventScheduleItem[] {
-  const upcoming = schedule.filter((match) => !match.is_completed);
-  if (filter === 'all') return [...upcoming, ...schedule.filter((match) => match.is_completed)];
+  const upcoming = schedule.filter((match) => !isMatchDone(match));
+  if (filter === 'all') return [...upcoming, ...schedule.filter((match) => isMatchDone(match))];
   if (filter === 'next5') return upcoming.slice(0, NEXT_MATCH_COUNT);
   if (filter === 'unassigned') return upcoming.filter((match) => unassignedSlotCount(match, index) > 0);
   return upcoming.filter((match) => matchSlots(match).some(

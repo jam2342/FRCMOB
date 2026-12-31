@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useState, type Dispatch, type SetStateAction } from 'react';
 import type { EventSearchItem } from '../api';
 import { resolveEventDateRange, type EventDateRange } from './eventCalendar';
+import { normalizeKey } from '../utils/keys';
+import { utcDayToken, utcMonthToken } from '../utils/localDay';
 
 const EMPTY_RANGES: Record<string, EventDateRange> = {};
 
@@ -12,7 +14,7 @@ function monthTokensForRange(startMs: number | null, endMs: number | null): stri
   const current = new Date(Date.UTC(new Date(firstMs).getUTCFullYear(), new Date(firstMs).getUTCMonth(), 1));
   const terminal = new Date(Date.UTC(new Date(lastMs).getUTCFullYear(), new Date(lastMs).getUTCMonth(), 1));
   while (current <= terminal) {
-    tokens.push(`${current.getUTCFullYear()}-${String(current.getUTCMonth() + 1).padStart(2, '0')}`);
+    tokens.push(utcMonthToken(current));
     current.setUTCMonth(current.getUTCMonth() + 1);
   }
   return tokens;
@@ -33,9 +35,7 @@ export function useEventCalendar(
   const calendarEventRows = useMemo(() => {
     return calendarSourceEvents
       .map((event) => {
-        const key = String(event.event_key || '')
-          .trim()
-          .toLowerCase();
+        const key = normalizeKey(event.event_key);
         const resolved = resolveEventDateRange(event, scheduleDateRangeByEvent[key]);
         if (!resolved.startMs && !resolved.endMs) return null;
         return {
@@ -62,7 +62,7 @@ export function useEventCalendar(
       const cursor = new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth(), start.getUTCDate()));
       const endUtc = new Date(Date.UTC(end.getUTCFullYear(), end.getUTCMonth(), end.getUTCDate()));
       while (cursor.getTime() <= endUtc.getTime()) {
-        const token = `${cursor.getUTCFullYear()}-${String(cursor.getUTCMonth() + 1).padStart(2, '0')}-${String(cursor.getUTCDate()).padStart(2, '0')}`;
+        const token = utcDayToken(cursor);
         const existing = map.get(token);
         if (existing) {
           existing.push(row.event);
@@ -88,7 +88,7 @@ export function useEventCalendar(
     for (let i = 0; i < 42; i++) {
       const d = new Date(gridStart);
       d.setUTCDate(gridStart.getUTCDate() + i);
-      const token = `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(d.getUTCDate()).padStart(2, '0')}`;
+      const token = utcDayToken(d);
       days.push({ date: d, token, inMonth: d.getUTCMonth() === month, dayNum: d.getUTCDate() });
     }
     return days;
@@ -116,9 +116,7 @@ export function useEventCalendar(
     () =>
       calendarSourceEvents
         .filter((event) => {
-          const key = String(event.event_key || '')
-            .trim()
-            .toLowerCase();
+          const key = normalizeKey(event.event_key);
           const resolved = resolveEventDateRange(event, scheduleDateRangeByEvent[key]);
           return !resolved.startMs && !resolved.endMs;
         })

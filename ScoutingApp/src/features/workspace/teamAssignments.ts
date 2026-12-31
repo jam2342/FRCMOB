@@ -1,5 +1,8 @@
 import type { EventScheduleItem, TeamRoomAssignment, TeamRoomAssignmentChange } from '../../api';
 import { matchStartTime } from '../../pages/centerUtils';
+import { teamNumberText } from '../../utils/keys';
+import { isMatchDone } from '../../utils/matchStatus';
+import { byPlayOrder } from '../../utils/matchOrder';
 
 export type Alliance = 'red' | 'blue';
 
@@ -15,23 +18,13 @@ export type MyAssignment = {
   done: boolean;
 };
 
-const COMP_LEVEL_ORDER: Record<string, number> = { qm: 0, ef: 1, qf: 2, sf: 3, f: 4 };
 
 export function slotKey(matchKey: string, teamKey: string): string {
   return `${matchKey.toLowerCase()}:${teamKey.toLowerCase()}`;
 }
 
-export function teamNumber(teamKey: string): string {
-  return teamKey.replace(/^frc/i, '');
-}
-
 export function sortSchedule(schedule: EventScheduleItem[]): EventScheduleItem[] {
-  return [...schedule].sort((a, b) => {
-    const level = (COMP_LEVEL_ORDER[a.comp_level] ?? 9) - (COMP_LEVEL_ORDER[b.comp_level] ?? 9);
-    if (level) return level;
-    if (a.set_number !== b.set_number) return a.set_number - b.set_number;
-    return a.match_number - b.match_number;
-  });
+  return [...schedule].sort(byPlayOrder);
 }
 
 export function matchSlots(match: EventScheduleItem): Array<SlotRef & { alliance: Alliance }> {
@@ -65,11 +58,11 @@ export function myAssignments(
         match_key: match.match_key,
         team_key: slot.team_key,
         match_label: match.display_name || match.match_key.toUpperCase(),
-        team_number: teamNumber(slot.team_key),
+        team_number: teamNumberText(slot.team_key),
         alliance: slot.alliance,
         start_time: matchStartTime(match),
         // A played match is done whether or not this scout got to it.
-        done: row.covered_by_me || Boolean(match.is_completed),
+        done: row.covered_by_me || isMatchDone(match),
       });
     }
   }
@@ -88,7 +81,7 @@ export function coverageSummary(assignments: TeamRoomAssignment[], schedule: Eve
   let assignedSlots = 0;
   let needsReassignment = 0;
   for (const match of schedule) {
-    if (match.is_completed) continue;
+    if (isMatchDone(match)) continue;
     for (const slot of matchSlots(match)) {
       upcomingSlots += 1;
       const row = index.get(slotKey(slot.match_key, slot.team_key));
@@ -113,7 +106,7 @@ export function planAutoAssign(
 ): TeamRoomAssignmentChange[] {
   const members = [...new Set(memberIds)];
   const index = assignmentIndex(assignments);
-  const upcoming = sortSchedule(schedule).filter((match) => !match.is_completed);
+  const upcoming = sortSchedule(schedule).filter((match) => !isMatchDone(match));
   const load = new Map<number, number>(members.map((id) => [id, 0]));
   const lastMatch = new Map<number, number>(members.map((id) => [id, -1]));
   const keep = (row: TeamRoomAssignment | undefined): row is TeamRoomAssignment & { assigned_member_id: number } =>
@@ -174,14 +167,14 @@ export function clearUpcomingChanges(
   schedule: EventScheduleItem[],
   assignments: TeamRoomAssignment[],
 ): TeamRoomAssignmentChange[] {
-  const upcoming = new Set(schedule.filter((match) => !match.is_completed).map((match) => match.match_key.toLowerCase()));
+  const upcoming = new Set(schedule.filter((match) => !isMatchDone(match)).map((match) => match.match_key.toLowerCase()));
   return assignments
     .filter((row) => upcoming.has(row.match_key.toLowerCase()))
     .map((row) => ({ match_key: row.match_key, team_key: row.team_key, assigned_member_id: null }));
 }
 
 export function workloadByMember(assignments: TeamRoomAssignment[], schedule: EventScheduleItem[]): Map<number, number> {
-  const upcoming = new Set(schedule.filter((match) => !match.is_completed).map((match) => match.match_key.toLowerCase()));
+  const upcoming = new Set(schedule.filter((match) => !isMatchDone(match)).map((match) => match.match_key.toLowerCase()));
   const counts = new Map<number, number>();
   for (const row of assignments) {
     if (row.assigned_member_id === null || !upcoming.has(row.match_key.toLowerCase())) continue;

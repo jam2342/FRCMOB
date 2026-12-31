@@ -3,7 +3,7 @@ import { useEventNames } from '../hooks/useEventNames';
 import QRCode from 'qrcode';
 import { Button, Chip, FieldTextarea, Modal } from '../components/ui/primitives';
 import type { SavedScoutingEntry } from './scoutingPage.types';
-import { copyToClipboard, normalizeEntry, scoutingTeamLabel } from './scoutingPage.helpers';
+import { normalizeEntry, scoutingTeamLabel } from './scoutingPage.helpers';
 import {
   encodeEntryForQr,
   decodeEntryFromQr,
@@ -13,6 +13,8 @@ import {
 } from './qrUtils';
 import styles from './QrShareModals.module.css';
 import { MISSING } from '../utils/formatValue';
+import { normalizeKey } from '../utils/keys';
+import { copyText } from '../utils/clipboard';
 
 // These three modals are conditionally mounted by ScoutingPage, so `open` is
 // always true here and every prop signature is unchanged — nothing at the call
@@ -95,7 +97,7 @@ export function QrShareModal({
 
   const handleCopyText = useCallback(async () => {
     if (!encodedRef.current) return;
-    const ok = await copyToClipboard(encodedRef.current);
+    const ok = await copyText(encodedRef.current);
     setCopyFailed(!ok);
     flagCopied(ok);
   }, [flagCopied]);
@@ -153,7 +155,7 @@ export function RoomQrModal({
   const [payloadText, setPayloadText] = useState('');
   const [copied, flagCopied] = useCopyFlag();
   const [copyFailed, setCopyFailed] = useState(false);
-  const normalizedRoomKey = String(roomKey || '').trim().toLowerCase();
+  const normalizedRoomKey = normalizeKey(roomKey);
 
   useEffect(() => {
     let cancelled = false;
@@ -182,7 +184,7 @@ export function RoomQrModal({
 
   const handleCopyText = useCallback(async () => {
     if (!payloadText) return;
-    const ok = await copyToClipboard(payloadText);
+    const ok = await copyText(payloadText);
     setCopyFailed(!ok);
     flagCopied(ok);
   }, [payloadText, flagCopied]);

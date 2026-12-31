@@ -1,5 +1,7 @@
 // Event date and calendar helpers shared by Home and Events (they were two copies).
 import type { EventSearchItem } from '../api';
+import { normalizeKey } from '../utils/keys';
+import { utcMonthToken } from '../utils/localDay';
 
 export type EventDateRange = {
   startMs: number | null;
@@ -23,7 +25,7 @@ function parseEventYearValue(value: unknown): number | null {
 }
 
 function yearFromEventKey(eventKey: string): number | null {
-  const match = /^(\d{4})/.exec((eventKey || '').trim().toLowerCase());
+  const match = /^(\d{4})/.exec(normalizeKey(eventKey));
   if (!match) return null;
   return parseEventYearValue(match[1]);
 }
@@ -60,11 +62,6 @@ export function matchesCalendarDisplayYear(
   return resolveCalendarYear(event, fallback) === displayYear;
 }
 
-export function monthTokenFromMs(ms: number): string {
-  const d = new Date(ms);
-  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
-}
-
 export function shiftMonthToken(monthToken: string, delta: number): string {
   const token = (monthToken || '').trim();
   const match = /^(\d{4})-(\d{2})$/.exec(token);
@@ -72,7 +69,5 @@ export function shiftMonthToken(monthToken: string, delta: number): string {
     ? new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, 1))
     : new Date(Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth(), 1));
   base.setUTCMonth(base.getUTCMonth() + delta);
-  const year = base.getUTCFullYear();
-  const month = String(base.getUTCMonth() + 1).padStart(2, '0');
-  return `${year}-${month}`;
+  return utcMonthToken(base);
 }

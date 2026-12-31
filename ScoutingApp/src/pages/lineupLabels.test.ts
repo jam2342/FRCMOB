@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { teamDisplayNumber } from './centerUtils';
+import { teamDisplayNumber } from '../utils/keys';
 
 describe('lineup labels', () => {
   it('names a B team by its key instead of "#0"', () => {

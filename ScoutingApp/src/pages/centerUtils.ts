@@ -1,5 +1,7 @@
 import { SEASON } from '../config/season';
 import { MISSING } from '../utils/formatValue';
+import { eventKeyFromMatchKey, normalizeKey, normalizeMatchKey } from '../utils/keys';
+import { formatClock, formatDayTime } from '../utils/formatTime';
 
 export const CURRENT_SEASON_YEAR = SEASON.year;
 export const FALLBACK_SEASON_YEAR = SEASON.fallbackYear;
@@ -27,26 +29,13 @@ export function pct(value: number | null | undefined, digits = 1): string {
 export const TEAM_NUMBER_PLACEHOLDER = 'Team number, e.g. 5417';
 
 export function fmtDateShort(seconds: number | null): string {
-  if (!seconds) return 'TBD';
-  return new Date(seconds * 1000).toLocaleString(undefined, {
-    month: 'short',
-    day: 'numeric',
-    hour: 'numeric',
-    minute: '2-digit',
-  });
-}
-
-function fmtTimer(totalSeconds: number): string {
-  const safeSeconds = Math.max(0, Math.floor(totalSeconds));
-  const minutes = Math.floor(safeSeconds / 60);
-  const seconds = safeSeconds % 60;
-  return `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
+  return seconds ? formatDayTime(seconds * 1000) : 'TBD';
 }
 
 // A start hours away read as "1134:45". Minutes and seconds only for the last hour.
 function fmtCountdown(totalSeconds: number): string {
   const safeSeconds = Math.max(0, Math.floor(totalSeconds));
-  if (safeSeconds < 3600) return fmtTimer(safeSeconds);
+  if (safeSeconds < 3600) return formatClock(safeSeconds, 2);
   const days = Math.floor(safeSeconds / 86400);
   const hours = Math.floor((safeSeconds % 86400) / 3600);
   const minutes = Math.floor((safeSeconds % 3600) / 60);
@@ -95,7 +84,7 @@ export function liveTimerLabel(
     return {
       state: 'live',
       label: 'Time Left',
-      value: fmtTimer(endSec - nowSec),
+      value: formatClock(endSec - nowSec, 2),
     };
   }
   return {
@@ -112,59 +101,11 @@ export function titleizeKey(raw: string): string {
     .replace(/\b\w/g, (char) => char.toUpperCase());
 }
 
-export function teamNumberFromTeamKey(teamKey: string): number | null {
-  const match = /^frc(\d+)$/i.exec(teamKey.trim());
-  if (!match) return null;
-  return Number(match[1]);
-}
-
-// The number to print for a robot in a lineup. B teams (frc4159B) come back with
-// team_number 0, which read as "#0"; their key says who they are.
-export function teamDisplayNumber(team: { team_key: string; team_number?: number | null }): string {
-  if (team.team_number && team.team_number > 0) return String(team.team_number);
-  return team.team_key.replace(/^frc/i, '').toUpperCase();
-}
-
-export function normalizeTeamKeyInput(raw: string): string | null {
-  const value = raw.trim().toLowerCase();
-  if (!value) return null;
-  if (/^frc\d+$/.test(value)) return value;
-  if (/^\d+$/.test(value)) return `frc${String(Number(value))}`;
-  return null;
-}
-
-export function normalizeEventKey(raw: string | null | undefined): string {
-  return String(raw || '').trim().toLowerCase();
-}
-
-export function normalizeMatchKey(
-  rawMatchKey: string | null | undefined,
-  rawEventKey?: string | null,
-): string {
-  const matchKey = String(rawMatchKey || '')
-    .trim()
-    .toLowerCase()
-    .replace(/\s+/g, '');
-  if (!matchKey) return '';
-  if (matchKey.includes('_')) return matchKey;
-  const eventKey = normalizeEventKey(rawEventKey);
-  if (!eventKey) return matchKey;
-  return `${eventKey}_${matchKey}`;
-}
-
-export function eventKeyFromMatchKey(matchKey: string | null | undefined): string | null {
-  const normalized = normalizeMatchKey(matchKey);
-  if (!normalized.includes('_')) return null;
-  const [eventKey] = normalized.split('_');
-  if (!/^\d{4}[a-z0-9]+$/.test(eventKey)) return null;
-  return eventKey;
-}
-
 export function buildMatchCenterPath(
   rawEventKey: string | null | undefined,
   rawMatchKey: string | null | undefined,
 ): string {
-  const providedEventKey = normalizeEventKey(rawEventKey);
+  const providedEventKey = normalizeKey(rawEventKey);
   const normalizedRawMatchKey = normalizeMatchKey(rawMatchKey, providedEventKey);
   const inferredEventKey = eventKeyFromMatchKey(normalizedRawMatchKey);
   // If the match key already encodes an event, trust it to avoid
@@ -176,34 +117,6 @@ export function buildMatchCenterPath(
   if (matchKey) params.set('match', matchKey);
   const query = params.toString();
   return query ? `/match-center?${query}` : '/match-center';
-}
-
-export async function copyTextToClipboard(value: string): Promise<boolean> {
-  const text = String(value || '').trim();
-  if (!text) return false;
-
-  try {
-    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
-      await navigator.clipboard.writeText(text);
-      return true;
-    }
-  } catch {
-    // fallback below
-  }
-
-  if (typeof document === 'undefined') return false;
-  const textarea = document.createElement('textarea');
-  textarea.value = text;
-  textarea.setAttribute('readonly', 'true');
-  textarea.style.position = 'fixed';
-  textarea.style.left = '-9999px';
-  textarea.style.opacity = '0';
-  document.body.appendChild(textarea);
-  textarea.focus();
-  textarea.select();
-  const copied = document.execCommand('copy');
-  document.body.removeChild(textarea);
-  return copied;
 }
 
 export function asRecord(value: unknown): Record<string, unknown> | null {

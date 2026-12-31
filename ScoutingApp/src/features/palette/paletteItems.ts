@@ -1,4 +1,6 @@
 import type { EventSearchItem, TeamSearchResponse } from '../../api';
+import { eventKeyFromMatchKey, teamNumberText } from '../../utils/keys';
+import { matchLabelFromKey } from '../../utils/matchLabel';
 
 type TeamSearchItem = TeamSearchResponse['teams'][number];
 
@@ -36,10 +38,6 @@ export type PaletteInput = {
 
 const MAX_PER_GROUP = 5;
 
-function teamNumberOf(teamKey: string): string {
-  return teamKey.replace(/^frc/i, '');
-}
-
 function words(value: string): string[] {
   return value.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
 }
@@ -69,15 +67,6 @@ export function matchKeyFromQuery(query: string, contextEventKey: string): strin
   return null;
 }
 
-function matchLabel(matchKey: string): string {
-  const code = matchKey.split('_')[1] || matchKey;
-  const qual = code.match(/^qm(\d+)$/);
-  if (qual) return `Qualification ${qual[1]}`;
-  const playoff = code.match(/^(sf|f)(\d+)m(\d+)$/);
-  if (playoff) return playoff[1] === 'f' ? `Final ${playoff[3]}` : `Playoff ${playoff[2]}-${playoff[3]}`;
-  return code.toUpperCase();
-}
-
 export function buildPaletteItems(input: PaletteInput): PaletteItem[] {
   const query = input.query.trim();
   const lower = query.toLowerCase();
@@ -90,7 +79,7 @@ export function buildPaletteItems(input: PaletteInput): PaletteItem[] {
       items.push({ id: `recent-event-${eventKey}`, group: 'Recent', label: input.eventName(eventKey), detail: 'Event', to: eventRoute(eventKey) });
     }
     for (const teamKey of input.recentTeams.slice(0, 3)) {
-      items.push({ id: `recent-team-${teamKey}`, group: 'Recent', label: `Team ${teamNumberOf(teamKey)}`, detail: 'Team', to: teamRoute(teamKey) });
+      items.push({ id: `recent-team-${teamKey}`, group: 'Recent', label: `Team ${teamNumberText(teamKey)}`, detail: 'Team', to: teamRoute(teamKey) });
     }
     for (const page of input.pages) {
       items.push({ id: `page-${page.to}`, group: 'Pages', label: page.label, to: page.to });
@@ -101,9 +90,9 @@ export function buildPaletteItems(input: PaletteInput): PaletteItem[] {
 
   const matchKey = matchKeyFromQuery(query, input.contextEventKey);
   if (matchKey) {
-    const eventKey = matchKey.split('_')[0];
+    const eventKey = eventKeyFromMatchKey(matchKey) ?? '';
     items.push({
-      id: `match-${matchKey}`, group: 'Matches', label: matchLabel(matchKey), detail: input.eventName(eventKey),
+      id: `match-${matchKey}`, group: 'Matches', label: matchLabelFromKey(matchKey) ?? matchKey.toUpperCase(), detail: input.eventName(eventKey),
       to: `/match-center?event=${eventKey}&match=${matchKey}`,
     });
   }

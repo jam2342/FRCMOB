@@ -5,11 +5,12 @@ import { Button } from '../../components/ui/primitives';
 import { ListIcon } from '../../components/ui/Icons';
 import { useWorkspace } from '../workspace/useWorkspace';
 import { PitQueue } from './PitQueue';
-import { buildQueueRows, teamNumber } from './pitTeams';
+import { buildQueueRows } from './pitTeams';
 import type { PitTeam } from './pitTeams';
 import { usePitAssignments } from './usePitAssignments';
 import { usePitLocalState } from './usePitLocalState';
 import queueStyles from './PitQueue.module.css';
+import { teamNumberText } from '../../utils/keys';
 import './pit.css';
 
 export type PitTeamPickerProps = {
@@ -53,7 +54,7 @@ export function PitTeamPicker({ eventKey, teams, entriesByTeam, selectedTeam, fo
       <>
         <div className="pit-selected-team">
           <div className="pit-selected-team__who">
-            <strong>Team {teamNumber(selectedTeam)}</strong>
+            <strong>Team {teamNumberText(selectedTeam)}</strong>
             {nickname ? <span title={nickname}>{nickname}</span> : null}
             {row && !row.done && row.assigneeId !== null ? (
               <small className={queueStyles.openTeam}>{row.mine ? "You're on it" : `${row.assigneeName} is on it`}</small>

@@ -33,13 +33,13 @@ import { useMobileLayout } from '../hooks/useMobileLayout';
 import styles from './AllianceAdvisorPage.module.css';
 import { plainSignalLabel } from './teamCenterOfficial';
 import { teamsFromParam } from './allianceBuilder';
-import { metric, pct, teamNumberFromTeamKey, teamDisplayNumber } from './centerUtils';
+import { metric, pct } from './centerUtils';
+import { normalizeKey, teamDisplayNumber, teamNumberText } from '../utils/keys';
 
 /* ------------------------------------------------------------------ */
 /*  Constants                                                         */
 /* ------------------------------------------------------------------ */
 
-const STORAGE_KEY = 'scouting_center_event_key';
 const DEFAULT_SIMULATIONS = 500;
 const DEFAULT_RANK_WEIGHT = 1.0;
 const DEFAULT_SCALE = 35;
@@ -54,15 +54,9 @@ type EventTeam = PoolTeam;
 function teamLabel(teamKey: string, teams: EventTeam[]): string {
   const team = teams.find((t) => t.team_key === teamKey);
   if (!team) {
-    const num = teamNumberFromTeamKey(teamKey);
-    return num ? `#${num}` : teamKey;
+    return `#${teamNumberText(teamKey)}`;
   }
   return team.nickname ? `#${teamDisplayNumber(team)} ${team.nickname}` : `#${teamDisplayNumber(team)}`;
-}
-
-function teamNumLabel(teamKey: string): string {
-  const num = teamNumberFromTeamKey(teamKey);
-  return num ? `${num}` : teamKey;
 }
 
 // Returns a class, not a colour. The old version returned
@@ -89,7 +83,7 @@ export function AllianceAdvisorPage() {
   const isMobileLayout = useMobileLayout();
 
   /* --- Event selection (shared hook) --- */
-  const { eventKey, eventInput, setEventInput, selectEvent, fetchTrigger } = useEventKeyParam(STORAGE_KEY);
+  const { eventKey, eventInput, setEventInput, selectEvent, fetchTrigger } = useEventKeyParam();
   const [eventTeams, setEventTeams] = useState<EventTeamsIntelResponse | null>(null);
   const [loadingTeams, setLoadingTeams] = useState(false);
 
@@ -210,7 +204,7 @@ export function AllianceAdvisorPage() {
     }
     const invalid = keys.filter((k) => !teamKeySet.has(k));
     if (invalid.length) {
-      setBuilderError(`Teams not in event: ${invalid.map(teamNumLabel).join(', ')}`);
+      setBuilderError(`Teams not in event: ${invalid.map(teamNumberText).join(', ')}`);
       return;
     }
     const generation = ++builderGeneration.current;
@@ -228,7 +222,7 @@ export function AllianceAdvisorPage() {
     }
   }, [eventKey, builderSlots, teamKeySet]);
 
-  const builderKeys = builderSlots.map((slot) => slot.trim().toLowerCase()).filter(Boolean);
+  const builderKeys = builderSlots.map(normalizeKey).filter(Boolean);
   const builderSlotsDuplicate = builderKeys.length === 3 && new Set(builderKeys).size !== 3;
   const builderReady = builderKeys.length === 3 && !builderSlotsDuplicate && builderKeys.every((key) => teamKeySet.has(key));
   // No "Analyze Alliance" button: the answer is what you came for, so it comes as soon as the
@@ -287,7 +281,7 @@ export function AllianceAdvisorPage() {
       .map(([seed, picks]) => ({
         seed,
         captainLabel: selectionModel?.captains[Number(seed) - 1]
-          ? teamNumLabel(selectionModel.captains[Number(seed) - 1])
+          ? teamNumberText(selectionModel.captains[Number(seed) - 1])
           : '',
         picks,
       }));
@@ -549,7 +543,7 @@ export function AllianceAdvisorPage() {
                           title={`Desirability: ${metric(pick.selection_desirability, 1)}`}
                         >
                           <Chip size="sm">
-                            {teamNumLabel(pick.team_key)}{' '}
+                            {teamNumberText(pick.team_key)}{' '}
                             <span className={styles.pickPct}>{pct(pick.probability_0_1, 0)}</span>
                           </Chip>
                         </button>
@@ -617,7 +611,7 @@ export function AllianceAdvisorPage() {
                       size="display"
                       label="Beats a strong alliance"
                       value={pct(builderResult.vs_strong.win_prob, 0)}
-                      sub={`${builderResult.vs_strong.teams.map(teamNumLabel).join(', ')} · ${metric(builderResult.vs_strong.points, 0)} pts`}
+                      sub={`${builderResult.vs_strong.teams.map(teamNumberText).join(', ')} · ${metric(builderResult.vs_strong.points, 0)} pts`}
                     />
                     <div className="page-hero-stats">
                       <Stat

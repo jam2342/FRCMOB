@@ -1,6 +1,7 @@
 import { mergeEventLists } from './mergeEventLists';
 import { type EventSearchItem } from '../api';
 import { loadSeasonEventCatalog, loadSeasonSearchFallback } from '../features/events/eventCatalog';
+import { isEventKey, normalizeKey } from './keys';
 
 const EVENT_SEARCH_INDEX_TTL_MS = 5 * 60 * 1000;
 const DEFAULT_INDEX_LIMIT = 260;
@@ -8,10 +9,6 @@ const DEFAULT_INDEX_LIMIT = 260;
 const eventSearchIndexByKey = new Map<string, EventSearchItem>();
 let eventSearchIndexWarmPromise: Promise<EventSearchItem[]> | null = null;
 let eventSearchIndexWarmedAtMs = 0;
-
-function normalizedEventKey(value: string | null | undefined): string {
-  return String(value || '').trim().toLowerCase();
-}
 
 
 function sortedIndexSnapshot(): EventSearchItem[] {
@@ -22,15 +19,15 @@ function sortedIndexSnapshot(): EventSearchItem[] {
 }
 
 function eventNameFromIndex(eventKey: string | null | undefined): string | null {
-  return eventSearchIndexByKey.get(normalizedEventKey(eventKey))?.name || null;
+  return eventSearchIndexByKey.get(normalizeKey(eventKey))?.name || null;
 }
 
 // The event's name once the index has it, else a readable code ("2026 ARC").
 export function eventDisplayName(eventKey: string | null | undefined): string {
-  const value = normalizedEventKey(eventKey);
+  const value = normalizeKey(eventKey);
   const name = eventNameFromIndex(value);
   if (name) return name;
-  if (!/^\d{4}[a-z0-9]+$/.test(value)) return value.toUpperCase();
+  if (!isEventKey(value)) return value.toUpperCase();
   return `${value.slice(0, 4)} ${value.slice(4).toUpperCase()}`;
 }
 
@@ -40,7 +37,7 @@ export function getEventSearchIndexSnapshot(): EventSearchItem[] {
 
 export function mergeEventsIntoSearchIndex(events: EventSearchItem[]): void {
   for (const event of events) {
-    const key = normalizedEventKey(event.event_key);
+    const key = normalizeKey(event.event_key);
     if (!key) continue;
     const previous = eventSearchIndexByKey.get(key);
     if (!previous) {

@@ -2,10 +2,11 @@ import { useEffect, useMemo, useState } from 'react';
 import { getEventWhatIf, type EventWhatIfResponse, type WhatIfRank } from '../../api';
 import { SurfaceCard } from '../../components/ui/SurfaceCard';
 import { Button, FieldRadioGroup } from '../../components/ui/primitives';
-import { pct, teamNumberFromTeamKey } from '../../pages/centerUtils';
+import { pct } from '../../pages/centerUtils';
 import { matchLabelFromKey } from '../../utils/matchLabel';
 import { whatIfLists, type Choice } from './whatIf';
 import styles from './WhatWeNeed.module.css';
+import { teamNumberText } from '../../utils/keys';
 
 type Props = { eventKey: string; teamKey: string };
 
@@ -13,7 +14,7 @@ type Props = { eventKey: string; teamKey: string };
 const ASK_AFTER_MS = 250;
 
 function num(teamKey: string): string {
-  return String(teamNumberFromTeamKey(teamKey) ?? teamKey);
+  return teamNumberText(teamKey);
 }
 
 function rankLine(rank: WhatIfRank): string {

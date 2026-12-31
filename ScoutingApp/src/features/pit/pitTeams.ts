@@ -1,15 +1,11 @@
 import type { PitAssignment, PitScoutingEntry } from '../../api';
+import { isTeamKey, normalizeKey, teamNumberText } from '../../utils/keys';
 
 export type PitTeam = {
   team_key: string;
   team_number: number;
   nickname: string | null;
 };
-
-// "frc100b" -> "100B": a B team's letter reads as a capital, like the stored key.
-export function teamNumber(teamKey: string): string {
-  return teamKey.replace(/^frc/i, '').toUpperCase();
-}
 
 // Team 100 before 100B before 101; the plain number alone ties.
 export function compareTeams(a: PitTeam, b: PitTeam): number {
@@ -100,7 +96,7 @@ export function searchQueueRows(rows: PitQueueRow[], query: string, keepKey?: st
   return rows.filter(
     (row) =>
       row.team.team_key === keepKey ||
-      teamNumber(row.team.team_key).toLowerCase().includes(needle) ||
+      teamNumberText(row.team.team_key).toLowerCase().includes(needle) ||
       (row.team.nickname ?? '').toLowerCase().includes(needle),
   );
 }
@@ -120,7 +116,7 @@ export function pitUpdatedAgo(iso: string | null, nowMs: number = Date.now()): s
 export function queueRowLabel(row: PitQueueRow, extras: { selected?: boolean } = {}): string {
   const who = row.mine ? 'assigned to you' : row.assigneeName ? `assigned to ${row.assigneeName}` : 'not assigned';
   return [
-    `Team ${teamNumber(row.team.team_key)}`,
+    `Team ${teamNumberText(row.team.team_key)}`,
     row.team.nickname,
     who,
     PIT_STATUS_LABEL[row.status].toLowerCase(),
@@ -143,7 +139,7 @@ export function nextUnscoutedTeam(
 
 // `?team=frc254` from Team Center, Compare and the picklist: only a well-formed key that is in this event opens.
 export function deepLinkTeam(raw: string | null, teams: PitTeam[]): string | null {
-  const key = (raw ?? '').trim().toLowerCase();
-  if (!/^frc\d{1,5}[a-z]?$/.test(key)) return null;
+  const key = normalizeKey(raw);
+  if (!isTeamKey(key)) return null;
   return teams.some((team) => team.team_key === key) ? key : null;
 }

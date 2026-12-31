@@ -24,8 +24,7 @@ describe('MatchCenter polling regressions', () => {
   });
 
   it('attempts suffix-based match recovery before defaulting to first row', () => {
-    expect(source).toContain('const selectedSuffix = normalizedSelectedMatchKey.includes(\'_\')');
-    expect(source).toContain('const suffixMatch = scheduleRows.find((row) => {');
+    expect(source).toContain('matchCode(row.match_key) === matchCode(normalizedSelectedMatchKey)');
     expect(source).toContain('if (suffixMatch) {');
     expect(source).toContain('setSelectedMatchKey(normalizeMatchKey(suffixMatch.match_key, selectedEventKey));');
   });

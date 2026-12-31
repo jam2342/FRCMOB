@@ -8,6 +8,7 @@ import { type BumperColour } from './bumperColour';
 import { type Mat3, projectPoint } from './homography';
 import { FIELD_LENGTH_M, FIELD_WIDTH_M } from './fieldZones';
 import { trackletAlliance } from './trackStitching';
+import { floorContact } from './trackProduction';
 
 export type RawDetection = { bbox: Bbox; confidence?: number; colour?: BumperColour; thumb?: Blob };
 export type RawFrame = { timeSec: number; homography: Mat3 | null; detections: RawDetection[] };
@@ -18,10 +19,6 @@ export type TrackerOptions = {
   positionToleranceM?: number;
   maxGapSec?: number; // a track unseen longer than this is retired (new id on return)
 };
-
-function floorContact(bbox: Bbox): [number, number] {
-  return [(bbox[0] + bbox[2]) / 2, bbox[3]]; // bottom-centre, on the field plane
-}
 
 function dist(a: [number, number], b: [number, number]): number {
   return Math.hypot(a[0] - b[0], a[1] - b[1]);

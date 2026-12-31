@@ -6,6 +6,7 @@
 import { type Mat3, projectPoint } from './homography';
 import { type BumperColour } from './bumperColour';
 import { classifyZone } from './fieldZones';
+import { normalizeKey } from '../../utils/keys';
 
 export type TrackPoint = {
   timeSec: number;
@@ -34,7 +35,8 @@ export type ProduceOptions = {
 
 const MAX_SPEED_DT_SEC = 1.0;
 
-function floorContact(bbox: Bbox): [number, number] {
+// Bottom-centre of the box, where the robot meets the field.
+export function floorContact(bbox: Bbox): [number, number] {
   return [(bbox[0] + bbox[2]) / 2, bbox[3]];
 }
 
@@ -167,7 +169,7 @@ export function assemblePointsByTeam(
   for (const [trackId, points] of Object.entries(trackPoints)) {
     const teamKey = identities[+trackId];
     if (!teamKey) continue;
-    const key = String(teamKey).trim().toLowerCase();
+    const key = normalizeKey(teamKey);
     (byTeam[key] ??= []).push(...points);
   }
   for (const key of Object.keys(byTeam)) byTeam[key].sort((a, b) => a.timeSec - b.timeSec);

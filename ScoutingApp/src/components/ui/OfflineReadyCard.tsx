@@ -1,4 +1,3 @@
-import { isNativeApp } from '../../platform/runtime';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { useEventNames } from '../../hooks/useEventNames';
@@ -19,6 +18,8 @@ import {
 import { Button } from './primitives';
 import { SurfaceCard } from './SurfaceCard';
 import './OfflineReadyCard.css';
+import { isInstalledApp } from '../../platform/runtime';
+import { messageOf } from '../../utils/messageOf';
 
 function ago(ms: number): string {
   const min = Math.max(0, Math.round((Date.now() - ms) / 60_000));
@@ -34,10 +35,6 @@ function mb(bytes: number): string {
 
 function isIos(): boolean {
   return /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-}
-
-function isStandalone(): boolean {
-  return isNativeApp() || window.matchMedia?.('(display-mode: standalone)').matches || (navigator as { standalone?: boolean }).standalone === true;
 }
 
 // Events are usually run with little or no signal. This saves what a scout needs --
@@ -97,7 +94,7 @@ export function OfflineReadyCard({ compact = false }: { compact?: boolean }) {
         setPack(await verifySavedEventPack(readSavedEventPack(eventKey)));
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Something failed; try again on Wi-Fi.');
+      setError(messageOf(err, 'Something failed; try again on Wi-Fi.'));
     } finally {
       setProgress(null);
       setBusy(false);
@@ -108,7 +105,7 @@ export function OfflineReadyCard({ compact = false }: { compact?: boolean }) {
   const eventReady = isEventPackReady(pack);
   const allReady = recorderReady === true && (!eventKey || eventReady);
   const missing = pack?.steps.filter((step) => step.saved < step.total || step.savedAt === null) ?? [];
-  const mustInstallFirst = isIos() && !isStandalone();
+  const mustInstallFirst = isIos() && !isInstalledApp();
 
   return (
     <SurfaceCard tourId="myteam-offline"
@@ -152,7 +149,7 @@ export function OfflineReadyCard({ compact = false }: { compact?: boolean }) {
         </Button>
         {!online ? <span className="offline-ready__note">Connect to Wi-Fi to download.</span> : null}
       </div>
-      {!compact && isIos() && !isStandalone() ? (
+      {!compact && isIos() && !isInstalledApp() ? (
         <p className="offline-ready__note">
           First add FRCMOB to your Home Screen (Share → Add to Home Screen) and open it from there. Safari's saved data doesn't carry over.
         </p>

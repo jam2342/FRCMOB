@@ -45,6 +45,8 @@ import {
   type WorkspaceMe,
   type WorkspaceSummary,
 } from './features/workspace/workspaceSession';
+import { isTeamKey, normalizeKey, teamNumberText } from "./utils/keys";
+import { saveStorageText, storageText } from "./platform/safeStorage";
 const DEFAULT_GET_CACHE_TTL_MS = Number(import.meta.env.VITE_API_CACHE_TTL_MS || 8000);
 const DEFAULT_GET_STALE_WHILE_REVALIDATE_MS = Number(import.meta.env.VITE_API_STALE_WHILE_REVALIDATE_MS || 45000);
 // How long saved responses stay usable offline (labelled as saved data, never as fresh).
@@ -79,25 +81,6 @@ const ADMIN_MODE_ENABLED_STORAGE = "scouting_admin_mode_enabled";
 const ROOM_ACCESS_TOKEN_STORAGE_PREFIX = "scouting_room_access_token_v1:";
 const ROOM_ACCESS_EXPIRES_AT_STORAGE_PREFIX = "scouting_room_access_token_expires_v1:";
 const ROOM_ACCESS_HEADER = "X-Room-Access-Token";
-
-function readStorageString(key: string): string {
-  if (typeof window === "undefined") return "";
-  try {
-    return String(window.localStorage.getItem(key) || "").trim();
-  } catch {
-    return "";
-  }
-}
-
-function writeStorageString(key: string, value: string): void {
-  if (typeof window === "undefined") return;
-  try {
-    if (value) window.localStorage.setItem(key, value);
-    else window.localStorage.removeItem(key);
-  } catch {
-    // ignore storage write failures
-  }
-}
 
 const nativeSessionValues = new Map<string, string>();
 function readSessionString(key: string): string {
@@ -136,7 +119,7 @@ function clearExpiredAdminSessionToken(): void {
 }
 
 function runtimeAdminModeEnabled(): boolean {
-  const stored = readStorageString(ADMIN_MODE_ENABLED_STORAGE);
+  const stored = storageText(ADMIN_MODE_ENABLED_STORAGE);
   if (stored === "true") return true;
   if (stored === "false") return false;
   return false;
@@ -148,20 +131,16 @@ function effectiveAdminSessionToken(): string {
   return readSessionString(ADMIN_SESSION_TOKEN_STORAGE);
 }
 
-function normalizeRoomKeyForStorage(roomKey: string): string {
-  return String(roomKey || "").trim().toLowerCase();
-}
-
 function roomAccessStorageTokenKey(roomKey: string): string {
-  return `${ROOM_ACCESS_TOKEN_STORAGE_PREFIX}${normalizeRoomKeyForStorage(roomKey)}`;
+  return `${ROOM_ACCESS_TOKEN_STORAGE_PREFIX}${normalizeKey(roomKey)}`;
 }
 
 function roomAccessStorageExpiresKey(roomKey: string): string {
-  return `${ROOM_ACCESS_EXPIRES_AT_STORAGE_PREFIX}${normalizeRoomKeyForStorage(roomKey)}`;
+  return `${ROOM_ACCESS_EXPIRES_AT_STORAGE_PREFIX}${normalizeKey(roomKey)}`;
 }
 
 function clearExpiredRoomAccessToken(roomKey: string): void {
-  const normalized = normalizeRoomKeyForStorage(roomKey);
+  const normalized = normalizeKey(roomKey);
   if (!normalized) return;
   const tokenKey = roomAccessStorageTokenKey(normalized);
   const expiresKey = roomAccessStorageExpiresKey(normalized);
@@ -175,14 +154,14 @@ function clearExpiredRoomAccessToken(roomKey: string): void {
 }
 
 export function getStoredRoomAccessToken(roomKey: string): string {
-  const normalized = normalizeRoomKeyForStorage(roomKey);
+  const normalized = normalizeKey(roomKey);
   if (!normalized) return "";
   clearExpiredRoomAccessToken(normalized);
   return readSessionString(roomAccessStorageTokenKey(normalized));
 }
 
 export function setStoredRoomAccessToken(roomKey: string, token: string, expiresAtUnix?: number): void {
-  const normalized = normalizeRoomKeyForStorage(roomKey);
+  const normalized = normalizeKey(roomKey);
   if (!normalized) return;
   writeSessionString(roomAccessStorageTokenKey(normalized), String(token || "").trim());
   if (typeof expiresAtUnix === "number" && Number.isFinite(expiresAtUnix) && expiresAtUnix > 0) {
@@ -193,7 +172,7 @@ export function setStoredRoomAccessToken(roomKey: string, token: string, expires
 }
 
 export function clearStoredRoomAccessToken(roomKey: string): void {
-  const normalized = normalizeRoomKeyForStorage(roomKey);
+  const normalized = normalizeKey(roomKey);
   if (!normalized) return;
   writeSessionString(roomAccessStorageTokenKey(normalized), "");
   writeSessionString(roomAccessStorageExpiresKey(normalized), "");
@@ -229,7 +208,7 @@ export function isClientAdminModeEnabled(): boolean {
 }
 
 export function setClientAdminModeEnabled(enabled: boolean): void {
-  writeStorageString(ADMIN_MODE_ENABLED_STORAGE, enabled ? "true" : "false");
+  saveStorageText(ADMIN_MODE_ENABLED_STORAGE, enabled ? "true" : "false");
   if (!enabled) {
     clearStoredClientAdminSessionToken();
   }
@@ -1924,7 +1903,7 @@ async function apiFetch(input: string, init?: ApiFetchInit): Promise<Response> {
             try {
               const payload = typeof init?.body === "string" ? JSON.parse(init.body) : null;
               const key = String(payload?.team_key || payload?.entry?.team_key || "");
-              if (/^frc\d+$/i.test(key)) team = ` for Team ${key.slice(3)}`;
+              if (isTeamKey(key)) team = ` for Team ${teamNumberText(key)}`;
             } catch {
               // A label still works without a readable body.
             }
@@ -2134,7 +2113,7 @@ function mergeSuggestedFallbackEventLists(
   const byKey = new Map<string, EventSearchItem>();
   for (const list of lists) {
     for (const event of list || []) {
-      const key = String(event.event_key || "").trim().toLowerCase();
+      const key = normalizeKey(event.event_key);
       if (!key) continue;
       if (!byKey.has(key)) {
         byKey.set(key, event);
@@ -2600,7 +2579,7 @@ export async function getEventSchedules(
   eventKeys: string[],
   requestOptions?: ApiRequestOptions,
 ): Promise<Record<string, EventScheduleResponse | Error>> {
-  const keys = [...new Set(eventKeys.map((key) => key.trim().toLowerCase()).filter(Boolean))];
+  const keys = [...new Set(eventKeys.map(normalizeKey).filter(Boolean))];
   const out: Record<string, EventScheduleResponse | Error> = {};
   for (let offset = 0; offset < keys.length; offset += EVENT_SCHEDULES_BATCH_MAX) {
     const chunk = keys.slice(offset, offset + EVENT_SCHEDULES_BATCH_MAX);
@@ -3266,7 +3245,7 @@ export async function ensureTeamRoom(eventKey: string, clientId?: string): Promi
   const res = await apiFetch(`${API}/scouting/rooms/team`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ event_key: eventKey.trim().toLowerCase(), client_id: clientId || undefined }),
+    body: JSON.stringify({ event_key: normalizeKey(eventKey), client_id: clientId || undefined }),
     bypassCache: true,
     cacheTtlMs: 0,
     timeoutMs: 20000,
@@ -3282,7 +3261,7 @@ export async function ensureTeamRoom(eventKey: string, clientId?: string): Promi
 
 // null means the team hasn't opened this event yet; ensureTeamRoom creates it.
 export async function getTeamRoom(eventKey: string): Promise<TeamRoomSnapshot | null> {
-  const res = await apiFetch(`${API}/scouting/rooms/team/${encodeURIComponent(eventKey.trim().toLowerCase())}`, {
+  const res = await apiFetch(`${API}/scouting/rooms/team/${encodeURIComponent(normalizeKey(eventKey))}`, {
     bypassCache: true,
     cacheTtlMs: 0,
     liveOnly: true,
@@ -3297,7 +3276,7 @@ export async function saveTeamRoomAssignments(
   eventKey: string,
   changes: TeamRoomAssignmentChange[],
 ): Promise<TeamRoomSnapshot> {
-  const res = await apiFetch(`${API}/scouting/rooms/team/${encodeURIComponent(eventKey.trim().toLowerCase())}/assignments`, {
+  const res = await apiFetch(`${API}/scouting/rooms/team/${encodeURIComponent(normalizeKey(eventKey))}/assignments`, {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ changes }),
@@ -3608,7 +3587,7 @@ function webSocketBase(): URL {
 export function liveResultsWebSocketUrl(eventKey: string): string {
   const base = webSocketBase();
   const basePathPrefix = base.pathname && base.pathname !== "/" ? base.pathname.replace(/\/+$/, "") : "";
-  base.pathname = `${basePathPrefix}/matches/event/${encodeURIComponent(eventKey.trim().toLowerCase())}/live`;
+  base.pathname = `${basePathPrefix}/matches/event/${encodeURIComponent(normalizeKey(eventKey))}/live`;
   base.search = "";
   return base.toString();
 }
@@ -3624,7 +3603,7 @@ export function scoutingRoomWebSocketUrl(
     room_access_token?: string;
   },
 ): string {
-  const normalizedRoom = roomKey.trim().toLowerCase();
+  const normalizedRoom = normalizeKey(roomKey);
   const base = webSocketBase();
   const basePathPrefix = base.pathname && base.pathname !== "/" ? base.pathname.replace(/\/+$/, "") : "";
   base.pathname = `${basePathPrefix}/scouting/rooms/${encodeURIComponent(normalizedRoom)}/ws`;

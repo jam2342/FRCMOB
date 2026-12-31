@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
 import type { PitAssignment, PitScoutingEntry } from '../../api';
-import { buildQueueRows, deepLinkTeam, hasPitEntry, nextUnscoutedTeam, pitStatus, pitUpdatedAgo, queueRowLabel, rowsForTab, searchQueueRows, tabCounts, teamNumber } from './pitTeams';
+import { buildQueueRows, deepLinkTeam, hasPitEntry, nextUnscoutedTeam, pitStatus, pitUpdatedAgo, queueRowLabel, rowsForTab, searchQueueRows, tabCounts } from './pitTeams';
+import { teamNumberText } from '../../utils/keys';
 
 const team = (n: number, nickname: string | null = null) => ({ team_key: `frc${n}`, team_number: n, nickname });
 const entry = (payload: Record<string, unknown>) => ({ payload, photos: [] }) as unknown as PitScoutingEntry;
@@ -99,8 +100,8 @@ it('opens a B team from a deep link in any letter case', () => {
 });
 
 it('shows a B team as "100B", sorts it after its main team and finds it by search', () => {
-  expect(teamNumber('frc100b')).toBe('100B');
-  expect(teamNumber('frc254')).toBe('254');
+  expect(teamNumberText('frc100b')).toBe('100B');
+  expect(teamNumberText('frc254')).toBe('254');
   const rows = buildQueueRows([bTeams[1], bTeams[2], bTeams[0]], new Map(), new Map(), none, 7);
   expect(rows.map((r) => r.team.team_key)).toEqual(['frc100', 'frc100b', 'frc101']);
   expect(queueRowLabel(rows[1])).toBe('Team 100B, Alpha B, not assigned, to do');

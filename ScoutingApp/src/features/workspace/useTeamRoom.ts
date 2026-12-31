@@ -11,6 +11,8 @@ import {
 import { useOnlineStatus } from '../../hooks/useOnlineStatus';
 import { getOrCreateScoutingRoomClientId } from '../../pages/scoutingRoomClientId';
 import { useWorkspace } from './useWorkspace';
+import { normalizeKey } from '../../utils/keys';
+import { messageOf } from '../../utils/messageOf';
 
 const POLL_MS = 5_000;
 const SCHEDULE_POLL_MS = 60_000;
@@ -70,16 +72,12 @@ function rememberTeamRoomKey(roomKey: string): void {
   }
 }
 
-function errorText(error: unknown): string {
-  return error instanceof Error && error.message ? error.message : 'Something went wrong. Try again.';
-}
-
 export function useTeamRoom(eventKey: string | null | undefined) {
   const session = useWorkspace();
   const { online } = useOnlineStatus();
   const workspaceId = session?.workspace.id ?? null;
   const memberId = session?.me.id ?? null;
-  const event = String(eventKey || '').trim().toLowerCase();
+  const event = normalizeKey(eventKey);
   const [snapshot, setSnapshot] = useState<TeamRoomSnapshot | null>(null);
   const [schedule, setSchedule] = useState<EventScheduleItem[] | null>(null);
   const [scheduleError, setScheduleError] = useState('');
@@ -199,7 +197,7 @@ export function useTeamRoom(eventKey: string | null | undefined) {
         failures += 1;
         nextOpenAt = Date.now() + Math.min(60_000, POLL_MS * 2 ** (failures - 1));
         setStatus('error');
-        setError(errorText(err));
+        setError(messageOf(err));
       }
     };
     const poll = async () => {
@@ -282,7 +280,7 @@ export function useTeamRoom(eventKey: string | null | undefined) {
         accept(await saveTeamRoomAssignments(event, changes), scope, seq);
         return { ok: true };
       } catch (err) {
-        return { ok: false, error: errorText(err) };
+        return { ok: false, error: messageOf(err) };
       }
     });
     saveChainRef.current = attempt;

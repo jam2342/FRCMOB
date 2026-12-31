@@ -7,7 +7,6 @@ import {
   syncOnDeviceSession,
   type EventScheduleItem,
 } from '../../api';
-import { inferMatchCompleted } from '../../pages/matchStatus';
 import { RunResults } from './RunResults';
 import { useSavedRuns } from './useSavedRuns';
 import { FieldCalibration, type CalibrationCapture } from './FieldCalibration';
@@ -49,6 +48,10 @@ import { TrackIdentityList, type PathSuggestion } from './TrackIdentityList';
 import { getWorkspaceSession, getWorkspaceToken } from '../workspace/workspaceSession';
 import { readCenterContextFromSearch } from '../../layout/centerContext';
 import { SegmentedTabs } from '../../components/ui/SegmentedTabs';
+import { eventKeyFromMatchKey, normalizeKey, teamNumberText } from '../../utils/keys';
+import { isMatchDone } from '../../utils/matchStatus';
+import { formatClock } from '../../utils/formatTime';
+import { messageOf } from '../../utils/messageOf';
 
 function initialContext(): { eventKey: string; matchKey: string } {
   if (typeof window === 'undefined') return { eventKey: '', matchKey: '' };
@@ -121,11 +124,6 @@ function dominantZone(points: TrackPoint[]): string | null {
     }
   }
   return best;
-}
-
-function formatMatchClock(sec: number): string {
-  const s = Math.max(0, Math.floor(sec));
-  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 }
 
 // Which engine ran the detector, in words: the line a real-phone test is read from.
@@ -224,8 +222,8 @@ export function OnDeviceRun() {
   const candidateTeamKeys = useMemo(() => teams.map((t) => t.teamKey), [teams]);
 
   // ── setup ───────────────────────────────────────────────────────────
-  const normalizedMatchKey = matchKey.trim().toLowerCase();
-  const normalizedEventKey = (eventKey.trim() || normalizedMatchKey.split('_')[0]).toLowerCase();
+  const normalizedMatchKey = normalizeKey(matchKey);
+  const normalizedEventKey = normalizeKey(eventKey) || eventKeyFromMatchKey(normalizedMatchKey) || '';
 
   const resetRunState = useCallback(() => {
     setCaptureBusy(false);
@@ -288,7 +286,7 @@ export function OnDeviceRun() {
       if (!MATCH_KEY_PATTERN.test(normalizedMatchKey)) {
         throw new Error('Enter a match key such as 2026txhou_qm1.');
       }
-      if (normalizedMatchKey.split('_')[0] !== normalizedEventKey) {
+      if (eventKeyFromMatchKey(normalizedMatchKey) !== normalizedEventKey) {
         throw new Error('The match isn\'t from this event.');
       }
       const sched = await getEventSchedule(normalizedEventKey, false, { includeTeams: true });
@@ -303,7 +301,7 @@ export function OnDeviceRun() {
       setLoadedContext(context);
     } catch (err) {
       if (sequence === setupSequence.current && currentSetupContext.current === context) {
-        setSetupError(err instanceof Error ? err.message : 'Couldn\'t load the match.');
+        setSetupError(messageOf(err, 'Couldn\'t load the match.'));
       }
     } finally {
       if (sequence === setupSequence.current) setSetupBusy(false);
@@ -314,7 +312,7 @@ export function OnDeviceRun() {
   // "2026txhou_qm1" on a phone; typing stays available for anything else.
   const [eventSchedule, setEventSchedule] = useState<{ eventKey: string; matches: EventScheduleItem[] } | null>(null);
   const [typingMatchKey, setTypingMatchKey] = useState(false);
-  const scheduleEventKey = eventKey.trim().toLowerCase();
+  const scheduleEventKey = normalizeKey(eventKey);
   useEffect(() => {
     if (!EVENT_KEY_PATTERN.test(scheduleEventKey)) return;
     let cancelled = false;
@@ -352,10 +350,9 @@ export function OnDeviceRun() {
   // Start on the match being filmed: the one already picked, else the next unplayed one.
   useEffect(() => {
     if (!showMatchPicker || !pickerMatches || stage !== 'setup' || teamsReady) return;
-    const nowMs = Date.now();
     const current = pickerMatches.find((m) => m.match_key === normalizedMatchKey);
     const next = current
-      || pickerMatches.find((m) => !inferMatchCompleted(m, nowMs))
+      || pickerMatches.find((m) => !isMatchDone(m))
       || pickerMatches[pickerMatches.length - 1];
     if (next) pickMatch(next.match_key);
   }, [showMatchPicker, pickerMatches, stage, teamsReady, normalizedMatchKey, pickMatch]);
@@ -790,7 +787,7 @@ export function OnDeviceRun() {
             <div className="odr-form">
               <EventPicker
                 label="Event"
-                value={eventKey.trim().toLowerCase()}
+                value={normalizeKey(eventKey)}
                 inputValue={eventInput}
                 onInputChange={setEventInput}
                 onSelect={(key) => {
@@ -799,7 +796,7 @@ export function OnDeviceRun() {
                   setMatchKey('');
                 }}
                 onSubmit={() => {
-                  changeSetupInput('event', eventInput.trim().toLowerCase());
+                  changeSetupInput('event', normalizeKey(eventInput));
                   setMatchKey('');
                 }}
               />
@@ -875,7 +872,7 @@ export function OnDeviceRun() {
                       .filter((t) => t.alliance === alliance)
                       .map((t) => (
                         <span key={t.teamKey} className="odr-team-chip">
-                          {t.teamKey.replace(/^frc/i, '')}
+                          {teamNumberText(t.teamKey)}
                         </span>
                       ))}
                   </div>
@@ -1040,7 +1037,7 @@ export function OnDeviceRun() {
           ) : null}
           {coveredUntilSec !== null ? (
             <p className="field-calibration__error">
-              The video stopped playing {formatMatchClock(coveredUntilSec)} into the match, so paths end there. Upload it again, or trim it to the match.
+              The video stopped playing {formatClock(coveredUntilSec)} into the match, so paths end there. Upload it again, or trim it to the match.
             </p>
           ) : null}
           {resultNote ? <p className="odr-error" role="alert">{resultNote}</p> : null}

@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import type { EventScheduleItem } from '../../api';
-import { countdownLabel, findNextMatch, shortMatchLabel } from './nextMatch';
+import { countdownLabel, findNextMatch } from './nextMatch';
 
 const NOW = 1_800_000_000_000;
 const slot = (n: number, station: string) => ({ team_key: `frc${n}`, team_number: n, nickname: null, station });
 const match = (n: number, startOffsetMin: number, red: number[], blue: number[], extra: Partial<EventScheduleItem> = {}): EventScheduleItem => ({
-  match_key: `2026test_qm${n}`, display_name: `Qual ${n}`, comp_level: 'qm', set_number: 1, match_number: n,
+  match_key: `2026test_qm${n}`, display_name: `QM ${n}`, comp_level: 'qm', set_number: 1, match_number: n,
   scheduled_time: (NOW + startOffsetMin * 60_000) / 1000, has_time: true,
   red: red.map((t, i) => slot(t, `r${i + 1}`)), blue: blue.map((t, i) => slot(t, `b${i + 1}`)), ...extra,
 });
@@ -43,10 +43,5 @@ describe('labels', () => {
     expect(countdownLabel(NOW + 24 * 60_000, NOW)).toBe('in 24 min');
     expect(countdownLabel(NOW + 6 * 60_000 + 42_000, NOW)).toBe('6:42');
     expect(countdownLabel(NOW - 1000, NOW)).toBe('On the field');
-  });
-
-  it('shortens qualification names only', () => {
-    expect(shortMatchLabel(match(41, 0, [], []))).toBe('Q41');
-    expect(shortMatchLabel({ ...match(1, 0, [], []), comp_level: 'sf', display_name: 'SF 3-1' })).toBe('SF 3-1');
   });
 });

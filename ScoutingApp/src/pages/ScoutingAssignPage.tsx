@@ -30,15 +30,15 @@ import {
   planAutoAssign,
   slotKey,
   sortSchedule,
-  teamNumber,
   workloadByMember,
   type AutoAssignMode,
 } from '../features/workspace/teamAssignments';
 import { useTeamRoom } from '../features/workspace/useTeamRoom';
 import { WorkspaceGate } from '../features/workspace/WorkspaceGate';
 import styles from './ScoutingAssignPage.module.css';
+import { teamNumberText } from '../utils/keys';
+import { isMatchDone } from '../utils/matchStatus';
 
-const STORAGE_KEY_EVENT = 'scouting_center_event_key';
 const SCOUT_COLOR_COUNT = 10;
 
 type CellState = { saving: boolean; target: number | null; error?: string };
@@ -80,7 +80,7 @@ function SlotSelect({
   const serverValue = row && row.member_active && row.assigned_member_id !== null ? row.assigned_member_id : null;
   const shown = state?.saving ? state.target : serverValue;
   const value = shown !== null ? String(shown) : removed ? 'removed' : '';
-  const label = `Scout for team ${teamNumber(teamKey)} in ${match.display_name || match.match_key}`;
+  const label = `Scout for team ${teamNumberText(teamKey)} in ${match.display_name || match.match_key}`;
   return (
     <select
       className={[
@@ -142,7 +142,7 @@ function CellStatus({ state, onRetry }: { state: CellState | undefined; onRetry:
 
 function ScoutingAssignWorkspacePage() {
   const isMobile = useMobileLayout();
-  const { eventKey, eventInput, setEventInput, commitInput, selectEvent } = useEventKeyParam(STORAGE_KEY_EVENT);
+  const { eventKey, eventInput, setEventInput, commitInput, selectEvent } = useEventKeyParam();
   const room = useTeamRoom(eventKey);
   const [filterChoice, setFilterChoice] = useState<AssignFilter | null>(null);
   const [skipped, setSkipped] = useState<Set<number>>(() => new Set());
@@ -235,7 +235,7 @@ function ScoutingAssignWorkspacePage() {
           busyInMatch={busy}
           workload={workload}
           state={state}
-          editable={canEdit && !match.is_completed}
+          editable={canEdit && !isMatchDone(match)}
           onChange={(memberId) => { void saveSlot(match.match_key, teamKey, memberId); }}
         />
         <CellStatus state={state} onRetry={() => { void saveSlot(match.match_key, teamKey, state?.target ?? null); }} />
@@ -346,7 +346,7 @@ function ScoutingAssignWorkspacePage() {
             tone={coverage.upcomingSlots > 0 && coverage.assignedSlots >= coverage.upcomingSlots ? 'success' : 'default'}
             size="sm"
           />
-          <Stat label="Upcoming matches" value={schedule.filter((match) => !match.is_completed).length} size="sm" />
+          <Stat label="Upcoming matches" value={schedule.filter((match) => !isMatchDone(match)).length} size="sm" />
           {coverage.needsReassignment > 0 ? (
             <Stat label="Need a new scout" value={coverage.needsReassignment} tone="warning" size="sm" />
           ) : null}
@@ -401,11 +401,11 @@ function ScoutingAssignWorkspacePage() {
                 {visibleMatches.map((match) => {
                   const busy = busyByMatch(match);
                   return (
-                    <tr key={match.match_key} className={match.is_completed ? 'assign-row-completed' : undefined}>
+                    <tr key={match.match_key} className={isMatchDone(match) ? 'assign-row-completed' : undefined}>
                       <th scope="row" className={styles.matchCell}>{match.display_name || match.match_key}</th>
                       {matchSlots(match).map((slot, idx) => (
                         <td key={slot.team_key} className={idx === 3 ? `${styles.cell} ${styles.allianceSplit}` : styles.cell}>
-                          <div className="assign-cell-team-num">{teamNumber(slot.team_key)}</div>
+                          <div className="assign-cell-team-num">{teamNumberText(slot.team_key)}</div>
                           {renderSlot(match, slot.team_key, busy)}
                         </td>
                       ))}
@@ -420,14 +420,14 @@ function ScoutingAssignWorkspacePage() {
             {visibleMatches.map((match) => {
               const busy = busyByMatch(match);
               const slots = matchSlots(match);
-              const open = match.is_completed ? 0 : unassignedSlotCount(match, index);
+              const open = isMatchDone(match) ? 0 : unassignedSlotCount(match, index);
               const start = matchStartTime(match);
               return (
-                <div key={match.match_key} className={`${styles.matchCard}${match.is_completed ? ` ${styles.matchPlayed}` : ''}`}>
+                <div key={match.match_key} className={`${styles.matchCard}${isMatchDone(match) ? ` ${styles.matchPlayed}` : ''}`}>
                   <div className={styles.matchHead}>
                     <strong>{match.display_name || match.match_key}</strong>
                     <span className={styles.matchMeta}>
-                      {match.is_completed ? 'Played' : start ? `~${formatTime(start * 1000)}` : ''}
+                      {isMatchDone(match) ? 'Played' : start ? `~${formatTime(start * 1000)}` : ''}
                       {open > 0 ? <span className={styles.openBadge}>{open} open</span> : null}
                     </span>
                   </div>
@@ -438,7 +438,7 @@ function ScoutingAssignWorkspacePage() {
                         return (
                           <div className={styles.slotRow} key={slot.team_key}>
                             <span className={styles.slotTeam}>
-                              {teamNumber(slot.team_key)}
+                              {teamNumberText(slot.team_key)}
                             </span>
                             <div className={styles.mobileSlot}>{renderSlot(match, slot.team_key, busy)}</div>
                           </div>

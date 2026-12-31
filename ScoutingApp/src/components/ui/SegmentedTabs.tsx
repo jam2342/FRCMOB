@@ -3,6 +3,7 @@ import { type KeyboardEvent, type ReactNode, useEffect, useLayoutEffect, useRef,
 import { switchTabInstantly } from '../../utils/viewTransition';
 import { useMobileLayout } from '../../hooks/useMobileLayout';
 import './SegmentedTabs.css';
+import { matchesMedia } from '../../platform/media';
 
 
 function nextEnabledIndex<T extends string>(
@@ -174,7 +175,7 @@ export function SegmentedTabs<T extends string>({
     const area = listRef.current?.closest('.ps-content');
     if (!area) return undefined;
     try {
-      if (!window.matchMedia('(pointer: coarse)').matches) return undefined;
+      if (!matchesMedia('(pointer: coarse)')) return undefined;
     } catch {
       return undefined;
     }

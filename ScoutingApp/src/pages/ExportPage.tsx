@@ -53,12 +53,12 @@ import { metric, pct } from './centerUtils';
 import { plainSignalLabel } from './teamCenterOfficial';
 import { useWorkspace } from '../features/workspace/useWorkspace';
 import { normalizeNoteTags } from '../features/scoutNotes/noteTags';
+import { messageOf } from '../utils/messageOf';
 
 /* ------------------------------------------------------------------ */
 /*  Constants                                                          */
 /* ------------------------------------------------------------------ */
 
-const STORAGE_KEY = 'scouting_center_event_key';
 
 /* ------------------------------------------------------------------ */
 /*  Component                                                          */
@@ -77,7 +77,7 @@ export function ExportPage() {
 function ExportPageContent() {
   const workspace = useWorkspace();
 
-  const { eventKey, eventInput, setEventInput, commitInput, selectEvent, fetchTrigger } = useEventKeyParam(STORAGE_KEY);
+  const { eventKey, eventInput, setEventInput, commitInput, selectEvent, fetchTrigger } = useEventKeyParam();
 
   /* Data state */
   const [ratings, setRatings] = useState<EventTeamRatingItem[] | null>(null);
@@ -199,7 +199,7 @@ function ExportPageContent() {
       setStatusText(`Exported ${rows.length} team ratings.`);
     } catch (error) {
       setStatusText('');
-      setErrorText(error instanceof Error ? error.message : 'Export failed. Try again.');
+      setErrorText(messageOf(error, 'Export failed. Try again.'));
     }
   }
 
@@ -232,7 +232,7 @@ function ExportPageContent() {
       setStatusText(`Exported ${rows.length} match${rows.length === 1 ? '' : 'es'}.`);
     } catch (error) {
       setStatusText('');
-      setErrorText(error instanceof Error ? error.message : 'Export failed. Try again.');
+      setErrorText(messageOf(error, 'Export failed. Try again.'));
     }
   }
 
@@ -269,7 +269,7 @@ function ExportPageContent() {
       setStatusText(`Exported ${rows.length} rankings.`);
     } catch (error) {
       setStatusText('');
-      setErrorText(error instanceof Error ? error.message : 'Export failed. Try again.');
+      setErrorText(messageOf(error, 'Export failed. Try again.'));
     }
   }
 
@@ -335,7 +335,7 @@ function ExportPageContent() {
       setStatusText(`Exported ${rows.length} raw scouting entries.`);
     } catch (error) {
       setStatusText('');
-      setErrorText(error instanceof Error ? error.message : 'Export failed.');
+      setErrorText(messageOf(error, 'Export failed.'));
     }
   }
 
@@ -372,7 +372,7 @@ function ExportPageContent() {
       setStatusText(`Exported ${rows.length} pit scouting entries.`);
     } catch (error) {
       setStatusText('');
-      setErrorText(error instanceof Error ? error.message : 'Export failed.');
+      setErrorText(messageOf(error, 'Export failed.'));
     }
   }
 

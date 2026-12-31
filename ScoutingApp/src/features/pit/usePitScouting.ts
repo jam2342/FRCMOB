@@ -23,25 +23,17 @@ import { deleteQueuedPitPhoto, enqueuePitPhoto, retryRefusedPitPhoto } from '../
 import type { PitPhotoUploadedDetail } from '../offline/pitPhotoQueue';
 import { compressPhoto, isPhotoNetworkFailure, uploadPhotoBlob } from './pitPhotoFiles';
 import { usePitPhotoQueue } from './usePitPhotoQueue';
-import { compareTeams, hasPitEntry, nextUnscoutedTeam, teamNumber } from './pitTeams';
+import { compareTeams, hasPitEntry, nextUnscoutedTeam } from './pitTeams';
 import type { PitTeam } from './pitTeams';
 import type { PitSaveStatus } from './PitSaveBar';
+import { teamNumberText } from '../../utils/keys';
+import { readScoutProfile } from '../../utils/scoutProfile';
 
-const STORAGE_KEY = 'scouting_center_event_key';
 // Same pace as assignments: a teammate's save leaves "Left" within a poll.
 export const PIT_ENTRIES_POLL_MS = 20_000;
-const SCOUT_PROFILE_STORAGE = 'scouting_manual_profile_v1';
 // `photo`: the note only reports a photo kept on this phone, which a refusal makes out of date.
 type StatusNote = { tone: 'saved' | 'queued' | 'warn'; text: string; photo?: boolean };
 type SaveOutcome = 'saved' | 'queued' | 'failed';
-
-function readScoutProfile(): string {
-  try {
-    return String(window.localStorage.getItem(SCOUT_PROFILE_STORAGE) || '').trim();
-  } catch {
-    return '';
-  }
-}
 
 export function usePitScouting() {
   const session = useWorkspace()!;
@@ -50,7 +42,7 @@ export function usePitScouting() {
   // scouting profile belongs to whoever used this phone last.
   const memberName = String(session.me?.display_name ?? '').trim();
   const { eventKey, fetchTrigger, eventInput, setEventInput, commitInput, selectEvent } =
-    useEventKeyParam(STORAGE_KEY);
+    useEventKeyParam();
 
   const [teams, setTeams] = useState<PitTeam[]>([]);
   const [entriesByTeam, setEntriesByTeam] = useState<Map<string, PitScoutingEntry>>(new Map());
@@ -189,7 +181,7 @@ export function usePitScouting() {
           formRef.current = { ...after.payload };
           baseRef.current = { ...after.payload };
           setForm(formRef.current);
-          setNote({ tone: 'saved', text: `A teammate just updated #${teamNumber(team)}.` });
+          setNote({ tone: 'saved', text: `A teammate just updated #${teamNumberText(team)}.` });
         } else {
           // Edits open: their answers fill every field this scout hasn't touched.
           const merged = mergeTeammate(baseRef.current, formRef.current, after.payload);
@@ -217,7 +209,7 @@ export function usePitScouting() {
 
   function teammateNote(team: string, clashes: string[], by: string | null): StatusNote {
     const who = by?.trim() || 'A teammate';
-    if (clashes.length === 0) return { tone: 'saved', text: `${who} just updated #${teamNumber(team)}. Your answers are still here.` };
+    if (clashes.length === 0) return { tone: 'saved', text: `${who} just updated #${teamNumberText(team)}. Your answers are still here.` };
     return { tone: 'warn', text: `${who} also changed ${clashes.map(fieldLabel).join(', ')}. Save yours and your team can pick.` };
   }
 
@@ -289,13 +281,13 @@ export function usePitScouting() {
       hapticSuccess();
       const clashed = (result.entry.conflicts ?? []).filter((conflict) => !conflictsBefore.has(conflict.field));
       setNote(clashed.length
-        ? { tone: 'warn', text: `Saved #${teamNumber(selectedTeam)}. ${clashed[0].other_by?.trim() || 'A teammate'} answered differently on ${clashed.map((conflict) => fieldLabel(conflict.field)).join(', ')}; pick one above.` }
-        : { tone: 'saved', text: `Saved pit entry for #${teamNumber(selectedTeam)}.` });
+        ? { tone: 'warn', text: `Saved #${teamNumberText(selectedTeam)}. ${clashed[0].other_by?.trim() || 'A teammate'} answered differently on ${clashed.map((conflict) => fieldLabel(conflict.field)).join(', ')}; pick one above.` }
+        : { tone: 'saved', text: `Saved pit entry for #${teamNumberText(selectedTeam)}.` });
       return 'saved';
     } catch (err) {
       if (err instanceof QueuedForSyncError) {
         // Not an error: kept on this phone and replayed on reconnect.
-        setNote({ tone: 'queued', text: `Saved #${teamNumber(selectedTeam)} on this phone. Syncs when you're back online.` });
+        setNote({ tone: 'queued', text: `Saved #${teamNumberText(selectedTeam)} on this phone. Syncs when you're back online.` });
         const queued = (await listQueuedMutations()).filter(item => {
           if (!item.url.endsWith('/pit-scouting') || Date.parse(item.queuedAt) < saveStarted) return false;
           try {
@@ -334,12 +326,12 @@ export function usePitScouting() {
     // The ref, not this render's copy: a poll during the save may have learned of a teammate's work.
     const next = nextUnscoutedTeam(teams, entriesRef.current, team);
     if (!next) {
-      setNote({ tone: 'saved', text: `Saved #${teamNumber(team)}. Every team has notes now.` });
+      setNote({ tone: 'saved', text: `Saved #${teamNumberText(team)}. Every team has notes now.` });
       return;
     }
     carriedNoteRef.current = {
       tone: outcome === 'queued' ? 'queued' : 'saved',
-      text: outcome === 'queued' ? `Saved #${teamNumber(team)} on this phone. Now on #${teamNumber(next)}.` : `Saved #${teamNumber(team)}. Now on #${teamNumber(next)}.`,
+      text: outcome === 'queued' ? `Saved #${teamNumberText(team)} on this phone. Now on #${teamNumberText(next)}.` : `Saved #${teamNumberText(team)}. Now on #${teamNumberText(next)}.`,
     };
     openTeam(next);
   }
@@ -407,7 +399,7 @@ export function usePitScouting() {
         const queued = await enqueuePitPhoto({ blob, workspaceId, eventKey, teamKey: team, scoutProfile: scoutName });
         if (queued.ok) {
           hapticSuccess();
-          setNote({ tone: 'queued', text: `Photo saved on this phone for #${teamNumber(team)}.`, photo: true });
+          setNote({ tone: 'queued', text: `Photo saved on this phone for #${teamNumberText(team)}.`, photo: true });
         } else setErrorText(queued.message);
       };
       if (typeof navigator !== 'undefined' && navigator.onLine === false) { await keepOnPhone(); return; }
@@ -415,7 +407,7 @@ export function usePitScouting() {
         const result = await uploadPhotoBlob({ blob, eventKey, teamKey: team, scoutProfile: scoutName });
         putEntry(result.entry);
         hapticSuccess();
-        setNote({ tone: 'saved', text: `Photo added for #${teamNumber(team)}.` });
+        setNote({ tone: 'saved', text: `Photo added for #${teamNumberText(team)}.` });
       } catch (err) {
         if (!isPhotoNetworkFailure(err)) throw err;
         await keepOnPhone();
@@ -446,7 +438,7 @@ export function usePitScouting() {
       if (!entry || detail.item.eventKey !== contextRef.current.eventKey) return;
       putEntry(entry);
       if (detail.item.teamKey === contextRef.current.selectedTeam) {
-        setNote({ tone: 'saved', text: `Photo uploaded for #${teamNumber(detail.item.teamKey)}.` });
+        setNote({ tone: 'saved', text: `Photo uploaded for #${teamNumberText(detail.item.teamKey)}.` });
       }
     };
     window.addEventListener('pitphotos:uploaded', onUploaded);

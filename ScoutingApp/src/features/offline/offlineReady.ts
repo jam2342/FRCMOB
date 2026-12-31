@@ -28,17 +28,18 @@ import {
 import { CURRENT_SEASON_YEAR, FALLBACK_SEASON_YEAR } from '../../pages/centerUtils';
 import { getWorkspaceSession } from '../workspace/workspaceSession';
 import { appShellReadyOffline, prepareAppShellOffline } from '../../routePrefetch';
+import { normalizeKey } from '../../utils/keys';
 
 export type Progress = { done: number; total: number; label: string };
 
 type SavedEventStep = { label: string; required: boolean; saved: number; total: number; savedAt: number | null; keys: string[] };
 export type SavedEventPack = { eventKey: string; workspaceId: number; checkedAt: number; expectedSteps: number; steps: SavedEventStep[] };
-const packKey = (key: string) => `frcmob_offline_pack_v2:${key.trim().toLowerCase()}`;
+const packKey = (key: string) => `frcmob_offline_pack_v2:${normalizeKey(key)}`;
 
 export function readSavedEventPack(eventKey: string): SavedEventPack | null {
   try {
     const value = JSON.parse(window.localStorage.getItem(packKey(eventKey)) || 'null') as SavedEventPack | null;
-    return value?.eventKey === eventKey.trim().toLowerCase()
+    return value?.eventKey === normalizeKey(eventKey)
       && value.workspaceId === (getWorkspaceSession()?.workspace.id ?? 0)
       && Array.isArray(value.steps) ? value : null;
   } catch { return null; }
@@ -163,7 +164,7 @@ export async function prepareRecorderOffline(onProgress: (p: Progress) => void):
 // The requests the event-day pages make, with the options they make them with: the API
 // cache is keyed by exact URL, so a near miss would be no help offline.
 export async function prepareEventOffline(eventKey: string, onProgress: (p: Progress) => void): Promise<number> {
-  const key = eventKey.trim().toLowerCase();
+  const key = normalizeKey(eventKey);
   const steps: [string, boolean, () => Promise<unknown>][] = [
     ['schedule', true, () => getEventSchedule(key, false)],
     ['schedule and teams', true, () => getEventSchedule(key, false, { includeTeams: true })],

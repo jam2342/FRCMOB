@@ -14,6 +14,8 @@ import { useMobileLayout } from '../hooks/useMobileLayout';
 import { Table, type TableColumn } from '../components/ui/primitives';
 import './ScoutingCoveragePage.css';
 import { WorkspaceGate } from '../features/workspace/WorkspaceGate';
+import { teamNumberText } from '../utils/keys';
+import { matchLabelFromKey } from '../utils/matchLabel';
 
 type LeaderboardRow = ScoutingCoverageResponse['leaderboard'][number];
 
@@ -47,7 +49,6 @@ const LEADERBOARD_COLUMNS: TableColumn<LeaderboardRow>[] = [
   { key: 'last_entry_at', label: 'Last Entry', render: (row) => relativeTime(row.last_entry_at) },
 ];
 
-const STORAGE_KEY = 'scouting_center_event_key';
 const REFRESH_MS = 30_000;
 
 type CoverageTab = 'grid' | 'leaderboard' | 'quality';
@@ -75,7 +76,7 @@ function SlotChip({ slot }: { slot: GridSlot }) {
   const covered = slot.entry_count > 0;
   return (
     <span className={`coverage-chip ${covered ? 'coverage-chip--covered' : 'coverage-chip--missing'}`} title={slotNote(slot)}>
-      {teamNumber(slot.team_key)}
+      {teamNumberText(slot.team_key)}
       <span aria-hidden="true">{covered ? '✓' : '✕'}</span>
       <span className="sr-only">{covered ? 'scouted' : 'not scouted'}</span>
     </span>
@@ -117,7 +118,7 @@ function CoverageCards({ rows }: { rows: GridRow[] }) {
                   const covered = slot.entry_count > 0;
                   return (
                     <div className="coverage-card-slot" key={slot.team_key}>
-                      <span className="coverage-card-team">{teamNumber(slot.team_key)}</span>
+                      <span className="coverage-card-team">{teamNumberText(slot.team_key)}</span>
                       <span className={`coverage-card-state ${covered ? 'is-covered' : 'is-missing'}`}>
                         <span className="coverage-card-mark" aria-hidden="true">{covered ? '✓' : '✕'}</span> {slotNote(slot)}
                       </span>
@@ -131,10 +132,6 @@ function CoverageCards({ rows }: { rows: GridRow[] }) {
       })}
     </div>
   );
-}
-
-function teamNumber(teamKey: string): string {
-  return teamKey.replace(/^frc/i, '');
 }
 
 function relativeTime(iso: string | null): string {
@@ -151,7 +148,7 @@ function relativeTime(iso: string | null): string {
 
 function ScoutingCoverageWorkspacePage() {
   const { eventKey, fetchTrigger, eventInput, setEventInput, commitInput, selectEvent } =
-    useEventKeyParam(STORAGE_KEY);
+    useEventKeyParam();
   const isMobile = useMobileLayout();
   const { online, isShowingOfflineData } = useOnlineStatus();
   const connectionRef = useRef({ online, isShowingOfflineData });
@@ -331,7 +328,7 @@ function ScoutingCoverageWorkspacePage() {
                           {outlier.kind === 'scout_disagreement' ? 'Disagreement' : 'Anomaly'}
                         </span>
                         <strong>
-                          #{teamNumber(outlier.team_key)} · {outlier.match_key.split('_')[1]?.toUpperCase() ?? outlier.match_key}
+                          #{teamNumberText(outlier.team_key)} · {matchLabelFromKey(outlier.match_key) ?? outlier.match_key}
                         </strong>
                         <span className="coverage-outlier-detail">{outlier.detail}</span>
                         {outlier.scouts.filter(Boolean).length > 0 ? (

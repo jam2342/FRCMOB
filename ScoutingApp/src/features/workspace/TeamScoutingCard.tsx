@@ -17,7 +17,6 @@ import { pitProgress } from './pitProgress';
 import { LeaderDashboard } from './LeaderDashboard';
 import styles from './TeamScoutingCard.module.css';
 
-const EVENT_STORAGE_KEY = 'scouting_center_event_key';
 
 function usePitProgress(eventKey: string) {
   const [progress, setProgress] = useState<{ eventKey: string; done: number; total: number } | null>(null);
@@ -48,7 +47,7 @@ function usePitProgress(eventKey: string) {
 // My Team's bridge into event scouting: leaders see coverage and a way to
 // assign, members see what they're scouting next.
 export function TeamScoutingCard({ members }: { members?: WorkspaceMemberRecord[] } = {}) {
-  const { eventKey, eventInput, setEventInput, commitInput, selectEvent } = useEventKeyParam(EVENT_STORAGE_KEY);
+  const { eventKey, eventInput, setEventInput, commitInput, selectEvent } = useEventKeyParam();
   const [changingEvent, setChangingEvent] = useState(false);
   const room = useTeamRoom(eventKey);
   const session = useWorkspace();

@@ -4,9 +4,9 @@ import { pitPhotoDisplayUrl } from '../../api';
 import type { PitScoutingEntry } from '../../api';
 import { Button } from '../../components/ui/primitives';
 import { AlertTriangleIcon, CameraIcon, CloseIcon, CloudSyncIcon, ImageIcon } from '../../components/ui/Icons';
-import { teamNumber } from './pitTeams';
 import type { WaitingPhoto } from './usePitPhotoQueue';
 import styles from './PitForm.module.css';
+import { teamNumberText } from '../../utils/keys';
 import './pit.css';
 
 export type PitPhotosProps = {
@@ -74,10 +74,10 @@ export function PitPhotos({ teamKey, entry, uploading, disabled, onAdd, onDelete
       />
 
       {uploaded.length + mine.length > 0 ? (
-        <ul className={styles.strip} aria-label={`Photos of team ${teamNumber(teamKey)}`}>
+        <ul className={styles.strip} aria-label={`Photos of team ${teamNumberText(teamKey)}`}>
           {mine.map((photo) => (
             <li key={photo.id} className={styles.thumb}>
-              <img src={photo.url} alt={`Robot ${teamNumber(teamKey)}, ${photo.refused ? 'not uploaded' : 'waiting to upload'}`} />
+              <img src={photo.url} alt={`Robot ${teamNumberText(teamKey)}, ${photo.refused ? 'not uploaded' : 'waiting to upload'}`} />
               {photo.refused ? (
                 <span className={styles.waitingTag} data-tone="warn" title={photo.error ?? undefined}>
                   <AlertTriangleIcon />
@@ -98,7 +98,7 @@ export function PitPhotos({ teamKey, entry, uploading, disabled, onAdd, onDelete
           ))}
           {uploaded.map((photo, index) => (
             <li key={photo} className={styles.thumb}>
-              <img src={entry ? pitPhotoDisplayUrl(entry, index) : ''} alt={`Robot ${teamNumber(teamKey)}`} loading="lazy" />
+              <img src={entry ? pitPhotoDisplayUrl(entry, index) : ''} alt={`Robot ${teamNumberText(teamKey)}`} loading="lazy" />
               <button type="button" className={styles.thumbDelete} aria-label="Delete photo" disabled={disabled} onClick={() => onDelete(photo)}>
                 <CloseIcon />
               </button>

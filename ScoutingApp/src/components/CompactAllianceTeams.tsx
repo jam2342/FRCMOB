@@ -1,5 +1,5 @@
 import type { EventScheduleItem } from '../api';
-import { teamDisplayNumber } from '../pages/centerUtils';
+import { teamDisplayNumber } from '../utils/keys';
 
 // One alliance on a compact match row, a nowrap span per team. As one joined string
 // ("#9427 · #971 · #1912") it either ended in "…" while the other side had room, or

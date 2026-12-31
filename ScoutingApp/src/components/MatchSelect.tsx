@@ -2,11 +2,11 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { EventScheduleItem } from '../api';
 import { useMobileLayout } from '../hooks/useMobileLayout';
 import { liveTimerLabel, matchStartTime } from '../pages/centerUtils';
-import { inferMatchCompleted } from '../pages/matchStatus';
 import { formatDayTime, formatTime } from '../utils/formatTime';
 import { matchLabel, matchLabelFromKey } from '../utils/matchLabel';
 import { FieldText } from './ui/primitives';
 import styles from './MatchSelect.module.css';
+import { isMatchDone } from '../utils/matchStatus';
 
 // The one way to pick a match from a schedule. Live Scouting and the recorder each
 // did it differently (a button grid on phones and a dropdown on desktop, a dropdown with
@@ -54,7 +54,7 @@ export function MatchSelect({ matches, value, onChange, label = 'Match', id, loa
     const showDay = days.size > 1;
     const toChoice = (m: EventScheduleItem): Choice => {
       const startSec = matchStartTime(m);
-      const played = inferMatchCompleted(m, nowMs);
+      const played = isMatchDone(m);
       const live = !played && liveTimerLabel(startSec, nowMs).state === 'live';
       const parts = [nameOf(m)];
       if (live) parts.push('now');

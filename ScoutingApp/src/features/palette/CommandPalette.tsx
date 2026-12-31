@@ -4,7 +4,6 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { searchTeams, type TeamSearchResponse } from '../../api';
 import { showToast } from '../../components/ui/toast';
 import { useFocusTrap } from '../../hooks/useFocusTrap';
-import { copyTextToClipboard } from '../../pages/centerUtils';
 import { shareableAppUrl } from '../../platform/runtime';
 import { eventDisplayName, getEventSearchIndexSnapshot } from '../../utils/eventSearchIndex';
 import { navigateWithTransition } from '../../utils/viewTransition';
@@ -14,6 +13,8 @@ import { readStoredCenterContext } from '../../layout/centerContext';
 import { readMyTeamKey } from '../workspace/myTeam';
 import { buildPaletteItems, type PaletteActionId, type PaletteItem, type PalettePage } from './paletteItems';
 import styles from './CommandPalette.module.css';
+import { teamNumberText } from '../../utils/keys';
+import { copyText } from '../../utils/clipboard';
 
 // ⌘K / Ctrl+K anywhere: jump to a team, event, match or page, or run a quick action, without the
 // mouse. Opened by the shell, which owns the keyboard shortcut.
@@ -102,7 +103,7 @@ export function CommandPalette({ open, onClose, recentEvents, recentTeams, onSta
       list.push({ id: 'action-tour', group: 'Actions', label: 'Take the tour of this page', action: 'tour', keywords: 'help tutorial guide' });
     }
     if (myTeamKey) {
-      list.unshift({ id: 'action-my-team', group: 'Actions', label: `Open my team (${myTeamKey.replace(/^frc/, '')})`, action: 'my-team', keywords: 'my team mine' });
+      list.unshift({ id: 'action-my-team', group: 'Actions', label: `Open my team (${teamNumberText(myTeamKey)})`, action: 'my-team', keywords: 'my team mine' });
     }
     return list;
   }, [myTeamKey, onStartTour, themeIsLight]);
@@ -133,7 +134,7 @@ export function CommandPalette({ open, onClose, recentEvents, recentTeams, onSta
       return;
     }
     if (action === 'copy-link') {
-      const copied = await copyTextToClipboard(shareableAppUrl(`${location.pathname}${location.search}`));
+      const copied = await copyText(shareableAppUrl(`${location.pathname}${location.search}`));
       showToast({ message: copied ? 'Link copied' : 'Couldn\'t copy the link', tone: copied ? 'success' : 'warning' });
       return;
     }

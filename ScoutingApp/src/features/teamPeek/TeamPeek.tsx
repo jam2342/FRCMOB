@@ -10,7 +10,9 @@ import { PitSummary } from '../pit/PitSummary';
 import { loadTeamCenterIntel } from '../prefetch/pageRequests';
 import { peekFromIntel, type TeamPeekData } from './peekData';
 import styles from './TeamPeek.module.css';
+import { isTeamKey, normalizeKey, teamNumberText } from '../../utils/keys';
 import './TeamPeekAnchors.css';
+import { readStoredKeys } from '../../utils/storedKeys';
 
 // A quick look at a team without leaving the page. Anything carrying data-team-peek="frc254"
 // (optionally data-team-peek-event) gets it: hover or keyboard focus on a desktop, a long press on
@@ -32,8 +34,8 @@ function peekTarget(target: EventTarget | null): HTMLElement | null {
 }
 
 function anchorFrom(el: HTMLElement, mode: Anchor['mode']): Anchor | null {
-  const teamKey = (el.dataset.teamPeek || '').trim().toLowerCase();
-  if (!/^frc\d+[a-z]?$/.test(teamKey)) return null;
+  const teamKey = normalizeKey(el.dataset.teamPeek);
+  if (!isTeamKey(teamKey)) return null;
   const eventKey = (el.dataset.teamPeekEvent || readStoredCenterContext().eventKey || '').toLowerCase();
   return { teamKey, eventKey, rect: el.getBoundingClientRect(), mode };
 }
@@ -223,7 +225,7 @@ export function TeamPeek() {
   }, [close, scheduleHide]);
 
   if (!anchor || typeof document === 'undefined') return null;
-  const number = anchor.teamKey.replace(/^frc/, '');
+  const number = teamNumberText(anchor.teamKey);
   const sheet = anchor.mode === 'sheet';
   const position = sheet ? undefined : cardPosition(anchor.rect);
   const eventParam = anchor.eventKey ? `event=${anchor.eventKey}&` : '';
@@ -234,13 +236,7 @@ export function TeamPeek() {
   };
   // Adds this team to the teams already being compared (up to four), rather than replacing them.
   const compareWith = () => {
-    let current: string[] = [];
-    try {
-      const parsed = JSON.parse(window.localStorage.getItem(COMPARE_TEAMS_STORAGE) || '[]') as unknown;
-      if (Array.isArray(parsed)) current = parsed.map((value) => String(value).toLowerCase()).filter((value) => /^frc\d+$/.test(value));
-    } catch {
-      current = [];
-    }
+    const current = readStoredKeys(COMPARE_TEAMS_STORAGE, isTeamKey);
     const teams = [...current.filter((key) => key !== anchor.teamKey), anchor.teamKey].slice(-4);
     go(`/compare?teams=${teams.join(',')}`);
   };

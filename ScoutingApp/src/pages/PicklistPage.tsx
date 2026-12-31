@@ -35,29 +35,17 @@ import { useWorkspace } from '../features/workspace/useWorkspace';
 import { usePicklistEditor } from '../features/picklists/usePicklistEditor';
 import { DraftBoard } from '../features/picklists/DraftBoard';
 import { draftFromSlots, pickTeam, rankedTeamKeys, standingsFromForecast } from '../features/picklists/draft';
+import { teamNumberText } from '../utils/keys';
 import { useNavigate } from 'react-router-dom';
+import { readScoutProfile } from '../utils/scoutProfile';
 
 /* ------------------------------------------------------------------ */
 /*  Constants & helpers                                                */
 /* ------------------------------------------------------------------ */
 
-const STORAGE_KEY = 'scouting_center_event_key';
-const SCOUT_PROFILE_STORAGE = 'scouting_manual_profile_v1';
 const LIVE_POLL_MS = 4000;
 
 type TeamInfo = PoolTeam;
-
-function readScoutProfile(): string {
-  try {
-    return String(window.localStorage.getItem(SCOUT_PROFILE_STORAGE) || '').trim();
-  } catch {
-    return '';
-  }
-}
-
-function teamNumber(teamKey: string): string {
-  return teamKey.replace(/^frc/i, '');
-}
 
 const TIER_LABELS: Record<PicklistSlotTier, string> = {
   first: '1st pick',
@@ -80,7 +68,7 @@ function PicklistWorkspacePage() {
   const pageVisible = usePageVisibility();
   const { online } = useOnlineStatus();
   const { eventKey, eventInput, setEventInput, commitInput, selectEvent, fetchTrigger } =
-    useEventKeyParam(STORAGE_KEY);
+    useEventKeyParam();
 
   const [teamsLoading, setTeamsLoading] = useState(false);
   const [teamsError, setTeamsError] = useState('');
@@ -398,7 +386,7 @@ function PicklistWorkspacePage() {
     const board = draftFromSlots(slots);
     if (board.onClock) {
       const teamKey = slots[index].team_key;
-      applyDraft(pickTeam(slots, teamKey, ranked?.teams ?? []), `Alliance ${board.onClock.alliance} picked #${teamNumber(teamKey)}`);
+      applyDraft(pickTeam(slots, teamKey, ranked?.teams ?? []), `Alliance ${board.onClock.alliance} picked #${teamNumberText(teamKey)}`);
       return;
     }
     mutateSlots((slots) => {
@@ -645,7 +633,7 @@ function PicklistWorkspacePage() {
                           <button
                             type="button"
                             className="picklist-rank picklist-rank--button"
-                            aria-label={`Rank ${rank}. Move #${teamNumber(slot.team_key)} to another rank`}
+                            aria-label={`Rank ${rank}. Move #${teamNumberText(slot.team_key)} to another rank`}
                             aria-expanded={movingTeam === slot.team_key}
                             onClick={() => {
                               setMovingTeam(movingTeam === slot.team_key ? null : slot.team_key);
@@ -659,7 +647,7 @@ function PicklistWorkspacePage() {
                           <img
                             className="picklist-photo"
                             src={resolveMediaUrl(photo)}
-                            alt={`Robot ${teamNumber(slot.team_key)}`}
+                            alt={`Robot ${teamNumberText(slot.team_key)}`}
                             loading="lazy"
                           />
                         ) : (
@@ -670,7 +658,7 @@ function PicklistWorkspacePage() {
                           className="picklist-team"
                           onClick={() => setExpandedTeam(isExpanded ? null : slot.team_key)}
                         >
-                          <strong>#{teamNumber(slot.team_key)}</strong>
+                          <strong>#{teamNumberText(slot.team_key)}</strong>
                           {info?.nickname ? <span className="picklist-nickname">{info.nickname}</span> : null}
                           {info?.rating_0_100 != null ? (
                             <span className="picklist-rating">{metric(info.rating_0_100, 0)}</span>
@@ -765,7 +753,7 @@ function PicklistWorkspacePage() {
                             }}
                           >
                             <label className="picklist-move-label" htmlFor={`picklist-move-${slot.team_key}`}>
-                              Move #{teamNumber(slot.team_key)} to rank
+                              Move #{teamNumberText(slot.team_key)} to rank
                             </label>
                             <input
                               id={`picklist-move-${slot.team_key}`}

@@ -1,7 +1,18 @@
+import type { MatchLevel } from './matchOrder';
+
 // One way to write a match everywhere: the schedule's own style ("QM 12", "SF 3-1", "F 1-2"),
 // which is what the server sends as display_name. Pages that only had a key used to invent their
 // own ("Qual 12", "Semifinal 3 · Match 1", "Final 2"), so the same match read three ways.
 const LEVELS: Record<string, string> = { qm: 'QM', ef: 'EF', qf: 'QF', sf: 'SF', f: 'F' };
+
+// The level spelled out, for a heading or a column.
+const LEVEL_NAMES: Record<MatchLevel, string> = {
+  pr: 'Practice', qm: 'Qualification', ef: 'Eighth Final', qf: 'Quarterfinal', playoff: 'Playoff', sf: 'Semifinal', f: 'Final',
+};
+
+export function levelName(level: MatchLevel | null): string {
+  return level ? LEVEL_NAMES[level] : 'Match';
+}
 
 export function matchLabel(compLevel: string, setNumber: number, matchNumber: number): string {
   const level = compLevel.toLowerCase();

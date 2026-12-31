@@ -9,9 +9,10 @@ import {
 import { CENTER_CONTEXT_UPDATED_EVENT, readStoredCenterContext } from '../../layout/centerContext';
 import { SCOUTING_SETTINGS_UPDATED_EVENT, readFavoriteTeams } from '../../layout/userSettings';
 import { SurfaceCard } from './SurfaceCard';
+import { normalizeKey, teamNumberText } from '../../utils/keys';
 import './PushNotificationsCard.css';
+import { readScoutProfile } from '../../utils/scoutProfile';
 
-const SCOUT_PROFILE_STORAGE = 'scouting_manual_profile_v1';
 const PUSH_PREFS_STORAGE = 'scouting_push_prefs_v1';
 
 type LocalPrefs = {
@@ -39,14 +40,6 @@ function saveLocalPrefs(prefs: LocalPrefs): void {
     window.localStorage.setItem(PUSH_PREFS_STORAGE, JSON.stringify(prefs));
   } catch {
     // ignore
-  }
-}
-
-function readScoutProfile(): string {
-  try {
-    return String(window.localStorage.getItem(SCOUT_PROFILE_STORAGE) || '').trim();
-  } catch {
-    return '';
   }
 }
 
@@ -152,7 +145,7 @@ export function PushNotificationsCard() {
             match_lead_minutes: currentPrefs.match_lead_minutes,
             shift_alerts: currentPrefs.shift_alerts,
             scout_profile: readScoutProfile(),
-            room_key: currentPrefs.room_key.trim().toLowerCase(),
+            room_key: normalizeKey(currentPrefs.room_key),
           },
         });
         setScope({ eventKey: context.eventKey, teams });
@@ -308,7 +301,7 @@ export function PushNotificationsCard() {
           {subscribed ? (
             <p className="push-alerts-note">
               {scope
-                ? `Alerts cover ${scope.eventKey || 'no event selected'} and ${scope.teams.length ? scope.teams.map(team => team.replace(/^frc/, '#')).join(', ') : 'no favorite teams'}.`
+                ? `Alerts cover ${scope.eventKey || 'no event selected'} and ${scope.teams.length ? scope.teams.map(team => `#${teamNumberText(team)}`).join(', ') : 'no favorite teams'}.`
                 : 'Checking alert coverage…'}
             </p>
           ) : null}
