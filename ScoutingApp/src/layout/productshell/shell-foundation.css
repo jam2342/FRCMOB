@@ -10,13 +10,9 @@
    Defaults, and nothing more: every one of these must lose to a component
    that styles its own heading or body text.
 
-   They used to live in shell-shared, which is a LATER layer — and layer order
-   is compared before specificity, so they beat every component in this file
-   regardless of how the selectors were written. Raising the card title to 19px
-   looked like it worked and never did; every card head in the app rendered at
-   15px. :where() keeps them at zero specificity so source order inside this
-   layer is the only thing that can override them, which is what a baseline
-   wants. */
+   They belong in this layer: layer order is compared before specificity, so in
+   a later one they beat every component here. :where() keeps them at zero
+   specificity. */
 :where(.product-shell) h1 {
   font-size: var(--type-display-size);
   font-weight: var(--type-display-weight);
@@ -309,9 +305,6 @@
   display: none;
 }
 
-/* The dash that used to live here — a 14x3px pill, identical on all eight
-   links — is gone. Every nav item carries its own icon now, so the collapsed
-   rail is readable instead of being eight indistinguishable marks. */
 .ps-nav-link-icon {
   flex: none;
   width: var(--icon-size-md);

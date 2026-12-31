@@ -42,12 +42,9 @@ class _FakeRedis:
         self.counters: dict[str, int] = {}
         self.hashes: dict[str, dict[str, str]] = {}
 
-    def incr(self, key):  # noqa: ANN001
+    def eval(self, _script, _numkeys, key, _ttl):  # noqa: ANN001
         self.counters[key] = self.counters.get(key, 0) + 1
         return self.counters[key]
-
-    def expire(self, key, seconds):  # noqa: ANN001
-        return True
 
     def pipeline(self):
         return _FakePipe(self)

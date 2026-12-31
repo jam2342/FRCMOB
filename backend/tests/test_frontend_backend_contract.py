@@ -3,10 +3,10 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
+from app.main import app
+
 ROOT_DIR = Path(__file__).resolve().parents[2]
 FRONTEND_API_TS = ROOT_DIR / "ScoutingApp" / "src" / "api.ts"
-BACKEND_API_DIR = ROOT_DIR / "backend" / "app" / "api"
-BACKEND_MAIN_PY = ROOT_DIR / "backend" / "app" / "main.py"
 
 # api.ts's request helpers, and the method each uses when the call doesn't name one.
 _CALLER_METHODS = {
@@ -22,13 +22,6 @@ _FRONTEND_FETCH_CALL = re.compile(
     r"\b(" + "|".join(_CALLER_METHODS) + r")(?:<[^()`]*>)?\(\s*`(\$\{API\}[^`]*)`\s*(?:,\s*(\{[\s\S]*?\})\s*,?)?\s*[,)]",
 )
 _FRONTEND_METHOD = re.compile(r'method\s*:\s*"(GET|POST|PUT|PATCH|DELETE)"')
-_BACKEND_ROUTER_PREFIX = re.compile(r'APIRouter\(\s*prefix="([^"]*)"')
-_BACKEND_ROUTE_DECORATOR = re.compile(
-    r'@router\.(get|post|put|patch|delete|websocket)\(\s*"([^"]*)"'
-)
-_BACKEND_APP_DECORATOR = re.compile(
-    r'@app\.(get|post|put|patch|delete)\(\s*"([^"]*)"'
-)
 
 def _normalize_path(path: str) -> str:
     value = str(path or "").strip()
@@ -65,74 +58,12 @@ def _frontend_http_contract() -> set[tuple[str, str]]:
         routes.add((method, _normalize_frontend_api_path(route)))
     return routes
 
-_BACKEND_INCLUDE_ROUTER = re.compile(
-    r"from\s+app\.api\.([\w\.]+)\s+import\s+router\s+as\s+\w+"
-)
-
-def _api_module_name(file_path: Path) -> str:
-    relative = file_path.relative_to(BACKEND_API_DIR)
-    parts = list(relative.with_suffix("").parts)
-    if parts and parts[-1] == "__init__":
-        parts = parts[:-1]
-    return ".".join(parts)
-
-def _resolve_sub_router_prefixes() -> dict[str, str]:
-    # Map sub-router module names to their parent's prefix.
-    #
-    # Scans API files for ``from app.api.X import router as ...`` followed by
-    # ``router.include_router(...)`` to detect sub-routers that inherit a
-    # parent's prefix.
-    prefix_map: dict[str, str] = {}
-    for file_path in BACKEND_API_DIR.rglob("*.py"):
-        text = file_path.read_text()
-        parent_prefix_match = _BACKEND_ROUTER_PREFIX.search(text)
-        if not parent_prefix_match:
-            continue
-        parent_prefix = parent_prefix_match.group(1)
-        for m in _BACKEND_INCLUDE_ROUTER.finditer(text):
-            sub_module = m.group(1)
-            prefix_map[sub_module] = parent_prefix
-    return prefix_map
-
 def _backend_http_contract() -> set[tuple[str, str]]:
-    routes: set[tuple[str, str]] = set()
-    sub_prefix_map = _resolve_sub_router_prefixes()
-    for file_path in BACKEND_API_DIR.rglob("*.py"):
-        text = file_path.read_text()
-        prefix_match = _BACKEND_ROUTER_PREFIX.search(text)
-        prefix = prefix_match.group(1) if prefix_match else ""
-        # If this file has no own prefix, check if it's a sub-router
-        if not prefix:
-            module_name = _api_module_name(file_path)
-            prefix = sub_prefix_map.get(module_name, "")
-        for match in _BACKEND_ROUTE_DECORATOR.finditer(text):
-            method = match.group(1).upper()
-            if method == "WEBSOCKET":
-                continue
-            suffix = match.group(2)
-            routes.add((method, _normalize_path(f"{prefix}{suffix}")))
-    main_text = BACKEND_MAIN_PY.read_text()
-    for match in _BACKEND_APP_DECORATOR.finditer(main_text):
-        method = match.group(1).upper()
-        routes.add((method, _normalize_path(match.group(2))))
-    return routes
-
-def _backend_websocket_paths() -> set[str]:
-    paths: set[str] = set()
-    sub_prefix_map = _resolve_sub_router_prefixes()
-    for file_path in BACKEND_API_DIR.rglob("*.py"):
-        text = file_path.read_text()
-        prefix_match = _BACKEND_ROUTER_PREFIX.search(text)
-        prefix = prefix_match.group(1) if prefix_match else ""
-        if not prefix:
-            prefix = sub_prefix_map.get(_api_module_name(file_path), "")
-        for match in _BACKEND_ROUTE_DECORATOR.finditer(text):
-            method = match.group(1).upper()
-            if method != "WEBSOCKET":
-                continue
-            suffix = match.group(2)
-            paths.add(_normalize_path(f"{prefix}{suffix}"))
-    return paths
+    return {
+        (method.upper(), _normalize_path(path))
+        for path, operations in app.openapi()["paths"].items()
+        for method in operations
+    }
 
 def test_frontend_http_routes_exist_in_backend_contract() -> None:
     frontend_routes = _frontend_http_contract()
@@ -148,7 +79,4 @@ def test_scouting_room_websocket_path_is_wired() -> None:
     assert re.search(r"scouting/rooms/\$\{[^}]+\}/ws", frontend_text), (
         "Frontend websocket URL builder path missing from api.ts"
     )
-    backend_ws_paths = _backend_websocket_paths()
-    assert "/scouting/rooms/{var}/ws" in backend_ws_paths, (
-        "Backend websocket route missing: /scouting/rooms/{room_key}/ws"
-    )
+    assert app.url_path_for("scouting_room_ws", room_key="x") == "/scouting/rooms/x/ws"

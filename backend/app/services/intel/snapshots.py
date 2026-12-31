@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import logging
 import time
 from datetime import datetime, timedelta
@@ -100,7 +101,7 @@ def read_snapshot(
     *,
     snapshot_key: str,
 ) -> tuple[dict[str, Any] | None, int | None]:
-    if not bool(settings.intel_snapshot_enabled):
+    if not settings.intel_snapshot_enabled:
         return None, None
 
     try:
@@ -181,6 +182,17 @@ def write_snapshot(
     return row
 
 
+def _store_payload(db: Session, *, snapshot_key: str, payload: dict[str, Any], **columns: Any) -> int:
+    # Returns how many fields the previous snapshot filled in.
+    filled = 0
+    if settings.intel_snapshot_backfill_missing_fields_only:
+        previous = db.get(models.IntelSnapshot, snapshot_key)
+        if previous is not None and isinstance(previous.payload, dict):
+            payload, filled = _merge_missing_fields_only(previous.payload, payload)
+    write_snapshot(db, snapshot_key=snapshot_key, payload=payload, **columns)
+    return filled
+
+
 def cleanup_expired_snapshots(db: Session) -> int:
     now = utc_now()
     try:
@@ -199,39 +211,36 @@ def cleanup_expired_snapshots(db: Session) -> int:
 
 def refresh_hot_intel_snapshots() -> dict[str, Any]:
     started_perf = time.perf_counter()
-    if not bool(settings.intel_snapshot_enabled):
+    if not settings.intel_snapshot_enabled:
         return {
             "ok": True,
             "enabled": False,
             "reason": "intel_snapshot_disabled",
         }
 
-    if not bool(settings.intel_snapshot_refresh_enabled):
+    if not settings.intel_snapshot_refresh_enabled:
         return {
             "ok": True,
             "enabled": False,
             "reason": "intel_snapshot_refresh_disabled",
         }
 
-    from app.services.intel.builders import (
-        build_event_teams_intel_payload,
-        build_team_intel_payload,
-    )
+    from app.services.intel.team_payload import build_event_teams_intel_payload, build_team_intel_payload
     from app.services.intel.helpers import (
         EVENT_INTEL_CACHE_TTL_SEC,
         TEAM_INTEL_CACHE_TTL_SEC,
-        _cache_key,
-        _event_intel_cache_token,
-        _team_intel_cache_token,
+        cache_key,
+        event_intel_cache_token,
+        team_intel_cache_token,
     )
 
-    configured_event_limit = max(1, min(int(settings.intel_snapshot_max_events_per_run), 25))
-    min_event_limit = max(1, min(int(settings.intel_snapshot_min_events_per_run), configured_event_limit))
+    configured_event_limit = max(1, min(settings.intel_snapshot_max_events_per_run, 25))
+    min_event_limit = max(1, min(settings.intel_snapshot_min_events_per_run, configured_event_limit))
     event_limit = configured_event_limit
-    configured_team_limit = int(settings.intel_snapshot_max_teams_per_event)
+    configured_team_limit = settings.intel_snapshot_max_teams_per_event
     team_limit = min(configured_team_limit, 200) if configured_team_limit > 0 else 0
-    interval_sec = max(60, int(settings.intel_snapshot_refresh_interval_minutes) * 60)
-    target_ratio = max(0.3, min(0.95, float(settings.intel_snapshot_target_runtime_ratio)))
+    interval_sec = max(60, settings.intel_snapshot_refresh_interval_minutes * 60)
+    target_ratio = max(0.3, min(0.95, settings.intel_snapshot_target_runtime_ratio))
     runtime_budget_sec = max(20.0, interval_sec * target_ratio)
 
     db = SessionLocal()
@@ -305,7 +314,7 @@ def refresh_hot_intel_snapshots() -> dict[str, Any]:
             try:
                 # Built with the parameters the app's pages request, or no one reads
                 # them: heal is admin-only.
-                event_token = _event_intel_cache_token(
+                event_token = event_intel_cache_token(
                     event_key=normalized_event_key,
                     include_tba=True,
                     auto_heal_ratings=False,
@@ -313,12 +322,12 @@ def refresh_hot_intel_snapshots() -> dict[str, Any]:
                     include_rating_details=False,
                     include_rating_signals=False,
                 )
-                event_cache_key = _cache_key("event", event_token)
+                event_cache_key = cache_key("event", event_token)
                 if not live and idle_snapshot_is_current(db.get(models.IntelSnapshot, event_cache_key), now, interval_sec * 2):
                     events_skipped_idle += 1
                     continue
                 processed_events += 1
-                event_payload = build_event_teams_intel_payload(
+                event_payload = asyncio.run(build_event_teams_intel_payload(
                     db=db,
                     event_key=normalized_event_key,
                     include_tba=True,
@@ -326,21 +335,12 @@ def refresh_hot_intel_snapshots() -> dict[str, Any]:
                     include_season_fallback=True,
                     include_rating_details=False,
                     include_rating_signals=False,
-                )
-                event_payload_to_store = event_payload
-                if bool(settings.intel_snapshot_backfill_missing_fields_only):
-                    existing_event_snapshot = db.get(models.IntelSnapshot, event_cache_key)
-                    if existing_event_snapshot is not None and isinstance(existing_event_snapshot.payload, dict):
-                        event_payload_to_store, event_backfilled = _merge_missing_fields_only(
-                            existing_event_snapshot.payload,
-                            event_payload,
-                        )
-                        missing_fields_backfilled += int(event_backfilled)
-                write_snapshot(
+                ))
+                missing_fields_backfilled += _store_payload(
                     db,
                     snapshot_key=event_cache_key,
                     scope="event",
-                    payload=event_payload_to_store,
+                    payload=event_payload,
                     ttl_sec=event_ttl_sec,
                     event_key=normalized_event_key,
                     team_key=None,
@@ -357,7 +357,7 @@ def refresh_hot_intel_snapshots() -> dict[str, Any]:
                     team_keys = team_keys[:team_limit]
 
                 for team_key in team_keys:
-                    team_payload = build_team_intel_payload(
+                    team_payload = asyncio.run(build_team_intel_payload(
                         db=db,
                         team_key=team_key,
                         event_key=normalized_event_key,
@@ -366,8 +366,8 @@ def refresh_hot_intel_snapshots() -> dict[str, Any]:
                         include_tba=True,
                         allow_season_fallback=True,
                         auto_heal_ratings=False,
-                    )
-                    team_token = _team_intel_cache_token(
+                    ))
+                    team_token = team_intel_cache_token(
                         team_key=team_key,
                         event_key=normalized_event_key,
                         preferred_year=preferred_year,
@@ -376,21 +376,11 @@ def refresh_hot_intel_snapshots() -> dict[str, Any]:
                         allow_season_fallback=True,
                         auto_heal_ratings=False,
                     )
-                    team_cache_key = _cache_key("team", team_token)
-                    team_payload_to_store = team_payload
-                    if bool(settings.intel_snapshot_backfill_missing_fields_only):
-                        existing_team_snapshot = db.get(models.IntelSnapshot, team_cache_key)
-                        if existing_team_snapshot is not None and isinstance(existing_team_snapshot.payload, dict):
-                            team_payload_to_store, team_backfilled = _merge_missing_fields_only(
-                                existing_team_snapshot.payload,
-                                team_payload,
-                            )
-                            missing_fields_backfilled += int(team_backfilled)
-                    write_snapshot(
+                    missing_fields_backfilled += _store_payload(
                         db,
-                        snapshot_key=team_cache_key,
+                        snapshot_key=cache_key("team", team_token),
                         scope="team",
-                        payload=team_payload_to_store,
+                        payload=team_payload,
                         ttl_sec=team_ttl_sec,
                         event_key=normalized_event_key,
                         team_key=team_key,

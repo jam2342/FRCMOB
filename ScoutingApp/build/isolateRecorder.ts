@@ -3,8 +3,8 @@ import type { Plugin } from 'vite';
 // The on-device recorder runs the detector in WebAssembly, which only uses more than one
 // CPU core when the page is cross-origin isolated (SharedArrayBuffer). Isolating the whole
 // app would block YouTube embeds and third-party images, so only record.html is isolated:
-// Vercel sets these headers for it in vercel.json, and this does the same for the dev and
-// preview servers.
+// public/_headers sets these headers for it on the live site, and this does the same for
+// the dev and preview servers.
 //
 // A worker started by an isolated page must itself be served with a compatible COEP, or
 // the browser refuses to start it -- and ORT then waits forever for its thread pool

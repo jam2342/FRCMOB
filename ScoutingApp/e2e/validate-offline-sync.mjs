@@ -15,9 +15,6 @@ try {
   let pitPosts = 0;
   await context.route('**/*', async (route) => {
     const url = new URL(route.request().url());
-    // Vite preview has no Vercel analytics endpoint; otherwise its SPA fallback
-    // serves HTML as JavaScript and creates unrelated syntax errors.
-    if (url.pathname.startsWith('/_vercel/')) return route.fulfill({ contentType: 'application/javascript', body: '' });
     if (url.pathname.endsWith('/health')) return route.fulfill({ json: { ok: true } });
     if (url.pathname.includes('/api/')) {
       if (url.pathname.endsWith('/pit-scouting') && route.request().method() === 'POST') {

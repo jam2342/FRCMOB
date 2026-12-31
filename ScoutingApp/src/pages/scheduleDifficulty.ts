@@ -21,7 +21,7 @@ export type DifficultyInput = {
 export type Difficulty = { score: number; tier: DifficultyTier; basis: 'season' | 'event' };
 
 
-export function difficultyTier(score: number): DifficultyTier {
+function difficultyTier(score: number): DifficultyTier {
   if (score >= 8.5) return 'very-hard';
   if (score >= 7) return 'hard';
   if (score >= 5) return 'medium';

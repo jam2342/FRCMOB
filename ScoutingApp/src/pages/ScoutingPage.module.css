@@ -39,7 +39,7 @@
 }
 
 /* Search plus the two scope filters. Wraps so all three stay reachable on a
-   phone, where they used to be hidden entirely. */
+   phone. */
 .filterRow {
   display: flex;
   flex-wrap: wrap;

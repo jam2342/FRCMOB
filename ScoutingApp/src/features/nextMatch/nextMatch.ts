@@ -12,7 +12,7 @@ const SHOW_WITHIN_MS = 60 * 60_000;
 const SOON_MS = 10 * 60_000;
 const ON_FIELD_MS = 4 * 60_000;
 
-export type NextMatchState = 'later' | 'soon' | 'now';
+type NextMatchState = 'later' | 'soon' | 'now';
 
 export type NextMatchInfo = {
   match: EventScheduleItem;

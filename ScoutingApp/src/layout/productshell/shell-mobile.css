@@ -192,7 +192,6 @@
 
 /* ================================================================== */
 /*  BOTTOM TAB BAR — Mobile layout adjustments                        */
-/*  (Old tab styles removed; now using BottomTabBar.tsx component)     */
 /* ================================================================== */
 
 @media (max-width: 1120px) {
@@ -509,10 +508,6 @@
   max-width: 36rem;
 }
 
-/* --border/--surface/--text were never defined anywhere, so this button has
-   been rendering its fallbacks — #444 on #222 with #eee text — in both themes.
-   Real tokens flip on their own, which is why the light override that used to
-   sit below is gone rather than converted. */
 .error-boundary-retry {
   padding: 0.5rem 1.25rem;
   border-radius: var(--radius-sm);

@@ -40,7 +40,6 @@ try {
     }, { session, theme: profile.theme });
     await context.route('**/*', async route => {
       const request = route.request(), url = new URL(request.url());
-      if (url.pathname.startsWith('/_vercel/')) return route.fulfill({ contentType: 'application/javascript', body: '' });
       const api = url.pathname.startsWith('/api/') || (url.hostname === 'localhost' && url.port === '8000');
       if (!api) return url.origin === new URL(base).origin && request.method() === 'GET' ? route.continue() : route.abort();
       const path = url.pathname.replace(/^\/api/, '');

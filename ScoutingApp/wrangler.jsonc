@@ -15,7 +15,7 @@
   "preview_urls": false,
   "assets": {
     "directory": "./dist",
-    // Like Vercel's /(.*) -> /index.html: the app routes on the hash.
+    // Any other path gets the app, which routes on the hash.
     "not_found_handling": "single-page-application",
     // Serve /record.html as itself; its isolation headers are set on that path.
     "html_handling": "none"

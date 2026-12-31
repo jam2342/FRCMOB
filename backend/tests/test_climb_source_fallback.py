@@ -32,7 +32,7 @@ class ClimbSourceFallbackTests(unittest.TestCase):
             _finding(match_key="m1", climb_success_prob=None),
             _finding(match_key="m2", climb_success_prob=0.2),
         ]
-        averages = routes_scouting._compute_averages(
+        averages = routes_scouting.compute_averages(
             findings,
             climb_fallback_by_match={"m1": 1.0, "m2": 0.35},
         )
@@ -44,7 +44,7 @@ class ClimbSourceFallbackTests(unittest.TestCase):
         findings = [
             _finding(match_key="m1", source="video_v3_tracks", climb_success_prob=None),
         ]
-        sources = routes_scouting._compute_climb_sources(
+        sources = routes_scouting.compute_climb_sources(
             findings,
             climb_fallback_by_match={"m1": 1.0},
         )

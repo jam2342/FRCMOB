@@ -15,7 +15,6 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 from typing import Callable
 
-from app.services.simulation.rank_trials import RankTrials
 
 
 @dataclass(frozen=True)
@@ -113,21 +112,6 @@ def _play_quals(
         ),
     )
     return order, table
-
-
-def simulate_rank(
-    team: str,
-    teams: list[str],
-    standings: dict[str, Standing],
-    remaining: list[QualMatch],
-    *,
-    runs: int = 1000,
-    seed: int = 7,
-) -> dict[str, float | list[int]]:
-    if team not in teams:
-        raise ValueError("That team is not at this event.")
-    table = {t: standings.get(t) or Standing() for t in teams}
-    return RankTrials(teams, table, remaining, runs=runs, seed=seed).rank(team, {})
 
 
 def simulate(

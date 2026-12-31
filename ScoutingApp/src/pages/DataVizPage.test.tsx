@@ -52,8 +52,8 @@ it('clears old team charts, rejects late breakdowns, and uses percentage axes an
 
 it('uses field-position labels and leaves unavailable radar dimensions empty', async () => {
   const payload = ratings(254);
-  payload.ratings[0].pros = [{ label: 'Throughput elite', percentile: 99.53, metric_value: 10 }] as never;
-  payload.ratings[0].cons = [{ label: 'Weak autonomous output', percentile: 4.5, metric_value: 0 }] as never;
+  payload.ratings[0].pros = [{ label: 'Scores a lot of fuel', percentile: 99.53, metric_value: 10 }] as never;
+  payload.ratings[0].cons = [{ label: 'Autonomous needs work', percentile: 4.5, metric_value: 0 }] as never;
   vi.mocked(getEventRatings).mockResolvedValue(payload as never);
   vi.mocked(getTeamBreakdown).mockResolvedValue({ ok: true } as never);
   const { container } = render(<MemoryRouter initialEntries={['/?event=2026old']}><DataVizPage /></MemoryRouter>);

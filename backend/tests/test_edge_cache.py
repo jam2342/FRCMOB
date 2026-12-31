@@ -24,7 +24,7 @@ PUBLIC_ROUTES = {
     "/events/{event_key}/alliance-outlook", "/events/{event_key}/selection-model", "/events/{event_key}/matchup", "/events/{event_key}/what-if",
     "/matches/event/{event_key}/alliances", "/matches/event/{event_key}/live-stream",
     "/matches/event/{event_key}/schedule", "/matches/event/{event_key}/team/{team_key}/calendar.ics", "/matches/event/{event_key}/team-live-form", "/matches/schedules",
-    "/matches/{match_key}/phases", "/matches/{match_key}/practice", "/scouting/event/{event_key}/ratings", "/scouting/event/{event_key}/teams/history",
+    "/matches/{match_key}/practice", "/scouting/event/{event_key}/ratings", "/scouting/event/{event_key}/teams/history",
     "/scouting/team/{team_key}/breakdown", "/teams/event/{event_key}/intel", "/teams/search",
     "/teams/{team_key}/intel", "/teams/{team_key}/logo", "/teams/{team_key}/robot-image",
     "/teams/{team_key}/rating-history", "/teams/{team_key}/head-to-head", "/teams/{team_key}/season-story",

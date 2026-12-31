@@ -7,7 +7,7 @@
 // is not the action: the held-back work still runs.
 
 export type ToastCloseReason = 'timeout' | 'action' | 'dismiss' | 'replaced';
-export type ToastTone = 'success' | 'info' | 'warning';
+type ToastTone = 'success' | 'info' | 'warning';
 
 export type ToastOptions = {
   message: string;

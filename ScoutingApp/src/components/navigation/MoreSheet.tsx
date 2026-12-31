@@ -127,9 +127,8 @@ export function MoreSheet({ open, onClose, onStartTour }: MoreSheetProps) {
     setClosing(true);
   }
 
-  // Picking a page closes the sheet in the same frame the page changes. It used to slide down
-  // for 200 ms over the new page while that page faded in underneath, so the menu and both
-  // pages showed at once. Dismissing without picking (backdrop, swipe, Esc) still slides.
+  // Picking a page closes the sheet in the same frame the page changes. Sliding it
+  // down over the new page would show the menu and both pages at once. Dismissing without picking (backdrop, swipe, Esc) still slides.
   function leaveFor() {
     markNextPageArrived();
     setClosing(false);
@@ -201,9 +200,12 @@ export function MoreSheet({ open, onClose, onStartTour }: MoreSheetProps) {
 
   if (!open && !closing) return null;
 
-  const mainItems = SHEET_ITEMS.filter((i) => i.category === 'main');
-  const toolItems = SHEET_ITEMS.filter((i) => i.category === 'tools');
-  const settingsItems = SHEET_ITEMS.filter((i) => i.category === 'settings');
+  const links = (category: MoreSheetItem['category']) => SHEET_ITEMS.filter((item) => item.category === category).map((item) => (
+    <NavLink key={item.to} to={item.to} className={linkClass} onClick={leaveFor}>
+      <span className="ms__link-icon">{item.icon}</span>
+      <span className="ms__link-label">{item.label}</span>
+    </NavLink>
+  ));
 
   return (
     <>
@@ -229,17 +231,7 @@ export function MoreSheet({ open, onClose, onStartTour }: MoreSheetProps) {
         <div className="ms__section">
           <h3 id="mobile-more-sheet-title" className="ms__section-title">Pages</h3>
           <div className="ms__grid">
-            {mainItems.map((item) => (
-              <NavLink
-                key={item.to}
-                to={item.to}
-                className={linkClass}
-                onClick={leaveFor}
-              >
-                <span className="ms__link-icon">{item.icon}</span>
-                <span className="ms__link-label">{item.label}</span>
-              </NavLink>
-            ))}
+            {links('main')}
           </div>
         </div>
 
@@ -248,17 +240,7 @@ export function MoreSheet({ open, onClose, onStartTour }: MoreSheetProps) {
         <div className="ms__section">
           <h3 className="ms__section-title">Tools</h3>
           <div className="ms__grid">
-            {toolItems.map((item) => (
-              <NavLink
-                key={item.to}
-                to={item.to}
-                className={linkClass}
-                onClick={leaveFor}
-              >
-                <span className="ms__link-icon">{item.icon}</span>
-                <span className="ms__link-label">{item.label}</span>
-              </NavLink>
-            ))}
+            {links('tools')}
           </div>
         </div>
 
@@ -266,17 +248,7 @@ export function MoreSheet({ open, onClose, onStartTour }: MoreSheetProps) {
 
         <div className="ms__section">
           <div className="ms__grid">
-            {settingsItems.map((item) => (
-              <NavLink
-                key={item.to}
-                to={item.to}
-                className={linkClass}
-                onClick={leaveFor}
-              >
-                <span className="ms__link-icon">{item.icon}</span>
-                <span className="ms__link-label">{item.label}</span>
-              </NavLink>
-            ))}
+            {links('settings')}
             {onStartTour ? (
               <button
                 type="button"

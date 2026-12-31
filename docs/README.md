@@ -5,7 +5,7 @@ Living documents: keep these true when the thing they describe changes. Dated re
 ## Running production
 - [PROD_RUNBOOK.md](PROD_RUNBOOK.md): health checks, event days, what to watch
 - [BACKEND_HOST.md](BACKEND_HOST.md): the OCI VM, deploys, migrations, backups, pit-photo restore
-- [FRONTEND_HOST.md](FRONTEND_HOST.md): what the frontend host must do; checklist for leaving Vercel
+- [FRONTEND_HOST.md](FRONTEND_HOST.md): what the frontend host must do; checklist for moving it
 - [DISASTER_RECOVERY.md](DISASTER_RECOVERY.md): rebuilding from the Neon off-site copy
 - [OCI_ENV_VARS.md](OCI_ENV_VARS.md): backend environment variables
 

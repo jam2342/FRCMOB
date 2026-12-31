@@ -14,11 +14,6 @@ export function metric(value: number | null | undefined, digits = 1): string {
 }
 
 /** Like metric(), but appends a unit only when there is a value ("12.5s", never "N/As"). */
-export function metricUnit(value: number | null | undefined, digits: number, unit: string): string {
-  if (value === null || value === undefined || Number.isNaN(value)) return MISSING;
-  return `${value.toFixed(digits)}${unit}`;
-}
-
 export function pct(value: number | null | undefined, digits = 1): string {
   if (value === null || value === undefined || Number.isNaN(value)) return MISSING;
   return `${(value * 100).toFixed(digits)}%`;

@@ -13,7 +13,8 @@ from unittest import mock
 
 from sqlalchemy.orm import sessionmaker
 
-from app.api import routes_matches, routes_picklists, routes_push, routes_scouting_rooms, routes_teams
+from app.api import routes_matches, routes_picklists, routes_push, routes_scouting_rooms
+from app.services.intel import team_payload
 from app.api.common import TEAM_PATTERN
 from app.api.teams.head_to_head import get_team_head_to_head
 from app.api.teams.history import get_team_rating_history
@@ -107,7 +108,7 @@ def test_a_b_teams_pages_say_what_a_plain_teams_would():
     # The same season played by frc200 and by frc100B, asked for every way it can be typed:
     # only the name may differ. These pages used to come back empty for a B team.
     def _pages(db, typed):
-        intel = asyncio.run(routes_teams._build_team_intel_payload(
+        intel = asyncio.run(team_payload.build_team_intel_payload(
             db=db, team_key=typed, event_key=None, preferred_year=2026, fallback_year=2025,
             include_tba=False, allow_season_fallback=True, auto_heal_ratings=False,
         ))
@@ -120,7 +121,7 @@ def test_a_b_teams_pages_say_what_a_plain_teams_would():
             "rating": intel["rating"],
         }
 
-    with mock.patch.object(routes_teams.settings, "tba_auth_key", ""):
+    with mock.patch.object(team_payload.settings, "tba_auth_key", ""):
         plain = _pages(_season_with("frc200"), "200")
         assert plain["story"]["totals"]["wins"] == 2 and plain["against 7"]["together"]["wins"] == 1
         assert plain["rating"]["available"] and plain["rating"]["rank"] == 1 and plain["history"]["seasons"]

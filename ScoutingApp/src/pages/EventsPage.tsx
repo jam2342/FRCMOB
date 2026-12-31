@@ -110,6 +110,8 @@ import { parseRankingRows } from '../utils/rankings';
 import { useEventRatings } from '../hooks/useEventRatings';
 import { buildMatchCenterPath, buildTeamCenterPath } from '../utils/paths';
 import { AllianceTeams } from '../components/AllianceTeams';
+import { TeamButton } from '../components/TeamButton';
+import { ShowMore } from '../components/ShowMore';
 
 const EVENT_TABS = ['overview', 'schedule', 'breakdown', 'rankings', 'forecast', 'teams'] as const;
 type EventTab = (typeof EVENT_TABS)[number];
@@ -2000,9 +2002,9 @@ export function EventsPage() {
                       {rankingRows.slice(0, 6).map((row) => (
                         <li key={`fm-overview-rank-${row.team_key}`}>
                           <span className="fm-top-rank">{row.rank ?? '-'}</span>
-                          <button type="button" className="fm-top-team-btn" data-team-peek={row.team_key.toLowerCase()} data-team-peek-event={selectedEventKey} onClick={() => openTeamCenter(row.team_key)}>
+                          <TeamButton className="fm-top-team-btn" teamKey={row.team_key} eventKey={selectedEventKey} onOpen={openTeamCenter}>
                             {teamLabel(row)}
-                          </button>
+                          </TeamButton>
                           <span className="fm-top-value">{row.record}</span>
                         </li>
                       ))}
@@ -2025,9 +2027,9 @@ export function EventsPage() {
                       {topFuelTeams.map((team, idx) => (
                         <li key={`fm-fuel-${team.team_key}`}>
                           <span className="fm-top-rank">{idx + 1}</span>
-                          <button type="button" className="fm-top-team-btn" data-team-peek={team.team_key.toLowerCase()} data-team-peek-event={selectedEventKey} onClick={() => openTeamCenter(team.team_key)}>
+                          <TeamButton className="fm-top-team-btn" teamKey={team.team_key} eventKey={selectedEventKey} onOpen={openTeamCenter}>
                             {teamLabel(team)}
-                          </button>
+                          </TeamButton>
                           <span className="fm-top-value">{metric(team.averages?.fuel_scoring_rate ?? null, 1)}/active min</span>
                         </li>
                       ))}
@@ -2073,9 +2075,9 @@ export function EventsPage() {
                 <ul className="center-simple-list">
                   {topFuelTeams.map((team) => (
                     <li key={`fuel-${team.team_key}`}>
-                      <button type="button" className="center-inline-link" data-team-peek={team.team_key.toLowerCase()} data-team-peek-event={selectedEventKey} onClick={() => openTeamCenter(team.team_key)}>
+                      <TeamButton teamKey={team.team_key} eventKey={selectedEventKey} onOpen={openTeamCenter}>
                         {teamLabel(team)}
-                      </button>
+                      </TeamButton>
                       <span>{metric(team.averages?.fuel_scoring_rate ?? null, 1)} fuel/active min</span>
                     </li>
                   ))}
@@ -2183,17 +2185,7 @@ export function EventsPage() {
                 );
               })}
             </div>
-            {eventSchedule.length > visibleScheduleRows.length ? (
-              <div className="center-actions-row">
-                <button
-                  type="button"
-                  className="center-btn ghost"
-                  onClick={() => setScheduleVisibleCount((prev) => prev + 40)}
-                >
-                  Show More Matches ({visibleScheduleRows.length}/{eventSchedule.length})
-                </button>
-              </div>
-            ) : null}
+            <ShowMore noun="Matches" shown={visibleScheduleRows.length} total={eventSchedule.length} onMore={() => setScheduleVisibleCount((prev) => prev + 40)} />
             </SurfaceCard>
 
         ) : null}
@@ -2572,14 +2564,12 @@ export function EventsPage() {
                       label: 'Team',
                       sortable: true,
                       render: (row) => (
-                        <button
-                          type="button"
-                          className="center-inline-link"
-                          data-team-peek={row.team_key.toLowerCase()} data-team-peek-event={selectedEventKey} onClick={() => openTeamCenter(row.team_key)}
+                        <TeamButton
+                          teamKey={row.team_key} eventKey={selectedEventKey} onOpen={openTeamCenter}
                           title={`View Team ${teamDisplayNumber(row)} · Record: ${row.record}`}
                         >
                           {teamLabel(row)}
-                        </button>
+                        </TeamButton>
                       ),
                     },
                     { key: 'record', label: 'Record', align: 'center', width: '110px' },
@@ -2612,11 +2602,10 @@ export function EventsPage() {
                         <span title={rankingSortLabels[1] || undefined}>{shortSortLabel(rankingSortLabels[1], 'S2')}</span>
                       </div>
                       {narrowRows.map((row) => (
-                        <button
+                        <TeamButton
                           key={`ranking-fm-${row.team_key}`}
-                          type="button"
                           className="fm-standings-row"
-                          data-team-peek={row.team_key.toLowerCase()} data-team-peek-event={selectedEventKey} onClick={() => openTeamCenter(row.team_key)}
+                          teamKey={row.team_key} eventKey={selectedEventKey} onOpen={openTeamCenter}
                           title={`View Team ${teamDisplayNumber(row)} · Record: ${row.record}`}
                         >
                           <span className="fm-standings-rank">{row.rank ?? '-'}</span>
@@ -2627,24 +2616,14 @@ export function EventsPage() {
                           <span className="fm-standings-stat">{row.record}</span>
                           <span className="fm-standings-pts">{metric(row.sort_orders[0], 1)}</span>
                           <span className="fm-standings-stat">{metric(row.sort_orders[1], 1)}</span>
-                        </button>
+                        </TeamButton>
                       ))}
                     </div>
                   )}
                 />
               </>
             ) : null}
-            {sortedRankingRows.length > visibleRankingRows.length ? (
-              <div className="center-actions-row">
-                <button
-                  type="button"
-                  className="center-btn ghost"
-                  onClick={() => setRankingsVisibleCount((prev) => prev + 60)}
-                >
-                  Show More Rankings ({visibleRankingRows.length}/{sortedRankingRows.length})
-                </button>
-              </div>
-            ) : null}
+            <ShowMore noun="Rankings" shown={visibleRankingRows.length} total={sortedRankingRows.length} onMore={() => setRankingsVisibleCount((prev) => prev + 60)} />
             </SurfaceCard>
 
         ) : null}
@@ -2680,13 +2659,11 @@ export function EventsPage() {
                       label: 'Team',
                       sortable: true,
                       render: (team) => (
-                        <button
-                          type="button"
-                          className="center-inline-link"
-                          data-team-peek={team.team_key.toLowerCase()} data-team-peek-event={selectedEventKey} onClick={() => openTeamCenter(team.team_key)}
+                        <TeamButton
+                          teamKey={team.team_key} eventKey={selectedEventKey} onOpen={openTeamCenter}
                         >
                           {teamLabel(team)}
-                        </button>
+                        </TeamButton>
                       ),
                     },
                     {
@@ -2772,11 +2749,10 @@ export function EventsPage() {
                         <span title="Fuel per active-hub minute">Fuel</span>
                       </div>
                       {narrowRows.map((team) => (
-                        <button
+                        <TeamButton
                           key={`team-fm-${team.team_key}`}
-                          type="button"
                           className="fm-standings-row"
-                          data-team-peek={team.team_key.toLowerCase()} data-team-peek-event={selectedEventKey} onClick={() => openTeamCenter(team.team_key)}
+                          teamKey={team.team_key} eventKey={selectedEventKey} onOpen={openTeamCenter}
                           title={`View Team ${teamDisplayNumber(team)}`}
                         >
                           <div className="fm-standings-team">
@@ -2786,24 +2762,14 @@ export function EventsPage() {
                           <span className="fm-standings-pts">{metric(ratingFor(team.team_key)?.rating_0_100 ?? null, 1)}</span>
                           <span className="fm-standings-stat">{metric(ratingFor(team.team_key)?.expected_points?.total ?? null, 0)}</span>
                           <span className="fm-standings-stat">{metric(team.averages?.fuel_scoring_rate ?? null, 1)}</span>
-                        </button>
+                        </TeamButton>
                       ))}
                     </div>
                   )}
                 />
               </>
             ) : null}
-            {eventTeamRows.length > visibleEventTeamRows.length ? (
-              <div className="center-actions-row">
-                <button
-                  type="button"
-                  className="center-btn ghost"
-                  onClick={() => setTeamsVisibleCount((prev) => prev + 60)}
-                >
-                  Show More Teams ({visibleEventTeamRows.length}/{eventTeamRows.length})
-                </button>
-              </div>
-            ) : null}
+            <ShowMore noun="Teams" shown={visibleEventTeamRows.length} total={eventTeamRows.length} onMore={() => setTeamsVisibleCount((prev) => prev + 60)} />
             </SurfaceCard>
 
         ) : null}

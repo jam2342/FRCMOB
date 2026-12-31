@@ -134,7 +134,7 @@ def run_match_alert_tick(db: Session) -> dict[str, Any]:
             try:
                 lead_minutes = int(prefs.get("match_lead_minutes") or settings.push_match_lead_minutes_default)
             except (TypeError, ValueError):
-                lead_minutes = int(settings.push_match_lead_minutes_default)
+                lead_minutes = settings.push_match_lead_minutes_default
             lead_sec = max(60, min(lead_minutes * 60, MAX_LEAD_SEC))
             favorite_teams = {
                 str(team).strip().lower()

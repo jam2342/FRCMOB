@@ -9,6 +9,26 @@ from app.core.config import settings
 
 logger = logging.getLogger(__name__)
 
+# INCR and EXPIRE in one step: a worker dying between them would leave a counter that never resets.
+_COUNT_UP = """
+local count = redis.call('INCR', KEYS[1])
+if count == 1 then redis.call('EXPIRE', KEYS[1], ARGV[1]) end
+return count
+"""
+
+
+def count_up(client: redis.Redis | None, key: str, ttl_sec: int) -> int | None:
+    # Adds one to a counter that forgets itself after ttl_sec, for rate limits and alerts.
+    # None without a working Redis: each caller decides whether that means yes or no.
+    if client is None:
+        return None
+    try:
+        return int(client.eval(_COUNT_UP, 1, key, ttl_sec))
+    except Exception:
+        logger.warning("counter unavailable key=%s", key, exc_info=True)
+        return None
+
+
 class CacheLayer:
     # Simple Redis caching with graceful degradation.
 

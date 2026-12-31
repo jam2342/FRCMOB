@@ -25,7 +25,6 @@ try {
  await context.addInitScript(()=>{localStorage.setItem('frcmob_tour_prompt_dismissed_v1','1');localStorage.setItem('scouting_tutorial_autoplay','false');});
  await context.route('**/*',async route=>{
   const request=route.request(), url=new URL(request.url());
-  if(url.pathname.startsWith('/_vercel/')) return route.fulfill({contentType:'application/javascript',body:''});
   const api = url.hostname==='localhost' && url.port==='8000' || url.pathname.startsWith('/api/');
   if(!api) return url.origin===new URL(base).origin ? route.continue() : route.abort();
   const path=url.pathname.replace(/^\/api/,'');

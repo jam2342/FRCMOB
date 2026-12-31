@@ -945,9 +945,8 @@ export function HomePage() {
   }, [autoDay.settled, selectedDaySchedulesPending]);
 
   // Rankings and the stream are for an event you can see on the page: the one asked for, else the
-  // one you have open if it's on this day, else the first listed. They used to stay on your last
-  // event while the page showed another's matches. Empty until the day is settled, so the panel
-  // doesn't load one event and swap to another.
+  // one you have open if it's on this day, else the first listed. Empty until the
+  // day is settled, so the panel doesn't load one event and swap to another.
   const daySettled = hasAnySelectedDayMatches || (!selectedDaySchedulesPending && autoDay.settled);
   const shownInfoEventKey = infoEventKey
     || (!daySettled ? '' : feedSections.some((section) => section.event_key === selectedEventKey) ? selectedEventKey : feedSections[0]?.event_key || selectedEventKey);

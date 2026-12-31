@@ -37,6 +37,17 @@ export type PitQueueProps = {
   onOpen: (teamKey: string) => void;
 };
 
+// What just happened to an assignment (taken, handed over, refused), until dismissed.
+export function PitNotice({ assignments }: { assignments: PitAssignments }) {
+  if (!assignments.notice) return null;
+  return (
+    <p className={styles.banner} role="status">
+      <span>{assignments.notice.text}</span>
+      <button type="button" className={styles.dismiss} onClick={assignments.dismissNotice}>Dismiss</button>
+    </p>
+  );
+}
+
 function RowActions({
   row,
   assignments,
@@ -168,12 +179,7 @@ export function PitQueue({ rows, selectedTeam, disabled, assignments, isLeader, 
           <span>Offline. Showing the last assignments; reconnect to change them.</span>
         </p>
       ) : null}
-      {assignments.notice ? (
-        <p className={styles.banner} role="status">
-          <span>{assignments.notice.text}</span>
-          <button type="button" className={styles.dismiss} onClick={assignments.dismissNotice}>Dismiss</button>
-        </p>
-      ) : null}
+      <PitNotice assignments={assignments} />
 
       {visible.length === 0 ? (
         <p className={styles.empty} role="status">

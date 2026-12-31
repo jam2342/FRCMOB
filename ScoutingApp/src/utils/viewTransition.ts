@@ -183,9 +183,8 @@ export function navigateWithTransition(navigate: NavigateFn, to: string, options
   }
 }
 
-// A tab switch inside a page shows the new tab as it is. It used to be a view transition that slid
-// and cross-faded a picture of the whole page, so for a moment both tabs, and two copies of the
-// pinned header, were on screen at part strength. Marking the page as arrived first keeps the new
+// A tab switch inside a page shows the new tab as it is. A view transition would
+// cross-fade a picture of the whole page, showing both tabs and two pinned headers at once. Marking the page as arrived first keeps the new
 // tab's cards from each fading in as they mount.
 export function switchTabInstantly(update: () => void): void {
   if (typeof document !== 'undefined') markArrived();

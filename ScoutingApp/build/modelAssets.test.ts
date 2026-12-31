@@ -52,13 +52,4 @@ describe('release model validation', () => {
     writeFileSync(join(root, '.env.production'), 'ONDEVICE_MODEL_REQUIRED=true\n');
     await expect(buildConfig()).rejects.toThrow(GPU_MODEL.url);
   });
-  it('requires the model on Vercel unless explicitly opted out', async () => {
-    vi.stubEnv('ONDEVICE_MODEL_REQUIRED', undefined);
-    vi.stubEnv('VERCEL', '');
-    await expect(buildConfig(false)).resolves.toBeDefined();
-    vi.stubEnv('VERCEL', '1');
-    await expect(buildConfig(false)).rejects.toThrow(GPU_MODEL.url);
-    vi.stubEnv('ONDEVICE_MODEL_REQUIRED', 'false');
-    await expect(buildConfig(false)).resolves.toBeDefined();
-  });
 });

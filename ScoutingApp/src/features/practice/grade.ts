@@ -9,7 +9,7 @@ export type PracticeAnswers = {
   endgame: EndgameMode;
 };
 
-export type Verdict = 'right' | 'off' | 'plausible' | 'unknown';
+type Verdict = 'right' | 'off' | 'plausible' | 'unknown';
 export type PracticeCheck = { id: string; label: string; yours: string; official: string; verdict: Verdict; note: string };
 
 // Tower points per climbed level in the official breakdown (10, 20, 30).

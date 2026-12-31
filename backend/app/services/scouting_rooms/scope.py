@@ -1,16 +1,8 @@
 from datetime import datetime, timezone
 
 from app.core.config import settings
-from app.services.game_config import load_game_config
 
 FRESHNESS_WARNING_DATE_FORMAT = "%Y-%m-%d"
-
-
-def active_game_season_year() -> int:
-    try:
-        return int(load_game_config().season_year)
-    except Exception:
-        return datetime.now(timezone.utc).year
 
 
 def build_data_freshness_payload(
@@ -78,7 +70,7 @@ def build_data_freshness_payload(
             f"Quality gate accepted {analyzed_matches}/{raw_count} matches; coverage may be unstable."
         )
 
-    outdated_days_threshold = max(1, int(settings.scouting_data_outdated_days))
+    outdated_days_threshold = max(1, settings.scouting_data_outdated_days)
     if latest_match_age_days is not None and latest_match_age_days >= float(outdated_days_threshold):
         played_on = datetime.fromtimestamp(latest_match_time, timezone.utc).strftime(FRESHNESS_WARNING_DATE_FORMAT)
         warnings.append(

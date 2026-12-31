@@ -28,7 +28,7 @@ The site footer (`ScoutingApp/src/components/SiteFooter.tsx`, on every page) and
 | [FRC Events API terms](https://frc-events.firstinspires.org/services/api/terms) | A conspicuous "Event Data provided by FIRST" link to the API page on **each page** that shows event data. **No commercial use: nothing that generates revenue** (selling data or access, or putting it in a paid product). | Footer |
 | [The Blue Alliance developer guidelines](https://www.thebluealliance.com/apidocs) | "Powered by The Blue Alliance" with a link back; don't use TBA's name or lamp logo in our branding. | Footer |
 | [YouTube developer policies](https://developers.google.com/youtube/terms/developer-policies) | The embedded player counts as YouTube API Services: link the YouTube ToS, say in our terms that users agree to it, say in our privacy policy that we use YouTube API Services and link the Google Privacy Policy. | Footer, Terms §5, Privacy |
-| Vercel Web Analytics, Cloudflare Turnstile | Disclose in the privacy policy (we are the controller). Analytics is off under DNT/GPC like our own timings. | Privacy |
+| Cloudflare Web Analytics, Cloudflare Turnstile | Disclose in the privacy policy (we are the controller). Analytics is off under DNT/GPC like our own timings. | Privacy |
 | AGPL-3.0 | Offer network users the source: footer "Source code" links this repository, which is what production deploys from. | Footer, Terms §11 |
 | Bundled npm packages, IBM Plex (OFL) | Ship their notices: Vite writes `third-party-licenses.txt` at build (`build.license`); the font license is `public/fonts/OFL.txt`. | Footer, Terms §11 |
 

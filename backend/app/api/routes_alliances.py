@@ -1,6 +1,6 @@
 # Alliance selection tools for Alliance Advisor: who is likely to be picked (a softmax
 # draft simulation on ratings and rank) and how good a chosen alliance would be (the
-# team model, same as pick values). Replaced the synergy router on 2026-10-17.
+# team model, same as pick values).
 from __future__ import annotations
 
 import logging
@@ -18,7 +18,7 @@ from app.core.config import settings
 from app.db import models
 from app.db.session import get_db
 from app.api.common import event_or_404
-from app.services.cache import get_cache
+from app.services.cache import count_up, get_cache
 from app.services.team_utils import typed_team_key, typed_team_keys
 from app.services.utils import _as_float, _as_int
 from app.tba.client import TBAClient
@@ -47,7 +47,7 @@ def _parse_rank_map_from_tba_payload(payload: dict[str, Any] | None) -> dict[str
 
 
 def _fetch_event_rank_map_from_tba(event_key: str) -> tuple[dict[str, int], str]:
-    if not settings.tba_auth_key.strip():
+    if not settings.tba_auth_key:
         return {}, "tba_unconfigured"
     try:
         payload = TBAClient().event_rankings(event_key)
@@ -122,23 +122,6 @@ def _softmax_probabilities(
     return rows
 
 
-def _draw_weighted_team(
-    probabilities: list[dict[str, float | str]],
-    rng: random.Random,
-) -> str | None:
-    if not probabilities:
-        return None
-    threshold = rng.random()
-    cumulative = 0.0
-    for row in probabilities:
-        cumulative += float(row.get("probability_0_1") or 0.0)
-        team_key = str(row.get("team_key") or "")
-        if cumulative >= threshold and team_key:
-            return team_key
-    fallback = str(probabilities[-1].get("team_key") or "")
-    return fallback or None
-
-
 def _simulate_alliance_selection(
     *,
     event_team_keys: list[str],
@@ -147,9 +130,8 @@ def _simulate_alliance_selection(
     scale: float,
     simulations: int,
 ) -> tuple[dict[str, float], dict[str, float], dict[str, list[str]]]:
-    # The same draws as _softmax_probabilities + _draw_weighted_team, in the same float
-    # order (results are bit-identical), without building dicts for every pick: 2.7 s
-    # of CPU for 3,000 runs made this public route a cheap way to slow the API.
+    # Each pick is drawn with the odds _softmax_probabilities gives, computed inline: building
+    # its rows for every pick cost 2.7 s of CPU per 3,000 runs on a public route.
     captain_set = set(captain_team_keys)
     pool = sorted(team_key for team_key in event_team_keys if team_key not in captain_set)
     if not captain_team_keys or not pool or simulations <= 0:
@@ -214,23 +196,11 @@ def _build_expected_alliance_board(
     available: set[str] = set(non_captains)
     board: dict[str, list[str]] = {captain: [captain] for captain in captain_team_keys}
 
-    for captain in captain_team_keys:
+    # Round 1 runs seed 1 -> seed N, round 2 seed N -> seed 1.
+    for captain in [*captain_team_keys, *reversed(captain_team_keys)]:
         if not available:
             break
-        probs = _softmax_probabilities(desirability_by_team, sorted(available), scale)
-        selected = str(probs[0].get("team_key") or "") if probs else ""
-        if not selected or selected not in available:
-            continue
-        board[captain].append(selected)
-        available.remove(selected)
-
-    for captain in reversed(captain_team_keys):
-        if not available:
-            break
-        probs = _softmax_probabilities(desirability_by_team, sorted(available), scale)
-        selected = str(probs[0].get("team_key") or "") if probs else ""
-        if not selected or selected not in available:
-            continue
+        selected = str(_softmax_probabilities(desirability_by_team, sorted(available), scale)[0]["team_key"])
         board[captain].append(selected)
         available.remove(selected)
 
@@ -279,18 +249,8 @@ def _cached_selection_model(key: tuple) -> dict[str, Any] | None:
 
 
 def _fresh_simulation_allowed() -> bool:
-    client = get_cache().redis_client
-    if client is None:
-        return True
-    key = _RUNS_KEY + str(int(time.time() // 60))
-    try:
-        count = int(client.incr(key))
-        if count == 1:
-            client.expire(key, 120)
-        return count <= SIMULATIONS_PER_MINUTE
-    except Exception:
-        logger.warning("selection model run budget unavailable", exc_info=True)
-        return True
+    runs = count_up(get_cache().redis_client, _RUNS_KEY + str(int(time.time() // 60)), 120)
+    return runs is None or runs <= SIMULATIONS_PER_MINUTE
 
 
 def _remember_selection_model(key: tuple, payload: dict[str, Any]) -> None:

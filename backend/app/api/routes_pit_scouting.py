@@ -313,7 +313,7 @@ def upload_pit_photo(payload: PitPhotoUploadRequest, request: Request, db: Sessi
         raise HTTPException(status_code=413, detail="Photo too large (6 MB max)")
 
     guard_pit_photo_storage(db, actor.workspace_id, len(data), photos_root=PIT_PHOTOS_ROOT)
-    quota = int(settings.pit_photo_quota_bytes_per_workspace_event or 0)
+    quota = settings.pit_photo_quota_bytes_per_workspace_event
     used = pit_photo_bytes_used(db, actor.workspace_id, normalized_event, photos_root=PIT_PHOTOS_ROOT)
     if quota > 0 and used + len(data) > quota:
         raise HTTPException(

@@ -16,13 +16,13 @@ Upstash credentials, the Roboflow key) should be treated as compromised and rota
 | `DATABASE_URL` | `postgresql+psycopg://<user>:<password>@postgres:5432/<db>` |
 | `REDIS_URL` | `redis://redis:6379/0` |
 | `NEON_BACKUP_URL` | `<from .env>` — Neon **direct** host, used only by `docker/backup_database.sh` |
-| `CORS_ALLOW_ORIGINS` | `https://scouting-app-iryg.vercel.app` |
+| `CORS_ALLOW_ORIGINS` | `https://frcmob.com` |
 | `APP_ENV` | `production` |
 | `STRICT_STARTUP_ENV_VALIDATION` | `true` |
 | `ENFORCE_ADMIN_AUTH_FOR_WRITES` | `true` |
 | `UVICORN_WORKERS` | `4` (one per core; load test 2026-11-12) |
 | `MODEL_FILES_TOKEN` | `<from .env>`: the folder under `/home/ubuntu/frcmob-model-files` served at `frcmob.com/models/` |
-| `TURNSTILE_ALLOWED_HOSTNAMES` | `scouting-app-iryg.vercel.app,frcmob.com` |
+| `TURNSTILE_ALLOWED_HOSTNAMES` | `frcmob.com` |
 | `VAPID_SUBJECT` | `https://frcmob.com` |
 
 `DATABASE_URL` must use `postgresql+psycopg://` (psycopg3). If you ever point it back

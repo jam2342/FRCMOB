@@ -51,7 +51,7 @@ textarea {
   }
 
   /* Interactive elements get at least the compact size here; on touch screens (below) the full
-     44px. The comment used to promise 44px while the rule gave 36px. */
+     44px. */
   button,
   [role="button"],
   a {

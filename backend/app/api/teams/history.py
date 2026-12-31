@@ -12,6 +12,7 @@ from app.db import models
 from app.db.session import close_db_before_response, get_db
 from app.services.team_utils import db_team_key
 from app.services.ratings.constants import SEASON_BASELINES
+from app.services.intel.team_payload import event_rating_rank_context
 from app.services.seasons import SEASON_GAMES, current_season, is_frozen
 from app.services.simulation.forecast import finals_outcome
 
@@ -21,8 +22,6 @@ router = APIRouter(tags=["teams"])
 @router.get("/{team_key}/rating-history")
 @close_db_before_response
 def get_team_rating_history(team_key: str, db: Session = Depends(get_db)) -> dict[str, Any]:
-    # routes_teams includes this router, so its helpers are imported when called.
-    from app.api.routes_teams import _event_rating_rank_context
 
     team_key = db_team_key(team_key)
     first_match = (
@@ -45,7 +44,7 @@ def get_team_rating_history(team_key: str, db: Session = Depends(get_db)) -> dic
         played = int(details.get("matches_here") or 0)
         if played <= 0:
             continue
-        rank = _event_rating_rank_context(db, event_key=event.event_key, team_key=team_key) or {}
+        rank = event_rating_rank_context(db, event_key=event.event_key, team_key=team_key) or {}
         outcome = finals_outcome(db, event.event_key)
         by_season.setdefault(int(event.year), []).append({
             "event_key": event.event_key,

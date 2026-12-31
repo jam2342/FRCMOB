@@ -10,9 +10,8 @@ export type MobileViewAction = {
   ariaLabel?: string;
 };
 
-// Phones used to get a two- or three-way switch (Event Finder / Calendar / Event Center) above the
-// page, with labels wrapping onto two lines. Once something is chosen, what's left to do is
-// "change it" or "go back to it", so that's all this shows: one slim row of plain actions.
+// Once something is chosen, what's left to do on a phone is "change it" or "go back to it", so
+// that's all this shows: one slim row of plain actions.
 export function MobileViewActions({ actions, label, inline = false }: { actions: MobileViewAction[]; label: string; inline?: boolean }) {
   if (actions.length === 0) return null;
   const back = actions.filter((action) => action.back);

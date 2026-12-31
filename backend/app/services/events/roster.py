@@ -59,7 +59,7 @@ def fetch_roster_if_missing(db: Session, event_key: str) -> tuple[models.Event |
         return event, False, None
     if settings.public_readonly_mode:
         return event, False, "public_mode"
-    if not settings.tba_auth_key.strip():
+    if not settings.tba_auth_key:
         return event, False, "tba_not_configured"
 
     try:

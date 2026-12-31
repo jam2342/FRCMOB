@@ -101,9 +101,7 @@ export function ratingFromIntel(
   const rating = asRecord(intel.rating);
   if (!rating || !rating.available) return null;
   const subscores = asRecord(rating.subscores) || {};
-  // Shown exactly as the server rated it. This used to re-blend the rating with an
-  // "EPA" in the browser, so Team Center showed a different number for a team than
-  // every other page.
+  // Shown exactly as the server rated it, so every page shows a team the same number.
   const displayOverall = parseNumber(rating.rating_0_100) ?? 50;
   const displayRobot = parseNumber(rating.robot_level_0_100) ?? 50;
   const displayDriver = parseNumber(rating.driver_skill_0_100);

@@ -89,8 +89,7 @@ export function SettingsPage() {
   const [tutorialAutoplay, setTutorialAutoplay] = useState<boolean>(initial.tutorialAutoplay);
 
   const [statusText, setStatusText] = useState('Settings are synced locally.');
-  // statusText only renders in the admin panel, so these buttons used to
-  // clear things with no visible sign anything happened.
+  // statusText only shows in the admin panel; this is what the clear buttons say.
   const [maintenanceNote, setMaintenanceNote] = useState('');
   const [tutorialSeenCount, setTutorialSeenCount] = useState<number>(() => countSeenTutorials());
   const [healthStatus, setHealthStatus] = useState<string>('Checking API…');
@@ -627,8 +626,6 @@ export function SettingsPage() {
               <option value="compact">Compact</option>
             </FieldSelect>
 
-            {/* "UI Mode" (Full Diagnostics / Simple) was removed: it was saved
-                but nothing in the app ever read it. */}
             <FieldSelect
               label="Region Filter Default"
               value={quickJumpRegion}

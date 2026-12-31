@@ -423,11 +423,11 @@ class PushEndpointTests(_EndpointTestCase):
         self.assertEqual(self.client.post("/push/subscribe", json=payload).status_code, 200)
         counts: dict[str, int] = {}
 
-        def incr(key):  # noqa: ANN001
+        def count(_script, _numkeys, key, _ttl):  # noqa: ANN001
             counts[key] = counts.get(key, 0) + 1
             return counts[key]
 
-        fake_redis = mock.Mock(incr=incr)
+        fake_redis = mock.Mock(eval=count)
         with mock.patch.object(routes_push, "push_configured", return_value=True), \
                 mock.patch.object(routes_push, "send_web_push", return_value=True), \
                 mock.patch.object(routes_push, "get_cache", return_value=mock.Mock(redis_client=fake_redis)):

@@ -29,53 +29,30 @@ export function PitToggleField({ field, teamKey, value, onChange }: { field: Pit
   );
 }
 
-// A short list of answers is one tap each, not a dropdown. Tapping the chosen one again unanswers it.
-function ChoiceField({ field, value, onChange }: { field: PitFieldDef; value: unknown; onChange: OnChange }) {
-  const chosen = typeof value === 'string' ? value : '';
+// A short list of answers is one tap each, not a dropdown. Tapping a chosen one again clears it.
+function OptionsField({ field, value, onChange, multiple }: { field: PitFieldDef; value: unknown; onChange: OnChange; multiple: boolean }) {
+  const chosen = multiple ? (Array.isArray(value) ? (value as string[]) : []) : typeof value === 'string' ? [value] : [];
+  const answer = (option: string, active: boolean) => {
+    if (!multiple) return active ? undefined : option;
+    return active ? chosen.filter((item) => item !== option) : [...chosen, option];
+  };
   return (
-    <div className="pit-field" role="radiogroup" aria-label={field.label}>
+    <div className="pit-field" role={multiple ? 'group' : 'radiogroup'} aria-label={field.label}>
       <span className="pit-field-label" aria-hidden="true">{field.label}</span>
       <div className="pit-multiselect">
         {(field.options ?? []).map((option) => {
-          const active = chosen === option;
+          const active = chosen.includes(option);
           return (
             <button
               key={option}
               type="button"
-              role="radio"
-              aria-checked={active}
+              role={multiple ? undefined : 'radio'}
+              aria-checked={multiple ? undefined : active}
+              aria-pressed={multiple ? active : undefined}
               className={`${styles.choice} ${active ? styles.choiceOn : ''}`}
               onClick={() => {
                 hapticTap();
-                onChange(field.key, active ? undefined : option);
-              }}
-            >
-              {option}
-            </button>
-          );
-        })}
-      </div>
-    </div>
-  );
-}
-
-function MultiField({ field, value, onChange }: { field: PitFieldDef; value: unknown; onChange: OnChange }) {
-  const selected = Array.isArray(value) ? (value as string[]) : [];
-  return (
-    <div className="pit-field" role="group" aria-label={field.label}>
-      <span className="pit-field-label" aria-hidden="true">{field.label}</span>
-      <div className="pit-multiselect">
-        {(field.options ?? []).map((option) => {
-          const active = selected.includes(option);
-          return (
-            <button
-              key={option}
-              type="button"
-              aria-pressed={active}
-              className={`${styles.choice} ${active ? styles.choiceOn : ''}`}
-              onClick={() => {
-                hapticTap();
-                onChange(field.key, active ? selected.filter((item) => item !== option) : [...selected, option]);
+                onChange(field.key, answer(option, active));
               }}
             >
               {option}
@@ -135,9 +112,9 @@ function NumberField({ field, value, onChange }: { field: PitFieldDef; value: un
 export function PitValueField({ field, value, onChange }: { field: PitFieldDef; value: unknown; onChange: OnChange }) {
   switch (field.type) {
     case 'select':
-      return <ChoiceField field={field} value={value} onChange={onChange} />;
+      return <OptionsField field={field} value={value} onChange={onChange} multiple={false} />;
     case 'multiselect':
-      return <MultiField field={field} value={value} onChange={onChange} />;
+      return <OptionsField field={field} value={value} onChange={onChange} multiple />;
     case 'number':
       return <NumberField field={field} value={value} onChange={onChange} />;
     case 'textarea':

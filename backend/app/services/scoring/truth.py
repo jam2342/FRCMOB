@@ -1,7 +1,4 @@
-# Score-breakdown truth extraction — pure functions, no HTTP / DB dependencies.
-#
-# Extracted from ``routes_events`` so that service-layer code can use them
-# without importing from the API layer.
+# What an official score breakdown says each alliance did, as plain functions of the payload.
 
 from __future__ import annotations
 
@@ -10,14 +7,10 @@ from contextlib import suppress
 from app.services.game_config import load_game_config
 from app.services.season_config import (
     REBUILT_SEASON_YEAR,
-    REBUILT_HUB_SCORE_GRACE_SEC as _SEASON_REBUILT_HUB_SCORE_GRACE_SEC,
-    rebuilt_active_hub_duration_from_phases as _rebuilt_active_hub_duration_from_phases,
+    rebuilt_active_hub_duration_from_phases,
     require_known_season_rules,
 )
 from app.services.utils import _as_float, sum_of
-
-# Backward-compatible re-export for existing callers/tests.
-REBUILT_HUB_SCORE_GRACE_SEC = _SEASON_REBUILT_HUB_SCORE_GRACE_SEC
 
 # ── Constants ────────────────────────────────────────────────────────────────
 
@@ -126,7 +119,7 @@ def _rebuilt_active_hub_duration_sec(
     *,
     include_post_deactivate_grace: bool = True,
 ) -> float:
-    return _rebuilt_active_hub_duration_from_phases(
+    return rebuilt_active_hub_duration_from_phases(
         phases,
         include_post_deactivate_grace=include_post_deactivate_grace,
     )

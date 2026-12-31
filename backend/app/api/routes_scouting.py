@@ -14,12 +14,12 @@ from app.services.events.roster import fetch_roster_if_missing
 from app.services.analysis.runs import RUN_KIND_OFFICIAL_TRUTH, best_on_device_run
 from app.services.scouting_rooms.helpers import (
     RECENT_STATS_MATCH_WINDOW,
-    compute_averages as _compute_averages,
-    compute_climb_sources as _compute_climb_sources,
-    dedupe_finding_rows_by_match as _dedupe_finding_rows_by_match,
-    infer_climb_from_match_events as _infer_climb_from_match_events,
-    serialize_finding as _serialize_finding,
-    serialize_rating_row as _serialize_rating_row,
+    compute_averages,
+    compute_climb_sources,
+    dedupe_finding_rows_by_match,
+    infer_climb_from_match_events,
+    serialize_finding,
+    serialize_rating_row,
 )
 
 from app.services.ratings.model import (
@@ -27,16 +27,28 @@ from app.services.ratings.model import (
     recompute_event_ratings,
 )
 from app.services.ratings.snapshots import rating_trend
-from app.services.scouting_rooms.scope import (
-    active_game_season_year as _active_game_season_year,
-)
+from app.services.season_config import CURRENT_SEASON_YEAR
 from app.services.seasons import season_of
 from app.services.team_utils import (
-    region_label as _region_label,
+    region_label,
 )
 
 router = APIRouter(prefix="/scouting", tags=["scouting"])
 logger = logging.getLogger(__name__)
+
+
+def _season_scope(year: int, source: str) -> dict:
+    return {
+        "season_year": year,
+        "active_season_year": CURRENT_SEASON_YEAR,
+        "source": source,
+        "uses_active_season": year == CURRENT_SEASON_YEAR,
+    }
+
+
+def _event_season_scope(event: models.Event | None, event_key: str) -> dict:
+    year = event.year if event is not None and isinstance(event.year, int) else season_of(event_key)
+    return _season_scope(year or CURRENT_SEASON_YEAR, "event")
 
 
 def _resolve_team_season_scope(
@@ -44,59 +56,21 @@ def _resolve_team_season_scope(
     team_key: str,
     event_key: str | None = None,
 ) -> dict:
-    active_season_year = _active_game_season_year()
     if event_key:
-        event = db.get(models.Event, event_key)
-        scoped_year = (
-            int(event.year)
-            if event and isinstance(event.year, int)
-            else (season_of(event_key) or active_season_year)
-        )
-        return {
-            "season_year": scoped_year,
-            "active_season_year": active_season_year,
-            "source": "event",
-            "uses_active_season": scoped_year == active_season_year,
-        }
+        return _event_season_scope(db.get(models.Event, event_key), event_key)
 
-    has_active_season_data = (
-        db.query(models.TeamMatchFinding.id)
-        .join(models.Event, models.Event.event_key == models.TeamMatchFinding.event_key)
-        .filter(
-            models.TeamMatchFinding.team_key == team_key,
-            models.Event.year == active_season_year,
-        )
-        .first()
-        is not None
-    )
-    if has_active_season_data:
-        return {
-            "season_year": active_season_year,
-            "active_season_year": active_season_year,
-            "source": "active_season",
-            "uses_active_season": True,
-        }
-
-    latest_available_year = (
-        db.query(func.max(models.Event.year))
+    years = {
+        year
+        for (year,) in db.query(models.Event.year)
         .join(models.TeamMatchFinding, models.TeamMatchFinding.event_key == models.Event.event_key)
-        .filter(models.TeamMatchFinding.team_key == team_key)
-        .scalar()
-    )
-    if isinstance(latest_available_year, int):
-        return {
-            "season_year": int(latest_available_year),
-            "active_season_year": active_season_year,
-            "source": "latest_available",
-            "uses_active_season": int(latest_available_year) == active_season_year,
-        }
-
-    return {
-        "season_year": active_season_year,
-        "active_season_year": active_season_year,
-        "source": "active_season_default",
-        "uses_active_season": True,
+        .filter(models.TeamMatchFinding.team_key == team_key, models.Event.year.isnot(None))
+        .distinct()
     }
+    if CURRENT_SEASON_YEAR in years:
+        return _season_scope(CURRENT_SEASON_YEAR, "active_season")
+    if years:
+        return _season_scope(max(years), "latest_available")
+    return _season_scope(CURRENT_SEASON_YEAR, "active_season_default")
 
 
 @router.get("/event/{event_key}/ratings", response_model=RatingsResponse)
@@ -132,7 +106,7 @@ def get_event_ratings(
     if not rows:
         source = "local_missing"
 
-    payload = [_serialize_rating_row(row, team) for row, team in rows]
+    payload = [serialize_rating_row(row, team) for row, team in rows]
     # The live view requests include_trend=true to get sparkline/momentum data
     # without a second round trip; the default response stays unchanged.
     if include_trend:
@@ -195,7 +169,7 @@ def get_team_breakdown(
         .filter(models.AnalysisRun.run_kind == RUN_KIND_OFFICIAL_TRUTH),
         models.TeamMatchFinding.event_key,
     )
-    metric_rows = _dedupe_finding_rows_by_match(
+    metric_rows = dedupe_finding_rows_by_match(
         findings_query
         .order_by(models.Match.time.desc().nullslast(), models.TeamMatchFinding.id.desc())
         .limit(max(capped_match_limit, min(capped_match_limit * 3, 300)))
@@ -244,7 +218,7 @@ def get_team_breakdown(
         .all()
     ) if chosen_runs else []
 
-    climb_fallback_by_match = _infer_climb_from_match_events(match_events)
+    climb_fallback_by_match = infer_climb_from_match_events(match_events)
     return {
         "ok": True,
         "team": {
@@ -255,11 +229,11 @@ def get_team_breakdown(
         "event_key": event_key,
         "season_scope": season_scope,
         "matches_analyzed": len(findings),
-        "averages": _compute_averages(
+        "averages": compute_averages(
             findings,
             climb_fallback_by_match=climb_fallback_by_match,
         ),
-        "climb_sources": _compute_climb_sources(
+        "climb_sources": compute_climb_sources(
             findings,
             climb_fallback_by_match=climb_fallback_by_match,
         ),
@@ -269,7 +243,7 @@ def get_team_breakdown(
         ],
         "recent_matches": [
             {
-                **_serialize_finding(finding, match_time),
+                **serialize_finding(finding, match_time),
                 "analysis_run_id": finding.analysis_run_id,
                 "source_version": version,
             }
@@ -304,18 +278,7 @@ def get_event_team_histories(
 ):
     normalized_event_key = event_key.strip().lower()
     event = db.get(models.Event, normalized_event_key)
-    active_season_year = _active_game_season_year()
-    event_season_year = (
-        int(event.year)
-        if event is not None and isinstance(event.year, int)
-        else (season_of(normalized_event_key) or active_season_year)
-    )
-    season_scope = {
-        "season_year": event_season_year,
-        "active_season_year": active_season_year,
-        "source": "event",
-        "uses_active_season": event_season_year == active_season_year,
-    }
+    season_scope = _event_season_scope(event, normalized_event_key)
 
     def _load_team_rows() -> list[tuple[models.EventTeam, models.Team, models.TeamProfile | None]]:
         return (
@@ -334,17 +297,7 @@ def get_event_team_histories(
         refreshed_event, refreshed, refresh_error = fetch_roster_if_missing(db, normalized_event_key)
         if refreshed:
             event = refreshed_event
-            event_season_year = (
-                int(event.year)
-                if event is not None and isinstance(event.year, int)
-                else (season_of(normalized_event_key) or active_season_year)
-            )
-            season_scope = {
-                "season_year": event_season_year,
-                "active_season_year": active_season_year,
-                "source": "event",
-                "uses_active_season": event_season_year == active_season_year,
-            }
+            season_scope = _event_season_scope(event, normalized_event_key)
             source = "remote_refreshed"
             team_rows = _load_team_rows()
         elif refresh_error:
@@ -379,7 +332,7 @@ def get_event_team_histories(
             .join(models.Match, models.Match.match_key == models.TeamMatchFinding.match_key)
             .join(models.Event, models.Event.event_key == models.TeamMatchFinding.event_key)
             .filter(models.TeamMatchFinding.team_key.in_(team_keys))
-            .filter(models.Event.year == event_season_year)
+            .filter(models.Event.year == season_scope["season_year"])
         )
         if exclude_current_event:
             history_query = history_query.filter(models.TeamMatchFinding.event_key != normalized_event_key)
@@ -396,7 +349,7 @@ def get_event_team_histories(
     for event_team, team, team_profile in team_rows:
         state_prov = team_profile.state_prov if team_profile else None
         country = team_profile.country if team_profile else None
-        history_rows_for_metrics = _dedupe_finding_rows_by_match(rows_by_team.get(event_team.team_key, []))[:capped_history]
+        history_rows_for_metrics = dedupe_finding_rows_by_match(rows_by_team.get(event_team.team_key, []))[:capped_history]
 
         findings = [row[0] for row in history_rows_for_metrics]
         climb_fallback_by_match: dict[str, float] = {}
@@ -405,10 +358,10 @@ def get_event_team_histories(
             climb_events = climb_events_by_team_match.get(key) or []
             if not climb_events:
                 continue
-            inferred = _infer_climb_from_match_events(climb_events)
+            inferred = infer_climb_from_match_events(climb_events)
             if finding.match_key in inferred:
                 climb_fallback_by_match[finding.match_key] = inferred[finding.match_key]
-        averages_payload = _compute_averages(
+        averages_payload = compute_averages(
             findings,
             climb_fallback_by_match=climb_fallback_by_match,
         )
@@ -417,13 +370,13 @@ def get_event_team_histories(
                 "team_key": team.team_key,
                 "team_number": team.team_number,
                 "nickname": team.nickname,
-                "region": _region_label(state_prov, country),
+                "region": region_label(state_prov, country),
                 "state_prov": state_prov,
                 "country": country,
                 "history_count": len(history_rows_for_metrics),
                 "averages": averages_payload if isinstance(averages_payload, dict) else {},
                 "previous_games": [
-                    _serialize_finding(finding, match_time)
+                    serialize_finding(finding, match_time)
                     for finding, match_time in history_rows_for_metrics
                 ],
             }

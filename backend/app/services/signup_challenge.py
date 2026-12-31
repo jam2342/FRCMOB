@@ -11,19 +11,19 @@ SIGNUP_ACTION = "workspace_create"
 
 
 def challenge_required() -> bool:
-    return bool(settings.is_production_like or settings.workspace_signup_challenge_required)
+    return settings.is_production_like or settings.workspace_signup_challenge_required
 
 
 def signup_policy() -> dict:
-    return {"required": challenge_required(), "site_key": str(settings.turnstile_site_key or "").strip() or None}
+    return {"required": challenge_required(), "site_key": settings.turnstile_site_key.strip() or None}
 
 
 def verify_signup_challenge(token: str | None) -> None:
     if not challenge_required():
         return
-    secret = str(settings.turnstile_secret_key or "").strip()
+    secret = settings.turnstile_secret_key.strip()
     allowed = {value.strip().lower() for value in settings.turnstile_allowed_hostnames.split(",") if value.strip()}
-    if not secret or not allowed or not str(settings.turnstile_site_key or "").strip():
+    if not secret or not allowed or not settings.turnstile_site_key.strip():
         raise HTTPException(status_code=503, detail="New team signup is temporarily unavailable. Existing teams can still join.")
     if not token or not token.strip() or len(token) > 2048:
         raise HTTPException(status_code=403, detail="Complete the verification before creating your team.")

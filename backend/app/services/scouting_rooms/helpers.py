@@ -1,9 +1,4 @@
-# Scouting metric and climb computation helpers.
-#
-# Extracted from routes_scouting.py to reduce file size and enable
-# reuse in other service modules.  All functions are pure logic
-# (no DB session needed) unless documented otherwise.
-
+# Scouting averages, climbs and how rows are written out, as plain functions of the rows.
 from __future__ import annotations
 
 from typing import Any, Callable
@@ -128,7 +123,7 @@ def effective_fuel_scoring_rate(finding: models.TeamMatchFinding) -> float | Non
     if cycle_implied_rate is None:
         return round(float(rate), 3)
 
-    legacy_cap = max(1.0, float(getattr(settings, "fuel_scoring_rate_max_per_min", 16.0) or 16.0))
+    legacy_cap = max(1.0, settings.fuel_scoring_rate_max_per_min)
     if rate >= (legacy_cap - 1e-6) and cycle_implied_rate > (rate * 1.01):
         return round(float(cycle_implied_rate), 3)
     return round(float(rate), 3)
@@ -495,9 +490,3 @@ def serialize_rating_row(row: models.EventTeamRating, team: models.Team | None) 
         "model_version": row.model_version,
         "updated_at": row.updated_at.isoformat() if row.updated_at else None,
     }
-
-# ── Quality-gate helpers for upstream callers ─────────────────
-
-def quality_gate_config_payload() -> dict:
-    from app.services.quality_gate import quality_gate_config_payload as _gate_cfg
-    return _gate_cfg()

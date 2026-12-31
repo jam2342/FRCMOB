@@ -1,9 +1,7 @@
 import logging
-import os
-import re
 from pathlib import Path
 
-from pydantic import BaseModel, ValidationInfo, field_validator
+from pydantic import ValidationInfo, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 _config_logger = logging.getLogger("app.core.config")
@@ -18,93 +16,6 @@ _SECRET_PLACEHOLDER_VALUES = {
 LOCAL_DATABASE_URL_FALLBACK = "postgresql+psycopg://localhost:5432/frc"
 
 ROOT_ENV_PATH = Path(__file__).resolve().parents[3] / ".env"
-
-# Same env_file resolution order pydantic-settings uses (see model_config).
-_ENV_FILE_PATHS: tuple[Path, ...] = (Path(".env"), ROOT_ENV_PATH)
-
-# Matches TEXAS as a delimited token: AUTOMATION_TEXAS_*, LIVE_ANALYSIS_TEXAS_*,
-# OPS_ALERT_TEXAS_*, or a bare TEXAS. Does NOT match e.g. TEXASTYLE.
-_LEGACY_TEXAS_KEY_RE = re.compile(r"(?:^|_)TEXAS(?:_|$)", re.IGNORECASE)
-
-
-def _declared_env_file_keys() -> dict[str, str]:
-    # Return {KEY: source_path} for every uncommented KEY=... line in the
-    # configured env files. Commented lines (``# ...``) are intentionally
-    # skipped so migration notes documenting old names don't trip the guard.
-    found: dict[str, str] = {}
-    for path in _ENV_FILE_PATHS:
-        try:
-            if not path.is_file():
-                continue
-            text = path.read_text(encoding="utf-8", errors="ignore")
-        except OSError:
-            continue
-        for raw_line in text.splitlines():
-            line = raw_line.strip()
-            if not line or line.startswith("#"):
-                continue
-            if line.lower().startswith("export "):
-                line = line[len("export ") :].strip()
-            if "=" not in line:
-                continue
-            key = line.split("=", 1)[0].strip()
-            if key:
-                found.setdefault(key, str(path))
-    return found
-
-
-def assert_no_legacy_texas_settings() -> None:
-    # Hard-fail startup if any legacy ``*_TEXAS_*`` config key is present.
-    #
-    # The Texas->Regional rename (commit 55c55d9) renamed every such field to
-    # ``*_REGIONAL_*``. Because ``model_config`` uses ``extra="ignore"``, a
-    # stray TEXAS key is silently dropped and the code falls back to defaults —
-    # the exact drift that disabled the analysis/ML automation pipeline. Fail
-    # loudly so it cannot silently recur.
-    offenders: list[str] = []
-    for name in os.environ:
-        if _LEGACY_TEXAS_KEY_RE.search(name):
-            offenders.append(f"{name} (process environment)")
-    for name, source in _declared_env_file_keys().items():
-        if _LEGACY_TEXAS_KEY_RE.search(name):
-            offenders.append(f"{name} ({source})")
-    if not offenders:
-        return
-    listing = "\n  - ".join(sorted(set(offenders)))
-    raise RuntimeError(
-        "Legacy *_TEXAS_* configuration detected. These keys were renamed to "
-        "*_REGIONAL_* and are now silently ignored (extra=\"ignore\"), which "
-        "disables the analysis/ML automation pipeline. Rename each to its "
-        "*_REGIONAL_* equivalent:\n  - " + listing
-    )
-
-
-class DatabaseConfig(BaseModel):
-    url: str
-    pool_size: int
-    max_overflow: int
-    pool_recycle_sec: int
-    pool_timeout_sec: int
-
-
-class SecurityConfig(BaseModel):
-    admin_api_key: str
-    admin_api_header: str
-    admin_session_token_secret: str
-    admin_session_ttl_sec: int
-    scouting_room_access_ttl_sec: int
-    public_readonly_mode: bool
-    enforce_admin_auth_for_writes: bool
-    strict_startup_env_validation: bool
-
-
-class SchedulerConfig(BaseModel):
-    distributed_lock_enabled: bool
-    distributed_lock_prefix: str
-    distributed_lock_ttl_sec: int
-    runtime_metrics_prefix: str
-    runtime_metrics_ttl_sec: int
-
 
 class Settings(BaseSettings):
     app_env: str = "development"
@@ -351,45 +262,11 @@ class Settings(BaseSettings):
 
     @property
     def is_production_like(self) -> bool:
-        env = str(getattr(self, "app_env", "") or "").strip().lower()
-        return env not in {"", "development", "testing"}
+        return self.app_env not in {"development", "testing"}
 
     @property
     def database_url_is_local_fallback(self) -> bool:
-        return str(self.database_url or "").strip() == LOCAL_DATABASE_URL_FALLBACK
-
-    @property
-    def db(self) -> DatabaseConfig:
-        return DatabaseConfig(
-            url=self.database_url,
-            pool_size=int(self.db_pool_size),
-            max_overflow=int(self.db_max_overflow),
-            pool_recycle_sec=int(self.db_pool_recycle_sec),
-            pool_timeout_sec=int(self.db_pool_timeout_sec),
-        )
-
-    @property
-    def security(self) -> SecurityConfig:
-        return SecurityConfig(
-            admin_api_key=self.admin_api_key,
-            admin_api_header=self.admin_api_header,
-            admin_session_token_secret=self.admin_session_token_secret,
-            admin_session_ttl_sec=int(self.admin_session_ttl_sec),
-            scouting_room_access_ttl_sec=int(self.scouting_room_access_ttl_sec),
-            public_readonly_mode=bool(self.public_readonly_mode),
-            enforce_admin_auth_for_writes=bool(self.enforce_admin_auth_for_writes),
-            strict_startup_env_validation=bool(self.strict_startup_env_validation),
-        )
-
-    @property
-    def scheduler(self) -> SchedulerConfig:
-        return SchedulerConfig(
-            distributed_lock_enabled=bool(self.scheduler_distributed_lock_enabled),
-            distributed_lock_prefix=self.scheduler_distributed_lock_prefix,
-            distributed_lock_ttl_sec=int(self.scheduler_distributed_lock_ttl_sec),
-            runtime_metrics_prefix=self.scheduler_runtime_metrics_prefix,
-            runtime_metrics_ttl_sec=int(self.scheduler_runtime_metrics_ttl_sec),
-        )
+        return self.database_url == LOCAL_DATABASE_URL_FALLBACK
 
     model_config = SettingsConfigDict(env_file=(".env", str(ROOT_ENV_PATH)), extra="ignore")
 

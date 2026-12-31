@@ -44,7 +44,6 @@ async function publicResponse(url) {
 async function routeRequests(route) {
   const request = route.request(); const url = new URL(request.url());
   if (url.hostname === 'localhost' && url.port === '8000') url.pathname = '/api'+url.pathname;
-  if (url.pathname.startsWith('/_vercel/')) return route.fulfill({contentType:'application/javascript',body:''});
   if (!url.pathname.includes('/api/')) return url.origin === new URL(base).origin ? route.continue() : route.abort();
   if (!['GET','HEAD','OPTIONS'].includes(request.method())) {
     interceptedWrites.push({path:url.pathname,method:request.method()});

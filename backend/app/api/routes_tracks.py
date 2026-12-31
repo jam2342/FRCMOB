@@ -42,18 +42,8 @@ from app.services.workspaces import (
 router = APIRouter(prefix="/tracks", tags=["tracks"])
 logger = logging.getLogger(__name__)
 
-# FRC field dimensions (metres) — sourced from the active season's game_config
-# (field.length_m / field.width_m) so a season swap needs no code change here.
-# Falls back to the FRC standard 2024–2026 perimeter if config is unavailable.
-def _field_dims() -> tuple[float, float]:
-    try:
-        field = load_game_config().field
-        return float(field.length_m), float(field.width_m)
-    except Exception:
-        return 16.541, 8.0693
-
-
-FIELD_LENGTH_M, FIELD_WIDTH_M = _field_dims()
+_FIELD = load_game_config().field
+FIELD_LENGTH_M, FIELD_WIDTH_M = _FIELD.length_m, _FIELD.width_m
 
 # ── heatmap generation ───────────────────────────────────────────────
 
@@ -501,7 +491,7 @@ def _opaque_hash(value: str) -> str:
 
 
 def _on_device_quality(payload: OnDevicePayloadRequest) -> tuple[float, dict[str, Any]]:
-    minimum = float(settings.on_device_sync_min_quality_score)
+    minimum = settings.on_device_sync_min_quality_score
     telemetry = {
         "calibration_verified": bool(payload.calibration_verified),
         "capture_source": payload.capture_source,
@@ -982,7 +972,7 @@ def review_on_device_session(
     session_row = db.get(models.OnDeviceSession, session_id)
     if session_row is None:
         raise HTTPException(status_code=404, detail="On-device session not found")
-    minimum = float(settings.on_device_sync_min_quality_score)
+    minimum = settings.on_device_sync_min_quality_score
     if (
         body.status == "accepted"
         and float(session_row.quality_score or 0.0) < minimum

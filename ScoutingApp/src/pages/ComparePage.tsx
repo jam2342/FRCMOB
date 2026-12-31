@@ -48,6 +48,7 @@ import { isTeamKey, normalizeKey, parseTeamKey, teamLabel, teamNumberFromTeamKey
 import { readStoredKeys } from '../utils/storedKeys';
 import { buildEventPath, buildTeamCenterPath } from '../utils/paths';
 import { useOverflowsBox } from '../hooks/useOverflowsBox';
+import { ShowMore } from '../components/ShowMore';
 const COMPARE_STORAGE_KEYS = {
   event: 'scouting_compare_event_key',
   teams: 'scouting_compare_team_keys',
@@ -598,9 +599,8 @@ export function ComparePage() {
   ];
 
   /* Below the breakpoint the comparison turns sideways: one row per figure, one column per
-     team, the leader in each row marked. The phone used to show a card per team and then the
-     same numbers again as "highlight" cards. Cells still come from the columns above through
-     renderCell, so a figure is formatted in one place. */
+     team, the leader in each row marked. Cells come from the columns above
+     through renderCell, so a figure is formatted in one place. */
   const SIDE_BY_SIDE_KEYS = ['rating', 'points', 'fuel', 'auto', 'climb', 'rank', 'matches'];
   const sideBySideValue = (key: string, row: CompareRow): number | null => {
     switch (key) {
@@ -983,17 +983,7 @@ export function ComparePage() {
                 })}
             </div>
           )}
-          {eventTeamPool.length > visibleEventTeamPool.length ? (
-            <div className="center-actions-row">
-              <button
-                type="button"
-                className="center-btn ghost"
-                onClick={() => setEventPoolVisibleCount((prev) => prev + 120)}
-              >
-                Show More Event Teams ({visibleEventTeamPool.length}/{eventTeamPool.length})
-              </button>
-            </div>
-          ) : null}
+          <ShowMore noun="Event Teams" shown={visibleEventTeamPool.length} total={eventTeamPool.length} onMore={() => setEventPoolVisibleCount((prev) => prev + 120)} />
         </SurfaceCard>
       </aside>
 

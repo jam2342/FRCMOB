@@ -6,7 +6,7 @@ from random import Random
 
 import pytest
 
-from app.services.simulation.event_sim import QualMatch, Standing, select_alliances, simulate, simulate_rank
+from app.services.simulation.event_sim import QualMatch, Standing, select_alliances, simulate
 from app.services.simulation.rank_trials import RankTrials
 
 
@@ -138,5 +138,3 @@ def test_rank_distribution_matches_exact_scores_for_every_choice():
                 "rank_counts": [sample.count(r) for r in range(1, len(teams) + 1)],
             }
             assert trials.rank(t, forced) == expected, (t, choices)
-            if not forced:
-                assert simulate_rank(t, teams, standings, matches, runs=runs, seed=seed) == expected

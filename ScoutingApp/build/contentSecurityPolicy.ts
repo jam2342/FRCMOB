@@ -9,7 +9,7 @@ import { WEB_ANALYTICS_REPORT_ORIGIN, WEB_ANALYTICS_SCRIPT_ORIGIN } from '../src
 // A meta tag rather than a host header because the boot script inlined by
 // bootPrefetch changes with every build, and the policy allows it by its hash; it
 // also keeps the policy with the app whichever host serves it. frame-ancestors
-// can't live in a meta tag, so framing is refused by the host headers (vercel.json).
+// can't live in a meta tag, so framing is refused by the host headers (public/_headers).
 
 const INLINE_SCRIPT_RE = /<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/gi
 

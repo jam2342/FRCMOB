@@ -1,12 +1,9 @@
-# Event data ingestion service.
-#
-# Extracted from ``app.api.routes_events`` to resolve cross-layer dependency
-# violations (services → routes).  All ingest logic that does not depend on
-# HTTP request/response semantics lives here.
+# Writes an event's teams, matches and official results to the database.
 
 from __future__ import annotations
 
 import logging
+import time
 from collections import defaultdict
 from typing import Any
 
@@ -546,8 +543,7 @@ def ingest_event(
     #
     # This is the core business logic, free of HTTP concerns.
     # The API route handler wraps this with auth checks and error handling.
-    import time as _time
-    _ingest_t0 = _time.perf_counter()
+    started = time.perf_counter()
     logger.info("event_ingest.start event=%s", event_key)
     event = tba.event(event_key)
     teams = tba.event_teams(event_key)
@@ -649,7 +645,7 @@ def ingest_event(
     should_run_post_compute = (
         bool(run_post_compute)
         if isinstance(run_post_compute, bool)
-        else bool(settings.events_ingest_run_post_compute)
+        else settings.events_ingest_run_post_compute
     )
     if should_run_post_compute and not settings.public_readonly_mode:
         # The same rebuild refresh_event runs, so there is one implementation of it.
@@ -674,7 +670,7 @@ def ingest_event(
             "count": 0,
         }
 
-    _ingest_elapsed_ms = round((_time.perf_counter() - _ingest_t0) * 1000, 1)
+    _ingest_elapsed_ms = round((time.perf_counter() - started) * 1000, 1)
     logger.info(
         "event_ingest.completed event=%s elapsed_ms=%.1f "
         "teams=%d matches=%d stats_upserted=%d "

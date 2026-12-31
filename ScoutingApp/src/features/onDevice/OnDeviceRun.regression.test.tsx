@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { OnDeviceRun } from './OnDeviceRun';
 import type { CalibrationCapture } from './FieldCalibration';
-import type { CapturedFrame } from './MatchRecorder';
+import type { CapturedFrame } from './detectFrame';
 vi.mock('../../api', () => ({ getEventSchedule: vi.fn(async () => ({matches:[{match_key:'2026test_qm1',red:[{team_key:'frc1'}],blue:[{team_key:'frc2'}]}]})), syncOnDeviceSession: vi.fn() }));
 vi.mock('./FieldCalibration', () => ({ FieldCalibration: ({onCalibrated}: {onCalibrated:(cal:CalibrationCapture)=>void}) => <button onClick={() => onCalibrated({homography:[[1,0,0],[0,1,0],[0,0,1]],inverse:[[1,0,0],[0,1,0],[0,0,1]],rmseM:0,referenceFrame:{width:1,height:1,data:new Float32Array(1)}})}>Calibrate</button> }));
 vi.mock('./MatchRecorder', () => ({ MatchRecorder: ({onFrame,onRecordingChange}: {onFrame:(frame:CapturedFrame)=>void; onRecordingChange:(busy:boolean)=>void}) => <>

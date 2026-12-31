@@ -2,7 +2,7 @@
 // read-only: every write to /api is answered 403 here, so a check can't touch real
 // data (signed-in flows use the mocks in e2e/regression/mocks instead).
 // cors: false matters: Vite's preview otherwise sends `Vary: Origin`, which production
-// (Vercel) doesn't, and that makes service-worker cache lookups miss, so offline
+// doesn't, and that makes service-worker cache lookups miss, so offline
 // checks would fail here while the real site works.
 import { defineConfig, mergeConfig } from 'vite'
 import base from './vite.config'

@@ -10,7 +10,8 @@ import {
 import { RunResults } from './RunResults';
 import { useSavedRuns } from './useSavedRuns';
 import { FieldCalibration, type CalibrationCapture } from './FieldCalibration';
-import { MatchRecorder, type CapturedFrame } from './MatchRecorder';
+import { type CapturedFrame } from './detectFrame';
+import { MatchRecorder } from './MatchRecorder';
 import { VideoFileProcessor } from './VideoFileProcessor';
 import { type InferenceTelemetry } from './benchmark';
 import { ON_DEVICE_MODEL_VERSION } from './detector';

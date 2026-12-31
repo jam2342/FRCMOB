@@ -6,9 +6,9 @@ import { useOnlineStatus } from '../../hooks/useOnlineStatus';
 import { useSingleFlightPolling } from '../../hooks/useSingleFlightPolling';
 import { messageOf } from '../../utils/messageOf';
 
-export const PIT_ASSIGNMENT_POLL_MS = 20_000;
+const PIT_ASSIGNMENT_POLL_MS = 20_000;
 
-export type PitAssignmentNotice = { tone: 'info' | 'warn'; text: string };
+type PitAssignmentNotice = { tone: 'info' | 'warn'; text: string };
 type Me = { id: number; display_name: string };
 
 export type PitAssignments = {

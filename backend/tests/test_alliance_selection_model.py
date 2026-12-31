@@ -119,7 +119,7 @@ class SelectionModelBoundsTests(unittest.TestCase):
         self.addCleanup(patcher.stop)
         self.redis_counts: dict[str, int] = {}
         fake_redis = mock.Mock()
-        fake_redis.incr.side_effect = lambda key: self.redis_counts.__setitem__(key, self.redis_counts.get(key, 0) + 1) or self.redis_counts[key]
+        fake_redis.eval.side_effect = lambda _script, _numkeys, key, _ttl: self.redis_counts.__setitem__(key, self.redis_counts.get(key, 0) + 1) or self.redis_counts[key]
         cache = mock.patch.object(routes_alliances, "get_cache", return_value=mock.Mock(redis_client=fake_redis))
         cache.start()
         self.addCleanup(cache.stop)

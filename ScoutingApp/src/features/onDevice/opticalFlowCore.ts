@@ -6,10 +6,10 @@
 // estimateInterframeMotionCore, the entry point the app actually calls, overrides them
 // with lighter values -- see the measurements above CORNER_DEFAULTS for why.
 //
-// Pure and dependency-free like homography.ts / trackProduction.ts: no cv, no canvas, no
+// Pure, like homography.ts / trackProduction.ts: no cv, no canvas, no
 // DOM. Everything takes plain arrays so it is testable in node.
 
-import { type Mat3, type Point } from './homography';
+import { homographyEquations, projectOrNull, solveLinear, toHomography, type Mat3, type Point } from './homography';
 
 export type GrayImage = {
   data: Float32Array; // luma 0..255, row-major
@@ -278,33 +278,6 @@ export function calcOpticalFlowPyrLK(
   return { points: out, status };
 }
 
-// Gauss-Jordan with partial pivoting. Returns null instead of throwing, because a
-// degenerate RANSAC sample is an ordinary event here, not an error.
-function solveLinearOrNull(a: number[][], b: number[]): number[] | null {
-  const n = b.length;
-  const m = a.map((row, i) => [...row, b[i]]);
-  for (let col = 0; col < n; col += 1) {
-    let pivot = col;
-    for (let r = col + 1; r < n; r += 1) {
-      if (Math.abs(m[r][col]) > Math.abs(m[pivot][col])) pivot = r;
-    }
-    if (Math.abs(m[pivot][col]) < 1e-12) return null;
-    [m[col], m[pivot]] = [m[pivot], m[col]];
-    for (let r = 0; r < n; r += 1) {
-      if (r === col) continue;
-      const f = m[r][col] / m[col][col];
-      for (let c = col; c <= n; c += 1) m[r][c] -= f * m[col][c];
-    }
-  }
-  const out = new Array<number>(n);
-  for (let i = 0; i < n; i += 1) {
-    const v = m[i][n] / m[i][i];
-    if (!Number.isFinite(v)) return null;
-    out[i] = v;
-  }
-  return out;
-}
-
 // Least-squares DLT with h33 fixed to 1, via the 8x8 normal equations. Exact when given
 // 4 correspondences, a proper fit when given more — which is what lets RANSAC refine on
 // its full inlier set instead of keeping a noisy 4-point model.
@@ -314,26 +287,15 @@ export function homographyFromPoints(src: Point[], dst: Point[]): Mat3 | null {
   const ata: number[][] = Array.from({ length: 8 }, () => new Array<number>(8).fill(0));
   const atb: number[] = new Array<number>(8).fill(0);
 
-  const addRow = (row: number[], rhs: number) => {
+  const { rows, rhs } = homographyEquations(src, dst, n);
+  rows.forEach((row, r) => {
     for (let i = 0; i < 8; i += 1) {
       for (let j = 0; j < 8; j += 1) ata[i][j] += row[i] * row[j];
-      atb[i] += row[i] * rhs;
+      atb[i] += row[i] * rhs[r];
     }
-  };
-
-  for (let i = 0; i < n; i += 1) {
-    const { x, y } = src[i];
-    const { x: u, y: v } = dst[i];
-    addRow([x, y, 1, 0, 0, 0, -u * x, -u * y], u);
-    addRow([0, 0, 0, x, y, 1, -v * x, -v * y], v);
-  }
-  const h = solveLinearOrNull(ata, atb);
-  if (!h) return null;
-  return [
-    [h[0], h[1], h[2]],
-    [h[3], h[4], h[5]],
-    [h[6], h[7], 1],
-  ];
+  });
+  const h = solveLinear(ata, atb);
+  return h && toHomography(h);
 }
 
 // Deterministic PRNG so a RANSAC result is reproducible across runs and in tests.
@@ -345,15 +307,6 @@ function makeRng(seed: number): () => number {
     s ^= s << 5;
     s >>>= 0;
     return s / 0x100000000;
-  };
-}
-
-function projectOrNull(h: Mat3, x: number, y: number): Point | null {
-  const denom = h[2][0] * x + h[2][1] * y + h[2][2];
-  if (Math.abs(denom) < 1e-12) return null;
-  return {
-    x: (h[0][0] * x + h[0][1] * y + h[0][2]) / denom,
-    y: (h[1][0] * x + h[1][1] * y + h[1][2]) / denom,
   };
 }
 
@@ -421,7 +374,7 @@ export function findHomographyRansac(
     bestInliers.map((i) => src[i]),
     bestInliers.map((i) => dst[i]),
   );
-  return refined ?? null;
+  return refined;
 }
 
 const MIN_FLOW_POINTS = 12;

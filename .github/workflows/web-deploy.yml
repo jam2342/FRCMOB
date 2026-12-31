@@ -3,7 +3,6 @@ name: Deploy web app
 # After CI passes on main, publishes the web app to Cloudflare (frcmob.com) as static
 # assets (ScoutingApp/wrangler.jsonc). The token can only edit Workers scripts; the
 # zone's routes, DNS and cache rules are set once by hand (docs/FRONTEND_HOST.md).
-# Vercel still builds the old address from main on its own until it is retired.
 permissions:
   contents: read
 

@@ -8,7 +8,7 @@ import type { RecordedSummary } from './scoutRecorded';
 export type { CounterField, EndgameMode, Level1To5, ScoutFormState } from '../config/gameFields';
 
 // Rapid was a desktop mode; saved reports and QR codes still carry the field.
-export type ScoutingMode = 'match' | 'rapid';
+type ScoutingMode = 'match' | 'rapid';
 export type CapturePanel = MatchStep;
 
 type AutoScoutFieldProvenance = 'auto' | 'needs_review' | 'manual' | 'blank';

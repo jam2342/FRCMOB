@@ -1,18 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { CalibrationError } from './calibrationError';
-import { SEASON } from '../../config/season';
-import { readBumperColour } from './bumperColour';
-import { captureRobotThumbs } from './robotThumb';
-import { fieldRoi } from './fieldCrop';
 
-import { summarizeInferenceTelemetry, type InferenceTelemetry } from './benchmark';
+import { type InferenceTelemetry } from './benchmark';
 import {
   createDeviceDetector,
-  detectRobots,
   type Detector,
 } from './detector';
 import { type Mat3 } from './homography';
-import { type RawDetection } from './simpleTracker';
+import { detectFrame, type CapturedFrame } from './detectFrame';
+import { useReportBusy } from './useReportBusy';
 import { useScreenWakeLock } from '../../hooks/useScreenWakeLock';
 import { messageOf } from '../../utils/messageOf';
 import { useCamera } from '../../hooks/useCamera';
@@ -22,8 +18,6 @@ import { useCamera } from '../../hooks/useCamera';
 // homography to project them with). The per-frame homography comes from `resolvePose`,
 // injected so a static calibration (default) or an optical-flow-stabilized pose (step 4)
 // can be swapped in without touching the recorder.
-
-export type CapturedFrame = { timeSec: number; detections: RawDetection[]; homography: Mat3 };
 
 type Props = {
   // image-pixel -> field-metre homography to use for `frameCanvas` at `timeSec`
@@ -46,7 +40,6 @@ export function MatchRecorder({
   onComplete,
   onTelemetry,
   targetFps = 3, // 2 fps measurably lost positions against a dense 10 fps run of the same match
-  // Unset: the loaded model's own cutoff (modelArtifact.ts), tuned per model.
   confThreshold,
   onRecordingChange,
   onBeforeCapture,
@@ -64,14 +57,8 @@ export function MatchRecorder({
 
   const [detectorState, setDetectorState] = useState<DetectorState>('idle');
   const [recording, setRecording] = useState(false);
-  const busyForParent = recording;
   useScreenWakeLock(recording);
-  const onRecordingChangeRef = useRef(onRecordingChange);
-  onRecordingChangeRef.current = onRecordingChange;
-  useEffect(() => {
-    onRecordingChangeRef.current?.(busyForParent);
-  }, [busyForParent]);
-  useEffect(() => () => onRecordingChangeRef.current?.(false), []);
+  useReportBusy(recording, onRecordingChange);
   const [frames, setFrames] = useState(0);
   const [detections, setDetections] = useState(0);
   const [cameraError, setCameraError] = useState('');
@@ -145,31 +132,14 @@ export function MatchRecorder({
     try {
       const homography = resolvePose(canvas, timeSec);
       if (homography) {
-        const inferenceStarted = performance.now();
-        const roi = fieldRoi(homography, w, h, SEASON.fieldLengthM, SEASON.fieldWidthM);
-        const boxes = await detectRobots(detector, canvas, w, h, { confThreshold: confThreshold ?? detector.confThreshold, roi });
-        inferenceSamplesRef.current.push(performance.now() - inferenceStarted);
-        onTelemetry?.(
-          summarizeInferenceTelemetry(
-            inferenceSamplesRef.current,
-            detector.modelVersion,
-            detector.executionProvider,
-          ),
-        );
-        if (!isCurrentRun()) return;
-        const dets: RawDetection[] = boxes.map((b) => {
-          const bbox: [number, number, number, number] = [b.x1, b.y1, b.x2, b.y2];
-          // the canvas still holds this frame: it is redrawn only for the next sample
-          return { bbox, confidence: b.score, colour: readBumperColour(ctx, bbox, w, h) };
+        const frame = await detectFrame({
+          detector, canvas, ctx, homography, timeSec, confThreshold, onTelemetry,
+          samples: inferenceSamplesRef.current, isCurrent: isCurrentRun,
         });
-        const thumbs = await captureRobotThumbs(canvas, dets.map((d) => d.bbox));
-        thumbs.forEach((thumb, i) => {
-          if (thumb) dets[i].thumb = thumb;
-        });
-        if (!isCurrentRun()) return;
-        onFrame({ timeSec, detections: dets, homography });
+        if (!frame) return;
+        onFrame(frame);
         setFrames((n) => n + 1);
-        setDetections((n) => n + dets.length);
+        setDetections((n) => n + frame.detections.length);
       }
     } catch (err) {
       if (err instanceof CalibrationError) {

@@ -1,18 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import { summarizeInferenceTelemetry, type InferenceTelemetry } from './benchmark';
+import { type InferenceTelemetry } from './benchmark';
 import {
   createDeviceDetector,
-  detectRobots,
   type Detector,
 } from './detector';
-import { SEASON } from '../../config/season';
-import { readBumperColour } from './bumperColour';
-import { captureRobotThumbs } from './robotThumb';
 import { sampleFramesWithWebCodecs, WebCodecsUnsupported } from './webcodecsFrames';
-import { fieldRoi } from './fieldCrop';
 import { type Mat3 } from './homography';
-import { type CapturedFrame } from './MatchRecorder';
+import { detectFrame, type CapturedFrame } from './detectFrame';
+import { useReportBusy } from './useReportBusy';
 import {
   advanceSampleTarget,
   matchWindow,
@@ -20,7 +16,6 @@ import {
   SPEEDUP_WARMUP_SAMPLES,
   stoppedEarly,
 } from './samplingRate';
-import { type RawDetection } from './simpleTracker';
 import { messageOf } from '../../utils/messageOf';
 
 // Offline desktop path: upload a match clip and run the same on-device pipeline over
@@ -287,13 +282,7 @@ export function VideoFileProcessor({
   const activeAbortRef = useRef<AbortController | null>(null);
   const [status, setStatus] = useState<'idle' | 'loading' | 'processing' | 'done' | 'error'>('idle');
   const [error, setError] = useState('');
-  const busyForParent = status === 'loading' || status === 'processing';
-  const onRecordingChangeRef = useRef(onRecordingChange);
-  onRecordingChangeRef.current = onRecordingChange;
-  useEffect(() => {
-    onRecordingChangeRef.current?.(busyForParent);
-  }, [busyForParent]);
-  useEffect(() => () => onRecordingChangeRef.current?.(false), []);
+  useReportBusy(status === 'loading' || status === 'processing', onRecordingChange);
   const [fileName, setFileName] = useState('');
   const [progress, setProgress] = useState({
     frames: 0,
@@ -403,34 +392,14 @@ export function VideoFileProcessor({
           ctx.drawImage(source, 0, 0, w, h);
           const homography = resolvePose(canvas, t);
           if (!homography) return;
-          const inferenceStarted = performance.now();
-          const roi = fieldRoi(homography, w, h, SEASON.fieldLengthM, SEASON.fieldWidthM);
-          const boxes = await detectRobots(detector, canvas, w, h, {
-            confThreshold: confThreshold ?? detector.confThreshold,
-            roi,
+          const frame = await detectFrame({
+            detector, canvas, ctx, homography, timeSec: t, confThreshold, onTelemetry,
+            samples: inferenceSamples, isCurrent: isCurrentJob,
           });
-          inferenceSamples.push(performance.now() - inferenceStarted);
-          onTelemetry?.(
-            summarizeInferenceTelemetry(
-              inferenceSamples,
-              detector.modelVersion,
-              detector.executionProvider,
-            ),
-          );
-          if (!isCurrentJob()) return;
-          const dets: RawDetection[] = boxes.map((b) => {
-            const bbox: [number, number, number, number] = [b.x1, b.y1, b.x2, b.y2];
-            // the canvas still holds this frame: it is redrawn only for the next sample
-            return { bbox, confidence: b.score, colour: readBumperColour(ctx, bbox, w, h) };
-          });
-          const thumbs = await captureRobotThumbs(canvas, dets.map((d) => d.bbox));
-          thumbs.forEach((thumb, i) => {
-            if (thumb) dets[i].thumb = thumb;
-          });
-          if (!isCurrentJob()) return;
-          onFrame({ timeSec: t, detections: dets, homography });
+          if (!frame) return;
+          onFrame(frame);
           frames += 1;
-          detections += dets.length;
+          detections += frame.detections.length;
           const pct = Math.round(((t - window.startSec) / windowSec) * 100);
           setProgress({
             frames,

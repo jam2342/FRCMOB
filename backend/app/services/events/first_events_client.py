@@ -19,8 +19,8 @@ _CB_RECOVERY_SEC = 60
 
 class FIRSTEventsClient:
     def __init__(self) -> None:
-        username = settings.first_frc_api_username.strip()
-        auth_key = settings.first_frc_api_auth_key.strip()
+        username = settings.first_frc_api_username
+        auth_key = settings.first_frc_api_auth_key
         if not username or not auth_key:
             raise RuntimeError(
                 "FIRST FRC Events API credentials are not configured. "

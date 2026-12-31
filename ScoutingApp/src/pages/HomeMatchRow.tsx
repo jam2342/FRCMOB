@@ -7,6 +7,7 @@ import styles from './HomeMatchRow.module.css';
 import { teamDisplayNumber } from '../utils/keys';
 import { matchHasScores, matchState } from '../utils/matchStatus';
 import { formatTime } from '../utils/formatTime';
+import { TeamButton } from '../components/TeamButton';
 
 function clockTime(seconds: number | null): string {
   if (!seconds) return 'Time TBD';
@@ -71,18 +72,15 @@ export function HomeMatchRow({ match, eventKey, nowMs, isNext, isNew, myTeamKey,
               const mine = key === myTeamKey;
               const number = teamDisplayNumber(team);
               return onOpenTeam ? (
-                <button
+                <TeamButton
                   key={key}
-                  type="button"
                   className={cx(styles.team, mine && styles.mine)}
-                  data-team-peek={key}
-                  data-team-peek-event={eventKey}
-                  onClick={() => onOpenTeam(key)}
+                  teamKey={key} eventKey={eventKey} onOpen={onOpenTeam}
                   aria-label={`Open team ${number}${mine ? ', your team' : ''}`}
                 >
                   <TeamAvatar teamKey={key} teamNumber={team.team_number} eventKey={eventKey} size={16} />
                   {number}
-                </button>
+                </TeamButton>
               ) : (
                 <span key={key} className={cx(styles.team, mine && styles.mine)}>{number}</span>
               );

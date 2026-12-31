@@ -75,7 +75,7 @@ frcmob.com {
 	route {
 		import cloudflare_only
 		import headers
-		# Same-origin API, like Vercel's /api rewrite: the app, its service worker and the
+		# Same-origin API, as the site expects: the app, its service worker and the
 		# boot prefetch all call /api/..., and room sockets work through it too.
 		handle_path /api/* {
 			import api_limits

@@ -25,10 +25,7 @@ def _round(value: float | None, digits: int = 3) -> float | None:
 
 
 def _match_total_sec() -> float:
-    try:
-        return float(load_game_config().phases.total_sec)
-    except Exception:
-        return 160.0
+    return load_game_config().phases.total_sec
 
 
 def _approx_track_coverage(tracks: list[models.RobotTrack]) -> tuple[float, float]:

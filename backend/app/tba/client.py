@@ -59,7 +59,7 @@ def _prune_tba_cache(now: float | None = None) -> None:
     ]
     for cache_key in stale_keys:
         _TBA_CACHE.pop(cache_key, None)
-    max_entries = max(128, int(getattr(settings, "tba_cache_max_entries", TBA_CACHE_MAX_ENTRIES) or TBA_CACHE_MAX_ENTRIES))
+    max_entries = max(128, settings.tba_cache_max_entries)
     while len(_TBA_CACHE) > max_entries:
         _TBA_CACHE.popitem(last=False)
 

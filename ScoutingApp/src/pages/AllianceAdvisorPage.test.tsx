@@ -53,7 +53,7 @@ it('shows the alliance outlook with plain strengths and risks', async () => {
     team_count: 6,
     teams: ['frc2000', 'frc2001', 'frc2002'].map((team_key, i) => ({
       team_key, rating_0_100: 90 - i, points_per_match: 110 - i, climb_points: 5, dud_rate: 0.02, event_rank_by_points: i + 1,
-      strengths: i === 0 ? ['Throughput elite'] : [], risks: i === 0 ? ['Weak autonomous output'] : [],
+      strengths: i === 0 ? ['Scores a lot of fuel'] : [], risks: i === 0 ? ['Autonomous needs work'] : [],
     })),
   } as never);
   render(<MemoryRouter initialEntries={['/?event=2026new&teams=frc2000,frc2001,frc2002']}><AllianceAdvisorPage /></MemoryRouter>);
@@ -62,7 +62,7 @@ it('shows the alliance outlook with plain strengths and risks', async () => {
   expect(vi.mocked(getAllianceOutlook).mock.calls.at(-1)?.[1]).toEqual(['frc2000', 'frc2001', 'frc2002']);
   expect(screen.getByText('41%')).toBeInTheDocument();
   expect(screen.getByText('83%')).toBeInTheDocument();
-  expect(screen.getByText('Elite scorer')).toBeInTheDocument();
-  expect(screen.getByText('Weak autonomous')).toBeInTheDocument();
+  expect(screen.getByText('Scores a lot of fuel')).toBeInTheDocument();
+  expect(screen.getByText('Autonomous needs work')).toBeInTheDocument();
   expect(screen.getByText('1 of 6')).toBeInTheDocument();
 });

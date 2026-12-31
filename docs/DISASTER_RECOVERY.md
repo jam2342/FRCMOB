@@ -16,7 +16,7 @@ production except 30 matches newer than the last hourly copy, the expected lag.
 | Code | GitHub (`main`) | every merge |
 | Secrets (`.env`) | Jamal's Mac: `~/.config/frcmob/backend.env` (mode 600, never in git) | refresh after any `.env` change: `scp -i ~/.ssh/frcmob_oci ubuntu@<ip>:frcmob/.env ~/.config/frcmob/backend.env` |
 | TLS certificate | nothing needed: Caddy gets a new one on first start | — |
-| Frontend | Vercel, unaffected | — |
+| Frontend | Cloudflare, unaffected | — |
 | Pit photos | OCI Object Storage bucket `frcmob-media-backup` (`pit_photos/`), copied by `docker/backup_database.sh` | hourly |
 
 Pit photos come back with `rclone` from the bucket once the new VM is in the

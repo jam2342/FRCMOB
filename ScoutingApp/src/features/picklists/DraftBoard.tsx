@@ -7,6 +7,7 @@ import { BestNextPick } from '../picks/BestNextPick';
 import { allianceOf, bestAvailable, canBePicked, declineTeam, draftFromSlots, pickTeam, seedCaptains, type Alliance } from './draft';
 import styles from './DraftBoard.module.css';
 import { compareTeamKeys, teamNumberText } from '../../utils/keys';
+import { TeamButton } from '../../components/TeamButton';
 
 const BEST_AVAILABLE_ROWS = 5;
 
@@ -116,12 +117,12 @@ export function DraftBoard({ eventKey, slots, ranked, rankedFromResults = false,
               const leads = state.alliances.find((alliance) => alliance.captain === slot.team_key);
               return (
                 <li key={slot.team_key} className={styles.bestRow}>
-                  <button type="button" className={styles.team} onClick={() => onOpenTeam(slot.team_key)} data-team-peek={slot.team_key} data-team-peek-event={eventKey}>
+                  <TeamButton className={styles.team} teamKey={slot.team_key} eventKey={eventKey} onOpen={onOpenTeam}>
                     <strong>#{teamNumberText(slot.team_key)}</strong>
                     {info?.nickname ? <span>{info.nickname}</span> : null}
                     {leads ? <span className={styles.leads}>A{leads.number} captain</span> : null}
                     {info?.rating_0_100 != null ? <span className={styles.rating}>{metric(info.rating_0_100, 0)}</span> : null}
-                  </button>
+                  </TeamButton>
                   <span className={styles.actions}>
                     <Button size="sm" variant="primary" onClick={() => pick(slot.team_key)}>Picked</Button>
                     <Button size="sm" variant="quiet" onClick={() => decline(slot.team_key)}>Declined</Button>

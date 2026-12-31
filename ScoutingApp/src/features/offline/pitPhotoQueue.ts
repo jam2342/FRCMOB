@@ -6,7 +6,7 @@ import { keepStorageForQueuedWork } from '../../platform/persistStorage';
 import { idbRequest, openIdb } from '../../utils/idb';
 
 export const PIT_PHOTO_QUEUE_MAX_ITEMS = 40;
-export const PIT_PHOTO_QUEUE_MAX_BYTES = 60 * 1024 * 1024;
+const PIT_PHOTO_QUEUE_MAX_BYTES = 60 * 1024 * 1024;
 const BACKOFF_BASE_MS = 5_000;
 const BACKOFF_MAX_MS = 5 * 60_000;
 const IDB_NAME = 'frcmob_pit_photos';
@@ -41,9 +41,9 @@ export type EnqueueResult =
   | { ok: true; item: QueuedPitPhoto }
   | { ok: false; reason: 'full' | 'unavailable'; message: string };
 
-export const PIT_PHOTO_FULL_MESSAGE =
+const PIT_PHOTO_FULL_MESSAGE =
   'This phone is full at 40 photos. Upload or delete some first.';
-export const PIT_PHOTO_UNAVAILABLE_MESSAGE =
+const PIT_PHOTO_UNAVAILABLE_MESSAGE =
   "This phone can't keep photos while offline (private window or blocked storage), so this one wasn't saved. Photos need signal; take it again once you're back online.";
 
 /* ---- Stores -------------------------------------------------------- */
@@ -91,12 +91,6 @@ const byAge = (a: QueuedPitPhoto, b: QueuedPitPhoto) => a.createdAt - b.createdA
 // An unreadable store reads as empty, so a blocked database never breaks a page that only lists.
 export async function listQueuedPitPhotos(): Promise<QueuedPitPhoto[]> {
   try { return (await activeStore.getAll()).sort(byAge); } catch { return []; }
-}
-
-// Unlike the list above, an unreadable store throws: a caller deciding whether this
-// phone still holds photos must not read "couldn't look" as "none".
-export async function countQueuedPitPhotos(): Promise<number> {
-  return (await activeStore.getAll()).length;
 }
 
 export function pitPhotoBackoffMs(attempts: number): number {

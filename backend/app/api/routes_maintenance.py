@@ -1,13 +1,11 @@
 from __future__ import annotations
 
-import json
 import shutil
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, Field
-import redis
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
@@ -25,12 +23,11 @@ from app.services.climb.coverage import (
     climb_signal_coverage,
 )
 from app.services.calibration.fuel_rate import get_fuel_phase_calibration
+from app.services.events.regional_automation import regional_automation_status
 from app.services.scheduler import get_scheduler_runtime_metrics
 from app.services.workspace_limits import creation_budget_status, join_failure_status
 from app.services.utils import (
     MEDIA_ROOT,
-    automation_redis_key as _automation_redis_key,
-    decode_redis_float as _decode_redis_float,
 )
 
 router = APIRouter(prefix="/maintenance", tags=["maintenance"])
@@ -145,67 +142,12 @@ def _ops_alerts_from_metrics(metrics: dict[str, Any]) -> list[dict[str, Any]]:
     return alerts
 
 
-def _get_redis_conn() -> "redis.Redis":
-    return redis.from_url(settings.redis_url, socket_connect_timeout=5, socket_timeout=5)
-
-
 def _regional_automation_snapshot() -> dict[str, Any]:
     season = regional_automation_season()
-    interval_minutes = max(1, int(settings.automation_regional_interval_minutes))
-    interval_seconds = interval_minutes * 60
     try:
-        redis_conn = _get_redis_conn()
-        last_run_key = _automation_redis_key("regional", season, "last_run_ts")
-        last_result_key = _automation_redis_key("regional", season, "last_result")
-        lock_key = _automation_redis_key("regional", season, "lock")
-
-        now_ts = datetime.now(timezone.utc).timestamp()
-        last_run_ts = _decode_redis_float(redis_conn.get(last_run_key))
-        next_run_ts = (last_run_ts + interval_seconds) if last_run_ts is not None else None
-        due_now = next_run_ts is None or now_ts >= next_run_ts
-        lock_active = redis_conn.get(lock_key) is not None
-
-        last_result_payload = None
-        last_result_raw = redis_conn.get(last_result_key)
-        if isinstance(last_result_raw, bytes):
-            last_result_raw = last_result_raw.decode("utf-8", errors="ignore")
-        if isinstance(last_result_raw, str) and last_result_raw.strip():
-            try:
-                parsed = json.loads(last_result_raw)
-                if isinstance(parsed, dict):
-                    last_result_payload = parsed
-            except json.JSONDecodeError:
-                last_result_payload = {"raw": last_result_raw}
-
-        return {
-            "ok": True,
-            "season": season,
-            "enabled": bool(settings.automation_regional_enabled),
-            "interval_minutes": interval_minutes,
-            "locked": lock_active,
-            "due_now": bool(due_now),
-            "last_run_at": (
-                datetime.fromtimestamp(last_run_ts, tz=timezone.utc).isoformat()
-                if last_run_ts is not None
-                else None
-            ),
-            "next_run_earliest_at": (
-                datetime.fromtimestamp(next_run_ts, tz=timezone.utc).isoformat()
-                if next_run_ts is not None
-                else None
-            ),
-            "last_result": last_result_payload,
-            "caps": {
-                "max_events": int(settings.automation_regional_max_events),
-                "max_teams": int(settings.automation_regional_max_teams),
-            },
-        }
+        return regional_automation_status(season)
     except Exception as exc:
-        return {
-            "ok": False,
-            "season": season,
-            "detail": str(exc),
-        }
+        return {"ok": False, "season": season, "detail": str(exc)}
 
 
 def _ops_metrics_payload(db: Session, sample_days: int) -> dict[str, Any]:
@@ -338,7 +280,7 @@ def _security_alerts(signals: dict[str, Any]) -> list[dict[str, Any]]:
 @router.get("/ops/dashboard")
 def get_ops_dashboard(
     request: Request,
-    sample_days: int = Query(default=int(settings.ops_metrics_sample_days), ge=1, le=90),
+    sample_days: int = Query(default=settings.ops_metrics_sample_days, ge=1, le=90),
     db: Session = Depends(get_db),
 ):
     require_admin_access(request, "Ops dashboard")

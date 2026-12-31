@@ -2,6 +2,7 @@ import type { EventScheduleItem, EventTeamLiveFormEntry } from '../api';
 import { normalizeKey, teamDisplayNumber, teamLabel } from '../utils/keys';
 import { matchHasScores, matchWinner } from '../utils/matchStatus';
 import { TeamFormStrip } from './TeamFormStrip';
+import { TeamButton } from './TeamButton';
 
 type AllianceTeamsProps = {
   match: EventScheduleItem;
@@ -24,13 +25,10 @@ export function AllianceTeams({ match, eventKey, liveStatus, onOpenTeam, look = 
       const teamKey = normalizeKey(team.team_key);
       const entry = liveStatus[teamKey] || null;
       return (
-        <button
+        <TeamButton
           key={team.team_key}
-          type="button"
           className={list ? 'fm-team-row' : 'center-team-chip'}
-          data-team-peek={teamKey}
-          data-team-peek-event={eventKey}
-          onClick={() => onOpenTeam(team.team_key)}
+          teamKey={team.team_key} eventKey={eventKey} onOpen={onOpenTeam}
           title={`View Team ${teamDisplayNumber(team)}`}
         >
           <span className={list ? 'fm-team-name' : undefined}>{teamLabel(team)}</span>
@@ -38,7 +36,7 @@ export function AllianceTeams({ match, eventKey, liveStatus, onOpenTeam, look = 
             {entry?.is_live ? <i className="center-live-dot" aria-hidden="true" /> : null}
             <TeamFormStrip entry={entry} />
           </span>
-        </button>
+        </TeamButton>
       );
     });
     if (list) {

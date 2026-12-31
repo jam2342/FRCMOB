@@ -20,9 +20,6 @@ import { useMobileLayout } from '../hooks/useMobileLayout';
 import { Table, type TableColumn } from '../components/ui/primitives';
 import styles from './ExportPage.module.css';
 
-/* "Top Strength" used to be gated on !isMobile, but the page redirects to
-   /events below the mobile breakpoint (see the guard in the component), so the
-   condition could never be false. One column list. */
 const RATINGS_PREVIEW_COLUMNS: TableColumn<EventTeamRatingItem>[] = [
   { key: 'rank', label: '#', numeric: true, render: (_row, index) => index + 1 },
   {
@@ -45,12 +42,11 @@ const RATINGS_PREVIEW_COLUMNS: TableColumn<EventTeamRatingItem>[] = [
   {
     key: 'strength',
     label: 'Top Strength',
-    render: (row) => <span className={styles.strengthCell}>{row.pros?.[0]?.label ? plainSignalLabel(row.pros[0].label) : '—'}</span>,
+    render: (row) => <span className={styles.strengthCell}>{row.pros?.[0]?.label ?? '—'}</span>,
   },
 ];
 import { downloadCsv } from '../utils/csvExport';
 import { metric, pct } from './centerUtils';
-import { plainSignalLabel } from './teamCenterOfficial';
 import { useWorkspace } from '../features/workspace/useWorkspace';
 import { normalizeNoteTags } from '../features/scoutNotes/noteTags';
 import { messageOf } from '../utils/messageOf';
