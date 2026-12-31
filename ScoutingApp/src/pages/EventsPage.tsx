@@ -369,7 +369,6 @@ function buildFallbackTeamsFromSchedule(matches: EventScheduleItem[]): EventTeam
       country: null,
       history_count: 0,
       averages: null,
-      previous_games: [],
     }));
 }
 

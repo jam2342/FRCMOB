@@ -1,5 +1,6 @@
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from functools import partial
+import random
 
 import numpy as np
 import pytest
@@ -9,7 +10,7 @@ from app.core.config import settings
 from app.db import models
 from app.services import seasons
 from app.services.ratings import calibrations as layers, constants, gradual_rehearsal as g, state_fitting as state, state_serving as serving
-from app.services.ratings import team_model_service as service, weekly_rehearsal as w
+from app.services.ratings import run_history, team_model_service as service, weekly_rehearsal as w
 from app.services.ratings.state_bootstrap import build_bootstrap
 from tests.test_weekly_rehearsal import PARAMS, data
 
@@ -107,3 +108,43 @@ def test_dispatch_falls_back_only_for_legacy_seasons_and_refuses_unrated_state_s
     monkeypatch.setattr(settings, "rating_state_serving_enabled", False)
     with Session(engine) as db:
         assert serving.active_version(db, 2024) is None
+
+
+def test_a_resumed_state_run_is_exactly_a_replay_from_the_start(rehearsed, monkeypatch):
+    # Results that post in any order: each build with a history equals one without, and
+    # replays only the matches after the first change.
+    engine, run = rehearsed
+    serve(monkeypatch)
+    monkeypatch.setattr(run_history, "CHECKPOINT_GAP", 6)
+    applied = [j["fit"]["id"] for j in run["jobs"] if j.get("applied")]
+    with Session(engine) as db:
+        point(db, applied[-1])
+        row = serving.active_version(db, 2024)
+        inputs, skipped = serving.load_inputs(db, 2024, 10**10, serving.resolve(db, row)[2].params["context"])
+        results = inputs.research.season.results
+        observed = []
+        observe = serving.ServingAdapter.observe
+        monkeypatch.setattr(serving.ServingAdapter, "observe", lambda model, result: (observed.append(result), observe(model, result))[1])
+
+        def build(known, history=None):
+            chosen = [r for i, r in enumerate(results) if i in known]
+            some = replace(inputs, research=replace(inputs.research, season=replace(inputs.research.season, results=chosen)))
+            observed.clear()
+            with monkeypatch.context() as patched:
+                patched.setattr(serving, "load_inputs", lambda *args, **kwargs: (some, skipped))
+                return serving.build(db, 2024, row, now=10**10, history=history), len(observed)
+
+        def facts(built):
+            return (built.before_match, built.played_total, built.played_here, built.changes, built.first, built.model.history,
+                    {key: built.model.team_points(*key) for key in built.played_here}, serving.anchors(built))
+
+        rng = random.Random(3)
+        arrival = sorted(range(len(results)), key=lambda i: i + rng.uniform(0, 3))
+        history, known, replayed = run_history.RunHistory(), set(arrival[:len(results)//2]), []
+        build(known, history)
+        for index in arrival[len(results)//2:]:
+            known.add(index)
+            resumed, count = build(known, history)
+            replayed.append(count)
+            assert facts(resumed) == facts(build(known)[0])
+        assert max(replayed) <= 3*6 < len(results)

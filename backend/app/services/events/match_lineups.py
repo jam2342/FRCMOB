@@ -24,14 +24,15 @@ def write_match_lineups(db: Session, event_key: str, links: Iterable[tuple[str, 
             continue
         seen.add((link[0], link[1]))
         by_match[link[0]].append(link)
+    stored: dict[str, list[models.MatchTeam]] = defaultdict(list)
+    for row in db.query(models.MatchTeam).filter(models.MatchTeam.match_key.in_(by_match)):
+        stored[row.match_key].append(row)
     for match_key, rows in by_match.items():
         if {alliance for _, _, alliance, _ in rows} >= {"red", "blue"}:
             keep = {team_key for _, team_key, _, _ in rows}
-            (
-                db.query(models.MatchTeam)
-                .filter(models.MatchTeam.match_key == match_key, models.MatchTeam.team_key.notin_(keep))
-                .delete(synchronize_session=False)
-            )
+            for row in stored[match_key]:
+                if row.team_key not in keep:
+                    db.delete(row)
         for _, team_key, alliance, station in rows:
             db.merge(
                 models.MatchTeam(

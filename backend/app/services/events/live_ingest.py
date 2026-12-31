@@ -61,13 +61,13 @@ def events_in_play(db: Session, candidates: list[str], now: float) -> list[str]:
     return sorted(busy | {key for key in candidates if key not in with_matches})
 
 
-def _stored_results(db: Session, event_key: str) -> int:
-    return int(
-        db.query(func.count(models.MatchAllianceResult.match_key))
-        .filter(models.MatchAllianceResult.event_key == event_key)
-        .scalar()
-        or 0
+def _stored_results(db: Session, event_key: str) -> tuple[int, datetime | None]:
+    # updated_at moves only when a row really changes, so a corrected score counts too.
+    result = models.MatchAllianceResult
+    count, latest = (
+        db.query(func.count(result.match_key), func.max(result.updated_at)).filter(result.event_key == event_key).one()
     )
+    return int(count), latest
 
 
 def ingest_events_in_play(db: Session, tba: Any, *, now: float | None = None, max_events: int | None = None) -> dict[str, Any]:
@@ -89,7 +89,7 @@ def ingest_events_in_play(db: Session, tba: Any, *, now: float | None = None, ma
         if _stored_results(db, event_key) != before:
             changed.append(event_key)
 
-    # Ratings only for events that gained results: the first rebuild replays the season
+    # Ratings only for events whose results changed: the first rebuild replays the season
     # (~25 s on the VM), the rest reuse it (~1.5 s each).
     rebuilt = []
     for event_key in changed:

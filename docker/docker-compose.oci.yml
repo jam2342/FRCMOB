@@ -2,7 +2,7 @@ services:
   # Postgres and Redis live on the VM, next to the app: the managed ones were in
   # us-east-1, ~58 ms (Postgres) and ~81 ms (Redis) per round trip from Phoenix,
   # which made every query-heavy page slow. Neither is published outside the
-  # compose network. Neon stays the off-site copy (docker/backup_database.sh).
+  # compose network. Neon stays an off-site copy (docker/backup_database.sh).
   postgres:
     image: postgres:17
     container_name: scouting-postgres
@@ -77,6 +77,12 @@ services:
         soft: 65536
         hard: 65536
     restart: unless-stopped
+    # Docker's default keeps one log file per container and never trims it.
+    logging:
+      driver: json-file
+      options:
+        max-size: 20m
+        max-file: "5"
     volumes:
       - backend_media:/app/media
     healthcheck:

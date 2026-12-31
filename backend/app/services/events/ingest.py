@@ -173,44 +173,52 @@ def compute_team_fuel_weight_priors(
         if prior > 0.0
     }
 
-def clear_existing_score_breakdown_rows(
-    db: Session,
-    event_key: str,
-) -> int:
-    # Remove existing TBA score breakdown analysis runs for an event.
-    stale_run_ids = [
-        int(run_id)
-        for run_id, in (
-            db.query(models.AnalysisRun.id)
-            .join(models.Match, models.Match.match_key == models.AnalysisRun.match_key)
-            .filter(
-                models.Match.event_key == event_key,
-                models.AnalysisRun.version.in_(("tba_score_breakdown_v1", TBA_SCOREBREAKDOWN_RUN_VERSION)),
-                models.AnalysisRun.run_kind == RUN_KIND_OFFICIAL_TRUTH,
-            )
-            .all()
-        )
-    ]
-    if not stale_run_ids:
-        return 0
-
-    db.query(models.MatchEvent).filter(
-        models.MatchEvent.analysis_run_id.in_(stale_run_ids)
-    ).delete(synchronize_session=False)
-    db.query(models.RobotTrack).filter(
-        models.RobotTrack.analysis_run_id.in_(stale_run_ids)
-    ).delete(synchronize_session=False)
-    db.query(models.TeamMatchFinding).filter(
-        models.TeamMatchFinding.analysis_run_id.in_(stale_run_ids)
-    ).delete(synchronize_session=False)
-    db.query(models.AnalysisRunContext).filter(
-        models.AnalysisRunContext.run_id.in_(stale_run_ids)
-    ).delete(synchronize_session=False)
-    db.query(models.AnalysisRun).filter(
-        models.AnalysisRun.id.in_(stale_run_ids)
-    ).delete(synchronize_session=False)
+def _delete_truth_runs(db: Session, run_ids: list[int]) -> None:
+    if not run_ids:
+        return
+    for model, column in (
+        (models.MatchEvent, models.MatchEvent.analysis_run_id),
+        (models.RobotTrack, models.RobotTrack.analysis_run_id),
+        (models.TeamMatchFinding, models.TeamMatchFinding.analysis_run_id),
+        (models.AnalysisRunContext, models.AnalysisRunContext.run_id),
+        (models.AnalysisRun, models.AnalysisRun.id),
+    ):
+        db.query(model).filter(column.in_(run_ids)).delete(synchronize_session=False)
     db.flush()
-    return len(stale_run_ids)
+
+
+FINDING_FIELDS = (
+    "team_key", "alliance", "station", "source", "fuel_scoring_rate", "cycle_time_sec", "auto_contribution",
+    "climb_success_prob", "defensive_engagement_sec", "reliability_score", "summary",
+)
+
+
+def _stored_truth(db: Session, event_key: str) -> tuple[dict[str, list[int]], dict[int, dict[str, dict[str, Any]]]]:
+    # The event's official runs: match_key -> run ids, and run id -> team_key -> finding values.
+    # A run from the retired v1 parser counts as having no findings, so it's always rewritten.
+    runs_by_match: dict[str, list[int]] = defaultdict(list)
+    findings_by_run: dict[int, dict[str, dict[str, Any]]] = {}
+    current = []
+    for run_id, match_key, version in (
+        db.query(models.AnalysisRun.id, models.AnalysisRun.match_key, models.AnalysisRun.version)
+        .join(models.Match, models.Match.match_key == models.AnalysisRun.match_key)
+        .filter(
+            models.Match.event_key == event_key,
+            models.AnalysisRun.version.in_(("tba_score_breakdown_v1", TBA_SCOREBREAKDOWN_RUN_VERSION)),
+            models.AnalysisRun.run_kind == RUN_KIND_OFFICIAL_TRUTH,
+        )
+    ):
+        runs_by_match[match_key].append(run_id)
+        findings_by_run[run_id] = {}
+        if version == TBA_SCOREBREAKDOWN_RUN_VERSION:
+            current.append(run_id)
+    finding = models.TeamMatchFinding
+    for run_id, *values in db.query(
+        finding.analysis_run_id, *(getattr(finding, name) for name in FINDING_FIELDS)
+    ).filter(finding.analysis_run_id.in_(current)):
+        row = dict(zip(FINDING_FIELDS, values))
+        findings_by_run[run_id][row["team_key"]] = row
+    return runs_by_match, findings_by_run
 
 def upsert_score_breakdown_truth(
     db: Session,
@@ -220,14 +228,14 @@ def upsert_score_breakdown_truth(
     matches: list[dict],
     auto_fuel_copr_by_team: dict[str, float] | None = None,
 ) -> dict[str, int]:
-    # Parse TBA score breakdowns into finding rows.
+    # Parse TBA score breakdowns into finding rows, and write the matches whose rows changed:
+    # this runs every few minutes for each event in play, and most times nothing has.
     require_known_season_rules(
         season_year,
         feature="event score-breakdown ingestion",
     )
     context = _truth_context()
     phases = context["phases"]
-    auto_end_sec = float(phases["auto_sec"])
     teleop_sec = max(1.0, float(phases["teleop_sec"]))
     if int(season_year) == REBUILT_SEASON_YEAR:
         teleop_sec = max(
@@ -237,9 +245,6 @@ def upsert_score_breakdown_truth(
                 or _rebuilt_active_hub_duration_sec(phases, include_post_deactivate_grace=True)
             ),
         )
-    total_sec = max(auto_end_sec, float(phases["total_sec"]))
-    endgame_start_sec = max(auto_end_sec, total_sec - float(phases["endgame_sec"]))
-    cleared_runs = clear_existing_score_breakdown_rows(db, event_key)
 
     # Only usable non-official evidence stands in for the official row. A rejected
     # finding (e.g. legacy video marked ratings_eligible=false) used to block it, so the
@@ -265,10 +270,11 @@ def upsert_score_breakdown_truth(
 
     inserted_runs = 0
     inserted_findings = 0
-    inserted_events = 0
+    unchanged_matches = 0
     skipped_due_existing_findings = 0
     parsed_matches = 0
     matched_rows = 0
+    wanted: dict[str, dict[str, dict[str, Any]]] = {}
     all_match_team_keys: set[str] = set()
     for match in matches:
         alliances = match.get("alliances")
@@ -308,7 +314,6 @@ def upsert_score_breakdown_truth(
             continue
         parsed_matches += 1
 
-        run_row: models.AnalysisRun | None = None
         for row in truth_rows:
             team_key = str(row.get("team_key") or "")
             alliance = str(row.get("alliance") or "")
@@ -326,26 +331,6 @@ def upsert_score_breakdown_truth(
             teleop_score_count = _as_float(row.get("teleop_score_count"))
             climb_points = max(0.0, float(_as_float(row.get("climb_points")) or 0.0))
             climb_success = bool(row.get("climb_success"))
-
-            if run_row is None:
-                run_row = models.AnalysisRun(
-                    match_key=match_key,
-                    version=TBA_SCOREBREAKDOWN_RUN_VERSION,
-                    run_kind=RUN_KIND_OFFICIAL_TRUTH,
-                    status="completed",
-                )
-                db.add(run_row)
-                db.flush()
-                db.add(
-                    models.AnalysisRunContext(
-                        run_id=run_row.id,
-                        match_key=match_key,
-                        event_key=event_key,
-                        analysis_version=TBA_SCOREBREAKDOWN_RUN_VERSION,
-                        params_hash=TBA_SCOREBREAKDOWN_RUN_VERSION,
-                    )
-                )
-                inserted_runs += 1
 
             # A published zero is a known zero (a shutout counts in averages); only an
             # absent breakdown field is missing.
@@ -367,127 +352,84 @@ def upsert_score_breakdown_truth(
             )
             climb_success_prob = 1.0 if climb_success else (0.35 if climb_points > 0.0 else 0.0)
             status_payload = row.get("status") if isinstance(row.get("status"), dict) else {}
-            db.add(
-                models.TeamMatchFinding(
-                    analysis_run_id=run_row.id,
-                    match_key=match_key,
-                    event_key=event_key,
-                    team_key=team_key,
-                    alliance=alliance,
-                    station=station or None,
-                    source=TBA_SCOREBREAKDOWN_SOURCE,
-                    fuel_scoring_rate=round(float(fuel_scoring_rate), 4) if fuel_scoring_rate is not None else None,
-                    cycle_time_sec=None,
-                    auto_contribution=round(auto_points, 4) if auto_points is not None else None,
-                    climb_success_prob=round(climb_success_prob, 4),
-                    defensive_engagement_sec=None,
-                    reliability_score=None,
-                    summary={
-                        "source": TBA_SCOREBREAKDOWN_SOURCE,
-                        "official_score_breakdown": True,
-                        "red_score": red_score if isinstance(red_score, int) else None,
-                        "blue_score": blue_score if isinstance(blue_score, int) else None,
-                        "season_year": season_year,
-                        "status": status_payload,
-                        "cycle_time_source": "unknown_from_alliance_breakdown",
-                    },
-                )
-            )
-            inserted_findings += 1
+            wanted.setdefault(match_key, {})[team_key] = {
+                "team_key": team_key,
+                "alliance": alliance,
+                "station": station or None,
+                "source": TBA_SCOREBREAKDOWN_SOURCE,
+                "fuel_scoring_rate": round(float(fuel_scoring_rate), 4) if fuel_scoring_rate is not None else None,
+                "cycle_time_sec": None,
+                "auto_contribution": round(auto_points, 4) if auto_points is not None else None,
+                "climb_success_prob": round(climb_success_prob, 4),
+                "defensive_engagement_sec": None,
+                "reliability_score": None,
+                "summary": {
+                    "source": TBA_SCOREBREAKDOWN_SOURCE,
+                    "official_score_breakdown": True,
+                    "red_score": red_score if isinstance(red_score, int) else None,
+                    "blue_score": blue_score if isinstance(blue_score, int) else None,
+                    "season_year": season_year,
+                    "status": status_payload,
+                    "cycle_time_source": "unknown_from_alliance_breakdown",
+                },
+            }
             matched_rows += 1
 
-            if auto_points is not None and auto_points > 0.0:
-                db.add(
-                    models.MatchEvent(
-                        analysis_run_id=run_row.id,
-                        match_key=match_key,
-                        event_key=event_key,
-                        team_key=team_key,
-                        track_id=None,
-                        frame_index=None,
-                        time_sec=min(total_sec, auto_end_sec),
-                        event_type="auto_points_scored",
-                        confidence=0.65 if status_payload.get("auto_allocation") == "event_auto_fuel_copr" else 0.99,
-                        field_x=None,
-                        field_y=None,
-                        meta={
-                            "source": TBA_SCOREBREAKDOWN_SOURCE,
-                            (
-                                "official_points"
-                                if status_payload.get("auto_allocation") == "no_hub_fuel"
-                                else "estimated_points"
-                            ): round(auto_points, 4),
-                            "allocation": status_payload.get("auto_allocation"),
-                            "season_year": season_year,
-                        },
-                    )
-                )
-                inserted_events += 1
-
-            if scoring_proxy is not None and float(scoring_proxy) > 0.0:
-                db.add(
-                    models.MatchEvent(
-                        analysis_run_id=run_row.id,
-                        match_key=match_key,
-                        event_key=event_key,
-                        team_key=team_key,
-                        track_id=None,
-                        frame_index=None,
-                        time_sec=min(total_sec, auto_end_sec + (0.5 * teleop_sec)),
-                        event_type="teleop_fuel_score_success",
-                        confidence=0.98,
-                        field_x=None,
-                        field_y=None,
-                        meta={
-                            "source": TBA_SCOREBREAKDOWN_SOURCE,
-                            "count_estimate": round(float(scoring_proxy), 4),
-                            "official_points": round(teleop_points, 4),
-                            "season_year": season_year,
-                        },
-                    )
-                )
-                inserted_events += 1
-
-            if climb_points > 0.0 or climb_success:
-                db.add(
-                    models.MatchEvent(
-                        analysis_run_id=run_row.id,
-                        match_key=match_key,
-                        event_key=event_key,
-                        team_key=team_key,
-                        track_id=None,
-                        frame_index=None,
-                        time_sec=min(total_sec, endgame_start_sec + 5.0),
-                        event_type="climb_success" if climb_success else "climb_attempt",
-                        confidence=0.98,
-                        field_x=None,
-                        field_y=None,
-                        meta={
-                            "source": TBA_SCOREBREAKDOWN_SOURCE,
-                            "official_points": round(climb_points, 4),
-                            "status": status_payload,
-                            "season_year": season_year,
-                        },
-                    )
-                )
-                inserted_events += 1
+    runs_by_match, findings_by_run = _stored_truth(db, event_key)
+    stale_run_ids: list[int] = []
+    changed: set[str] = set()
+    for match_key in runs_by_match.keys() | wanted.keys():
+        run_ids = runs_by_match.get(match_key, [])
+        if len(run_ids) == 1 and findings_by_run[run_ids[0]] == wanted.get(match_key):
+            unchanged_matches += 1
+            continue
+        stale_run_ids += run_ids
+        if match_key in wanted:
+            changed.add(match_key)
+    _delete_truth_runs(db, stale_run_ids)
+    new_runs = {
+        match_key: models.AnalysisRun(
+            match_key=match_key,
+            version=TBA_SCOREBREAKDOWN_RUN_VERSION,
+            run_kind=RUN_KIND_OFFICIAL_TRUTH,
+            status="completed",
+        )
+        for match_key in wanted
+        if match_key in changed
+    }
+    db.add_all(new_runs.values())
+    db.flush()
+    for match_key, run_row in new_runs.items():
+        db.add(
+            models.AnalysisRunContext(
+                run_id=run_row.id,
+                match_key=match_key,
+                event_key=event_key,
+                analysis_version=TBA_SCOREBREAKDOWN_RUN_VERSION,
+                params_hash=TBA_SCOREBREAKDOWN_RUN_VERSION,
+            )
+        )
+        for values in wanted[match_key].values():
+            db.add(models.TeamMatchFinding(analysis_run_id=run_row.id, match_key=match_key, event_key=event_key, **values))
+            inserted_findings += 1
+        inserted_runs += 1
 
     if inserted_runs > 0:
         logger.info(
-            "event_ingest.score_breakdown_truth event=%s runs=%s findings=%s events=%s skipped_existing=%s",
+            "event_ingest.score_breakdown_truth event=%s runs=%s findings=%s unchanged=%s skipped_existing=%s",
             event_key,
             inserted_runs,
             inserted_findings,
-            inserted_events,
+            unchanged_matches,
             skipped_due_existing_findings,
         )
     return {
-        "cleared_runs": int(cleared_runs),
+        "cleared_runs": len(stale_run_ids),
         "parsed_matches": int(parsed_matches),
         "matched_rows": int(matched_rows),
+        "unchanged_matches": int(unchanged_matches),
         "inserted_runs": int(inserted_runs),
         "inserted_findings": int(inserted_findings),
-        "inserted_events": int(inserted_events),
         "skipped_due_existing_findings": int(skipped_due_existing_findings),
     }
 
@@ -514,6 +456,8 @@ def upsert_event_team_stats_from_tba(
         return 0, "empty"
 
     upserts = 0
+    # merge() finds rows that are already loaded; otherwise it queries for each one.
+    _stored = db.query(models.EventTeamStat).filter(models.EventTeamStat.event_key == event_key).all()
     for team_key in all_team_keys:
         if not isinstance(team_key, str) or not team_key:
             continue
@@ -579,6 +523,11 @@ def ingest_event(
     db.flush()
 
     all_event_team_keys = team_keys_from_event | extra_team_keys
+    # Loaded so the merges below find them without a query each.
+    _stored = (
+        db.query(models.EventTeam).filter(models.EventTeam.event_key == event_key).all(),
+        db.query(models.Match).filter(models.Match.event_key == event_key).all(),
+    )
     for team_key in all_event_team_keys:
         db.merge(models.EventTeam(event_key=event_key, team_key=team_key))
     db.flush()

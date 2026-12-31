@@ -36,6 +36,10 @@
     padding: 0 !important;
   }
 
+  .ps-content::before {
+    display: none !important;
+  }
+
   /* Cards: flatten to bordered black-on-white blocks that don't split. */
   .surface-card,
   .center-kpi-card,

@@ -2,7 +2,6 @@ from collections import defaultdict
 import logging
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
-from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.core.security import require_admin_access, require_write_access
@@ -17,7 +16,6 @@ from app.services.scouting_rooms.helpers import (
     compute_averages,
     compute_climb_sources,
     dedupe_finding_rows_by_match,
-    infer_climb_from_match_events,
     serialize_finding,
     serialize_rating_row,
 )
@@ -139,7 +137,6 @@ def get_team_breakdown(
     team_key: str,
     event_key: str | None = None,
     match_limit: int = RECENT_STATS_MATCH_WINDOW,
-    event_limit: int = 400,
     track_limit: int = 800,
     db: Session = Depends(get_db),
 ):
@@ -149,7 +146,6 @@ def get_team_breakdown(
     season_scope = _resolve_team_season_scope(db, team_key, event_key=event_key)
 
     capped_match_limit = max(RECENT_STATS_MATCH_WINDOW, min(match_limit, 100))
-    capped_event_limit = max(50, min(event_limit, 2000))
     capped_track_limit = max(50, min(track_limit, 4000))
 
     def in_scope(query, column):
@@ -177,24 +173,6 @@ def get_team_breakdown(
     )[:capped_match_limit]
     findings = [row[0] for row in metric_rows]
 
-    match_events = (
-        in_scope(db.query(models.MatchEvent).filter(models.MatchEvent.team_key == team_key), models.MatchEvent.event_key)
-        .order_by(models.MatchEvent.time_sec.desc(), models.MatchEvent.id.desc())
-        .limit(capped_event_limit)
-        .all()
-    )
-    event_type_counts_rows = (
-        in_scope(
-            db.query(models.MatchEvent.event_type, func.count(models.MatchEvent.id)).filter(
-                models.MatchEvent.team_key == team_key
-            ),
-            models.MatchEvent.event_key,
-        )
-        .group_by(models.MatchEvent.event_type)
-        .order_by(func.count(models.MatchEvent.id).desc(), models.MatchEvent.event_type.asc())
-        .all()
-    )
-
     # Positions come only from phone recordings an operator accepted: the best one per
     # match, the same pick the heat map and Attack vs Defense use (Auto Paths).
     recorded_matches = [
@@ -218,7 +196,6 @@ def get_team_breakdown(
         .all()
     ) if chosen_runs else []
 
-    climb_fallback_by_match = infer_climb_from_match_events(match_events)
     return {
         "ok": True,
         "team": {
@@ -229,18 +206,8 @@ def get_team_breakdown(
         "event_key": event_key,
         "season_scope": season_scope,
         "matches_analyzed": len(findings),
-        "averages": compute_averages(
-            findings,
-            climb_fallback_by_match=climb_fallback_by_match,
-        ),
-        "climb_sources": compute_climb_sources(
-            findings,
-            climb_fallback_by_match=climb_fallback_by_match,
-        ),
-        "event_type_counts": [
-            {"event_type": event_type, "count": count}
-            for event_type, count in event_type_counts_rows
-        ],
+        "averages": compute_averages(findings),
+        "climb_sources": compute_climb_sources(findings),
         "recent_matches": [
             {
                 **serialize_finding(finding, match_time),
@@ -305,22 +272,6 @@ def get_event_team_histories(
             refresh_error_detail = refresh_error
 
     team_keys = [event_team.team_key for event_team, *_ in team_rows]
-    climb_events_by_team_match: dict[tuple[str, str], list[models.MatchEvent]] = defaultdict(list)
-    if team_keys:
-        climb_events = (
-            db.query(models.MatchEvent)
-            .filter(
-                models.MatchEvent.event_key == normalized_event_key,
-                models.MatchEvent.team_key.in_(team_keys),
-                func.lower(models.MatchEvent.event_type).contains("climb"),
-            )
-            .all()
-        )
-        for event_row in climb_events:
-            if not event_row.team_key:
-                continue
-            climb_events_by_team_match[(event_row.team_key, event_row.match_key)].append(event_row)
-
     capped_history = max(RECENT_STATS_MATCH_WINDOW, min(history_limit, 30))
     fetch_limit = max(capped_history, min(capped_history * 3, 180))
     # One query for the whole roster: this ran one per team (40-75 per call, ~3 s
@@ -352,19 +303,7 @@ def get_event_team_histories(
         history_rows_for_metrics = dedupe_finding_rows_by_match(rows_by_team.get(event_team.team_key, []))[:capped_history]
 
         findings = [row[0] for row in history_rows_for_metrics]
-        climb_fallback_by_match: dict[str, float] = {}
-        for finding in findings:
-            key = (event_team.team_key, finding.match_key)
-            climb_events = climb_events_by_team_match.get(key) or []
-            if not climb_events:
-                continue
-            inferred = infer_climb_from_match_events(climb_events)
-            if finding.match_key in inferred:
-                climb_fallback_by_match[finding.match_key] = inferred[finding.match_key]
-        averages_payload = compute_averages(
-            findings,
-            climb_fallback_by_match=climb_fallback_by_match,
-        )
+        averages_payload = compute_averages(findings)
         teams_payload.append(
             {
                 "team_key": team.team_key,
@@ -375,10 +314,6 @@ def get_event_team_histories(
                 "country": country,
                 "history_count": len(history_rows_for_metrics),
                 "averages": averages_payload if isinstance(averages_payload, dict) else {},
-                "previous_games": [
-                    serialize_finding(finding, match_time)
-                    for finding, match_time in history_rows_for_metrics
-                ],
             }
         )
 

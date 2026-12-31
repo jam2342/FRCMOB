@@ -221,7 +221,6 @@ def _analysis_snapshot_from_breakdown(payload: dict[str, Any]) -> dict[str, Any]
         "estimated_averages": payload.get("estimated_averages"),
         "official_stats": payload.get("official_stats"),
         "metric_coverage": payload.get("metric_coverage"),
-        "event_type_counts": payload.get("event_type_counts") or [],
         "recent_matches": payload.get("recent_matches") or [],
     }
 
@@ -414,7 +413,6 @@ def _official_analysis_base(team_key: str, event_key: str | None) -> dict[str, A
         },
         "averages": None,
         "metric_coverage": {},
-        "event_type_counts": [],
         "recent_matches": [],
     }
 

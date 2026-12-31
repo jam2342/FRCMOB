@@ -447,17 +447,6 @@ function DataVizPageContent() {
     }));
   }, [breakdown]);
 
-  /* event type breakdown */
-  const eventTypeCounts = useMemo(() => {
-    if (!breakdown?.event_type_counts?.length) return [];
-    const sorted = [...breakdown.event_type_counts].sort((a, b) => b.count - a.count);
-    return sorted.slice(0, 10).map((e) => ({
-      label: e.event_type.replace(/_/g, ' '),
-      value: e.count,
-      color: undefined as string | undefined,
-    }));
-  }, [breakdown]);
-
   const maxRating = useMemo(() => {
     if (!ratings.length) return 100;
     return Math.max(...ratings.map((r) => r.rating_0_100), 100);
@@ -638,23 +627,6 @@ function DataVizPageContent() {
                       </div>
                     );
                   })}
-                </div>
-              </SurfaceCard>
-            )}
-
-            {/* Event Type Breakdown */}
-            {eventTypeCounts.length > 0 && (
-              <SurfaceCard
-                expandable
-                title="Event Type Breakdown"
-                collapsible
-              >
-                <div className="dviz-chart-container">
-                  <HBarChart
-                    items={eventTypeCounts}
-                    maxVal={eventTypeCounts[0]?.value ?? 1}
-                    width={500}
-                  />
                 </div>
               </SurfaceCard>
             )}

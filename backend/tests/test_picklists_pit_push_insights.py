@@ -409,8 +409,8 @@ class PushEndpointTests(_EndpointTestCase):
             db.commit()
             with mock.patch.object(sender, "push_configured", return_value=True), \
                     mock.patch.object(sender, "webpush", create=True) as webpush:
-                self.assertFalse(sender.send_web_push(db, foreign, {"title": "x"}))
-                self.assertTrue(sender.send_web_push(db, real, {"title": "x"}))
+                self.assertEqual(sender.send_web_push(db, foreign, {"title": "x"}), "rejected")
+                self.assertEqual(sender.send_web_push(db, real, {"title": "x"}), "sent")
             db.commit()
             self.assertEqual(webpush.call_count, 1)
             self.assertEqual(webpush.call_args.kwargs["timeout"], sender.PUSH_SEND_TIMEOUT_SEC)
@@ -429,7 +429,7 @@ class PushEndpointTests(_EndpointTestCase):
 
         fake_redis = mock.Mock(eval=count)
         with mock.patch.object(routes_push, "push_configured", return_value=True), \
-                mock.patch.object(routes_push, "send_web_push", return_value=True), \
+                mock.patch.object(routes_push, "send_web_push", return_value="sent"), \
                 mock.patch.object(routes_push, "get_cache", return_value=mock.Mock(redis_client=fake_redis)):
             codes = [
                 self.client.post("/push/test", json={"endpoint": payload["endpoint"]}).status_code

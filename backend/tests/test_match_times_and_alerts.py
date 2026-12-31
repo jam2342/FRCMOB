@@ -65,7 +65,7 @@ class MatchTimesAndAlertsTests(DBTestCase):
         with (
             patch.object(match_alerts, "push_configured", return_value=True),
             patch.object(match_alerts, "TBAClient", _TBA),
-            patch.object(match_alerts, "send_web_push", side_effect=lambda _db, _sub, body: sent.append(body) or True),
+            patch.object(match_alerts, "send_web_push", side_effect=lambda _db, _sub, body: sent.append(body) or "sent"),
         ):
             match_alerts.run_match_alert_tick(self.db)
         return sent
@@ -105,3 +105,82 @@ class MatchTimesAndAlertsTests(DBTestCase):
         self._seed(scheduled=now + 300)
         sent = self._tick([{"key": f"{EVENT}_qm1", "time": now + 300, "actual_time": now - 30}])
         self.assertEqual(sent, [])
+
+
+class AlertDeliveryTests(DBTestCase):
+    # Two events, one subscriber each, both teams playing in five minutes. Over any number
+    # of ticks a subscriber gets each alert exactly once.
+    def setUp(self) -> None:
+        super().setUp()
+        start = int(time.time()) + 300
+        for number, event in ((1, "2026aaa"), (2, "2026bbb")):
+            self.db.add(models.Event(event_key=event, name=event, year=2026))
+            self.db.add(models.Team(team_key=f"frc{number}", team_number=number))
+            self.db.flush()
+            self.db.add(models.Match(match_key=f"{event}_qm1", event_key=event, comp_level="qm", set_number=1,
+                                     match_number=1, time=start, predicted_time=start))
+            self.db.flush()
+            self.db.add(models.MatchTeam(match_key=f"{event}_qm1", team_key=f"frc{number}", event_key=event, alliance="red", station="r1"))
+            self.db.add(models.PushSubscription(endpoint=f"https://fcm.googleapis.com/{event}", keys={}, event_key=event,
+                                                team_keys=[f"frc{number}"], prefs={}, enabled=True, notified={}))
+        self.db.commit()
+
+    def _ticks(self, count: int, *, failing: str | None = None, outcomes=()) -> list[str]:
+        delivered: list[str] = []
+        planned = iter(outcomes)
+
+        class _TBA:
+            def event_matches(self, event_key):
+                if event_key == failing:
+                    raise RuntimeError("TBA answered 500")
+                return []
+
+        def send(_db, _sub, body):
+            outcome = next(planned, "sent")
+            if outcome == "sent":
+                delivered.append(body["tag"])
+            return outcome
+
+        with (
+            patch.object(match_alerts, "push_configured", return_value=True),
+            patch.object(match_alerts, "TBAClient", _TBA),
+            patch.object(match_alerts, "send_web_push", side_effect=send),
+        ):
+            for _ in range(count):
+                match_alerts.run_match_alert_tick(self.db)
+        return sorted(delivered)
+
+    BOTH = ["team:2026aaa_qm1:frc1", "team:2026bbb_qm1:frc2"]
+
+    def test_an_event_tba_cannot_answer_does_not_repeat_the_others_alerts(self):
+        for failing in ("2026aaa", "2026bbb"):
+            with self.subTest(failing=failing):
+                self.db.query(models.PushSubscription).update({"notified": {}})
+                self.db.commit()
+                self.assertEqual(self._ticks(4, failing=failing), self.BOTH)
+
+    def test_an_alert_the_push_service_could_not_take_is_sent_on_a_later_tick(self):
+        self.assertEqual(self._ticks(4, outcomes=["unavailable"] * 4), self.BOTH)
+
+    def test_a_refused_alert_is_not_sent_again(self):
+        self.assertEqual(self._ticks(4, outcomes=["rejected"]), self.BOTH[1:])
+
+    def test_only_refusals_count_toward_disabling_a_subscription(self):
+        from requests.exceptions import ConnectTimeout
+
+        from app.services.push import sender
+
+        def answer(status):
+            error = sender.WebPushException("no")
+            error.response = type("Response", (), {"status_code": status})()
+            return error
+
+        sub = self.db.query(models.PushSubscription).first()
+        for error, outcome, failures in (
+            (ConnectTimeout(), "unavailable", 0), (answer(503), "unavailable", 0), (answer(429), "unavailable", 0), (answer(403), "rejected", 1),
+        ):
+            with patch.object(sender, "push_configured", return_value=True), \
+                    patch.object(sender, "valid_subscription_keys", return_value=True), \
+                    patch.object(sender, "webpush", side_effect=error):
+                self.assertEqual(sender.send_web_push(self.db, sub, {}), outcome)
+            self.assertEqual(sub.failure_count, failures)

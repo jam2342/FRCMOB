@@ -29,27 +29,15 @@ class SchedulerContextTests(unittest.TestCase):
             setattr(scheduler.settings, key, value)
         super().tearDown()
 
-    def test_scheduled_job_lock_contention_yields_none_and_records_skip(self):
-        with patch.object(
-            scheduler,
-            "_acquire_distributed_job_lock",
-            return_value=(None, "scheduler:lock:demo", None),
-        ), patch.object(scheduler, "_release_distributed_job_lock") as release_lock:
-            with scheduler._scheduled_job("demo") as details:
+    def test_a_worker_that_does_not_get_the_job_neither_runs_nor_records_it(self):
+        with patch.object(scheduler, "_acquire_job_lock", return_value=(False, None)):
+            with scheduler._scheduled_job("demo", lock_ttl_sec=60) as details:
                 self.assertIsNone(details)
-
-        state = scheduler._JOB_RUNTIME_STATE_FALLBACK.get("demo") or {}
-        self.assertEqual(state.get("last_status"), "ok")
-        self.assertEqual(state.get("last_details"), {"status": "skipped_distributed_lock"})
-        release_lock.assert_not_called()
+        self.assertNotIn("demo", scheduler._JOB_RUNTIME_STATE_FALLBACK)
 
     def test_scheduled_job_records_public_details_only(self):
-        with patch.object(
-            scheduler,
-            "_acquire_distributed_job_lock",
-            return_value=(None, None, None),
-        ):
-            with scheduler._scheduled_job("demo") as details:
+        with patch.object(scheduler, "_acquire_job_lock", return_value=(True, None)):
+            with scheduler._scheduled_job("demo", lock_ttl_sec=60) as details:
                 self.assertIsInstance(details, dict)
                 details["processed"] = 3
                 details["_private"] = "ignored"

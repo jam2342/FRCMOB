@@ -74,9 +74,6 @@ export function breakdownFromIntel(
         }
       : {}),
     metric_coverage: (asRecord(analysis.metric_coverage) || {}) as TeamBreakdownResponse['metric_coverage'],
-    event_type_counts: Array.isArray(analysis.event_type_counts)
-      ? (analysis.event_type_counts as TeamBreakdownResponse['event_type_counts'])
-      : [],
     recent_matches: Array.isArray(analysis.recent_matches)
       ? (analysis.recent_matches as TeamBreakdownResponse['recent_matches'])
       : [],

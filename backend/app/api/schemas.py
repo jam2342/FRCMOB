@@ -258,7 +258,6 @@ class TeamHistory(BaseModel):
     country: str | None = None
     history_count: int = 0
     averages: dict[str, Any] = Field(default_factory=dict)
-    previous_games: list[dict[str, Any]] = Field(default_factory=list)
 
 class TeamsHistoryResponse(OkEnvelope):
     event_key: str

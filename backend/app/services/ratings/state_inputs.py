@@ -71,14 +71,20 @@ def results_digest(results):
                     r.blue_components.get("source_total_points",r.blue_points)) for r in results])
 
 
-def inputs_for(db, season, through, context, *, updated_before=None):
+def load_inputs(db, season, through, context, *, updated_before=None):
     results, skipped = load_results(db, season, through, updated_before=updated_before)
     rookies = sorted(t.lower() for (t,) in db.query(models.Team.team_key).filter(models.Team.rookie_year == season))
     first = results[0].card.time if results else 0
     research = ResearchSeason(Season(season, results, set(), {}))
     inputs = SeasonInputs(research, [(r.card.time-first)//604800 for r in results], [r.card.time for r in results],
                           dict(context["z_previous"]), set(rookies), context["previous_unit"], [])
-    fingerprint = digest({"results": [asdict(r) for r in results], "rookies": rookies, "context": context})
+    return inputs, skipped
+
+
+def inputs_for(db, season, through, context, *, updated_before=None):
+    inputs, skipped = load_inputs(db, season, through, context, updated_before=updated_before)
+    results = inputs.research.season.results
+    fingerprint = digest({"results": [asdict(r) for r in results], "rookies": sorted(inputs.rookies), "context": context})
     return inputs, fingerprint, skipped
 
 

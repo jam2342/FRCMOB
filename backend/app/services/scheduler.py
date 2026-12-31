@@ -4,7 +4,6 @@ import logging
 from datetime import datetime, timedelta, timezone
 import time
 from typing import Any, Generator
-import uuid
 
 from apscheduler.jobstores.base import ConflictingIdError
 from apscheduler.schedulers.background import BackgroundScheduler
@@ -17,6 +16,7 @@ from app.services.auto_scout.backfill import backfill_missing_auto_scout_drafts
 from app.services.intel.snapshots import refresh_hot_intel_snapshots
 from app.services.push.match_alerts import run_match_alert_tick
 from app.services.push.sender import push_configured
+from app.services.redis_lock import RedisLock
 from app.services.scouting_rooms.maintenance import cleanup_inactive_scouting_rooms
 from app.services.utils import as_utc
 from app.services.workspace_limits import delete_abandoned_empty_workspaces
@@ -186,64 +186,44 @@ def _distributed_lock_key(job_key: str) -> str:
         prefix = f"{prefix}:"
     return f"{prefix}{job_key}"
 
-def _distributed_lock_ttl(resolved_ttl_sec: int | None = None) -> int:
-    default_ttl = max(60, settings.scheduler_distributed_lock_ttl_sec)
-    if resolved_ttl_sec is None:
-        return default_ttl
-    return max(60, int(resolved_ttl_sec))
+def _claim_interval(conn: redis.Redis, job_key: str, every_sec: float) -> str | None:
+    # Every worker has its own timer, so without this each one runs the job once per
+    # interval. The first to tick takes the interval; the rest see it's done. It ends a
+    # little early so the same worker's next tick never finds its own claim.
+    key = f"{_distributed_lock_key(job_key)}:interval"
+    return key if conn.set(key, "1", nx=True, px=max(1, int(every_sec * 900))) else None
 
-def _acquire_distributed_job_lock(
-    job_key: str,
-    *,
-    ttl_sec: int | None = None,
-) -> tuple[redis.Redis | None, str | None, str | None]:
+def _acquire_job_lock(job_key: str, *, max_hold_sec: float, every_sec: float | None) -> tuple[bool, RedisLock | None]:
+    # (whether this worker runs the job now, the lock to release afterwards).
     if not settings.scheduler_distributed_lock_enabled:
-        return None, None, None
-
-    lock_key = _distributed_lock_key(job_key)
-    token = uuid.uuid4().hex
-    resolved_ttl = _distributed_lock_ttl(ttl_sec)
+        return True, None
+    conn = _runtime_metrics_redis()
+    if conn is None:
+        return True, None
     try:
-        redis_conn = redis.from_url(settings.redis_url)
-        acquired = bool(redis_conn.set(lock_key, token, nx=True, ex=resolved_ttl))
-    except (redis.RedisError, ValueError, TypeError) as exc:
-        # Degrade gracefully if Redis is unavailable.
-        logger.warning(
-            "scheduler lock degraded job=%s reason=redis_unavailable error=%s",
-            job_key,
-            exc,
-        )
-        return None, None, None
-    if not acquired:
-        return redis_conn, lock_key, None
-    return redis_conn, lock_key, token
-
-def _release_distributed_job_lock(
-    redis_conn: redis.Redis | None,
-    lock_key: str | None,
-    token: str | None,
-) -> None:
-    if redis_conn is None or not lock_key or not token:
-        return
-    try:
-        current = redis_conn.get(lock_key)
-        current_token = (
-            current.decode("utf-8", errors="ignore")
-            if isinstance(current, bytes)
-            else str(current or "")
-        )
-        if current_token == token:
-            redis_conn.delete(lock_key)
-    except redis.RedisError:
-        logger.debug("scheduler lock release skipped key=%s", lock_key, exc_info=True)
+        claim = None
+        if every_sec is not None:
+            claim = _claim_interval(conn, job_key, every_sec)
+            if claim is None:
+                return False, None
+        lock = RedisLock(conn, _distributed_lock_key(job_key), max_hold_sec=max(60.0, max_hold_sec))
+        if lock.acquire():
+            return True, lock
+        # The previous run is still going: leave the interval for the next tick to take.
+        if claim is not None:
+            conn.delete(claim)
+        return False, None
+    except redis.RedisError as exc:
+        logger.warning("scheduler lock degraded job=%s reason=redis_unavailable error=%s", job_key, exc)
+        return True, None
 
 @contextlib.contextmanager
 def _scheduled_job(
     job_key: str,
     *,
-    lock_ttl_sec: int | None = None,
+    lock_ttl_sec: float,
+    every_sec: float | None = None,
     use_db: bool = False,
-    quiet_skip: bool = False,
 ) -> Generator[dict[str, Any] | None, None, None]:
     # Context manager that wraps the lock/record/log boilerplate for scheduled jobs.
     #
@@ -253,18 +233,14 @@ def _scheduled_job(
     #
     # If ``use_db`` is True a ``SessionLocal`` session is created, stored in
     # ``details["_db"]``, and cleaned up on exit.
+    #
+    # ``lock_ttl_sec`` is the longest a run may hold the lock. ``every_sec`` is the job's
+    # interval, so it runs once per interval whatever the number of workers; leave it out
+    # for a job that decides for itself whether it's due.
     started_perf = time.perf_counter()
-    lock_conn, lock_key, lock_token = _acquire_distributed_job_lock(
-        job_key, ttl_sec=lock_ttl_sec,
-    )
-    if lock_key and not lock_token:
-        _record_job_runtime(
-            job_key, started_perf=started_perf, ok=True,
-            details={"status": "skipped_distributed_lock"},
-        )
-        # Jobs that tick every few seconds skip on one worker almost every time; at info
-        # that was thousands of log lines a day.
-        (logger.debug if quiet_skip else logger.info)("%s skipped due to active distributed lock", job_key)
+    mine, lock = _acquire_job_lock(job_key, max_hold_sec=lock_ttl_sec, every_sec=every_sec)
+    if not mine:
+        # Another worker has it. Not recorded: counting skips as runs hid how often jobs ran.
         yield None
         return
 
@@ -285,7 +261,11 @@ def _scheduled_job(
         if db is not None:
             db.rollback()
             db.close()
-        _release_distributed_job_lock(lock_conn, lock_key, lock_token)
+        if lock is not None:
+            try:
+                lock.release()
+            except redis.RedisError:
+                logger.debug("scheduler lock release skipped job=%s", job_key, exc_info=True)
 
 def start_scheduler() -> None:
     scheduler = get_scheduler()
@@ -476,7 +456,7 @@ def stop_scheduler() -> None:
 
 def _scheduled_cleanup_inactive_scouting_rooms() -> None:
     interval_minutes = max(15, settings.scouting_rooms_cleanup_interval_minutes)
-    with _scheduled_job("cleanup_inactive_scouting_rooms", lock_ttl_sec=max(120, interval_minutes * 120)) as details:
+    with _scheduled_job("cleanup_inactive_scouting_rooms", lock_ttl_sec=max(120, interval_minutes * 120), every_sec=interval_minutes * 60) as details:
         if details is None:
             return
         result = cleanup_inactive_scouting_rooms()
@@ -499,7 +479,7 @@ def _scheduled_live_results_signal() -> None:
     from app.api.routes_matches import refresh_watched_live_results
 
     interval_sec = max(2, settings.live_results_signal_interval_sec)
-    with _scheduled_job("live_results_signal", lock_ttl_sec=max(30, interval_sec * 6), quiet_skip=True) as details:
+    with _scheduled_job("live_results_signal", lock_ttl_sec=max(30, interval_sec * 6), every_sec=interval_sec) as details:
         if details is None:
             return
         details["events"] = refresh_watched_live_results()
@@ -510,6 +490,7 @@ def _scheduled_push_match_alerts() -> None:
     with _scheduled_job(
         "push_match_alerts",
         lock_ttl_sec=max(60, interval_sec * 3),
+        every_sec=interval_sec,
         use_db=True,
     ) as details:
         if details is None:
@@ -524,7 +505,7 @@ def _scheduled_push_match_alerts() -> None:
 
 def _scheduled_refresh_intel_snapshots() -> None:
     interval_minutes = max(1, settings.intel_snapshot_refresh_interval_minutes)
-    with _scheduled_job("refresh_intel_snapshots", lock_ttl_sec=max(120, interval_minutes * 120)) as details:
+    with _scheduled_job("refresh_intel_snapshots", lock_ttl_sec=max(120, interval_minutes * 120), every_sec=interval_minutes * 60) as details:
         if details is None:
             return
         logger.info("Starting scheduled intel snapshot refresh")
@@ -547,7 +528,7 @@ def _scheduled_refresh_intel_snapshots() -> None:
         )
 
 def _scheduled_cleanup_empty_workspaces() -> None:
-    with _scheduled_job("cleanup_empty_workspaces", lock_ttl_sec=3600, use_db=True) as details:
+    with _scheduled_job("cleanup_empty_workspaces", lock_ttl_sec=3600, every_sec=24 * 3600, use_db=True) as details:
         if details is None:
             return
         result = delete_abandoned_empty_workspaces(details["_db"])
@@ -561,7 +542,9 @@ def _scheduled_cleanup_empty_workspaces() -> None:
 def _scheduled_live_event_ingest() -> None:
     interval_minutes = max(1, settings.live_event_ingest_interval_minutes)
     # The lock outlives a slow run (many events plus one season replay) so runs never overlap.
-    with _scheduled_job("live_event_ingest", lock_ttl_sec=max(600, interval_minutes * 4 * 60), use_db=True) as details:
+    with _scheduled_job(
+        "live_event_ingest", lock_ttl_sec=max(600, interval_minutes * 4 * 60), every_sec=interval_minutes * 60, use_db=True,
+    ) as details:
         if details is None:
             return
         from app.services.events.live_ingest import ingest_events_in_play
@@ -590,6 +573,7 @@ REGIONAL_FIRST_CHECK_DELAY_MINUTES = 2
 
 def _scheduled_regional_post_event_breakdowns() -> None:
     interval_hours = max(1, settings.automation_regional_halfday_interval_hours)
+    # No every_sec: the tick below checks when it last ran.
     with _scheduled_job("regional_post_event_halfday", lock_ttl_sec=max(600, interval_hours * 2 * 3600), use_db=True) as details:
         if details is None:
             return
@@ -625,7 +609,7 @@ def _scheduled_regional_post_event_breakdowns() -> None:
 
 def _scheduled_ops_smoke_check() -> None:
     interval_minutes = max(5, settings.ops_smoke_check_interval_minutes)
-    with _scheduled_job("ops_smoke_check", lock_ttl_sec=max(120, interval_minutes * 120)) as details:
+    with _scheduled_job("ops_smoke_check", lock_ttl_sec=max(120, interval_minutes * 120), every_sec=interval_minutes * 60) as details:
         if details is None:
             return
         from app.services.ops_monitoring import run_ops_smoke_check
@@ -637,6 +621,7 @@ def _scheduled_auto_scout_draft_backfill() -> None:
     with _scheduled_job(
         "auto_scout_draft_backfill",
         lock_ttl_sec=max(300, interval_minutes * 120),
+        every_sec=interval_minutes * 60,
         use_db=True,
     ) as details:
         if details is None:

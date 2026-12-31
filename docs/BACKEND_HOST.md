@@ -15,7 +15,7 @@ the backend's own scheduler.
 | Public IP | the `api.frcmob.com` A record in Cloudflare — ephemeral, survives stop/start, released only if the VM is terminated |
 | Services | `docker/docker-compose.oci.yml`: `scouting-tls` (Caddy, :443) → `scouting-backend` (:8000), plus `scouting-postgres` and `scouting-redis`, all `restart: unless-stopped` |
 | SSH | `ssh -i ~/.ssh/frcmob_oci ubuntu@<ip>` (key lives on Jamal's Mac, not in git) |
-| Data | Postgres 17 (`scouting-postgres`) and Redis 7 (`scouting-redis`) on this VM since 2026-09-27; Neon (us-east-1) holds an hourly off-site copy |
+| Data | Postgres 17 (`scouting-postgres`) and Redis 7 (`scouting-redis`) on this VM since 2026-09-27; off-site copies: hourly dumps in Object Storage, and Neon (us-east-1) once a day |
 
 Inbound, the security list allows only 22 (SSH) and 443 (HTTPS) plus ICMP. The
 backend's 8000 is published on the VM's loopback only. The VCN has one security list (`Default Security List for FRCSCOUTING`, on
@@ -119,8 +119,15 @@ dump from `/home/ubuntu/backups`) before touching production.
 - **Backups, hourly** (root cron at :17): `docker/backup_database.sh` dumps the local
   database (`pg_dump` inside `scouting-postgres`), verifies it with `pg_restore --list`,
   keeps the newest 72 in `/home/ubuntu/backups` (mode 600, root only, log in `backup.log`),
-  then restores that dump into Neon in one transaction — the off-site copy. Never point
-  anything at Neon's `-pooler` host for dump/restore (it leaks `search_path`; the script refuses).
+  then copies it off the VM twice. Each dump whose contents changed (and at least one a day)
+  is uploaded to the Object Storage bucket below as `db/frcmob_<time>.dump`. Once a day, if
+  the contents changed since, it is also restored into Neon in one transaction; every hourly
+  restore woke Neon and was billed. While uploads fail, Neon gets the changed dumps hourly
+  instead. `sudo FRCMOB_NEON_NOW=1 docker/backup_database.sh` restores it now. The VM can't
+  delete from the bucket, so a lifecycle rule on it deletes `db/` objects after 14 days (OCI
+  console → bucket → Lifecycle Policy Rules; it needs the IAM policy `Allow service
+  objectstorage-us-phoenix-1 to manage object-family in tenancy`). Never point anything at
+  Neon's `-pooler` host for dump/restore (it leaks `search_path`; the script refuses).
 - **Pit photos off-site, hourly** (same script, since 2026-10-18): `rclone copy` adds new
   photos to the Object Storage bucket `frcmob-media-backup` (namespace `axdzkwqzv9hk`,
   Phoenix, private, Always Free 20 GB; photos are capped at 5 GB). rclone v1.75 is at
@@ -137,11 +144,13 @@ dump from `/home/ubuntu/backups`) before touching production.
 
 ## If the VM or its disk is lost
 
-Neon has the database as of the last hourly backup, and the Object Storage bucket has
-the pit photos (see above for the restore command; on a new VM, add its OCID to the
-`frcmob-backend-vm` dynamic group first). Point `DATABASE_URL` in `.env` at
-`NEON_BACKUP_URL` (the pooler host is fine for the app), set `REDIS_URL` to any Redis
-(or the Upstash one in `.env.bak-before-local-db`), and bring the stack up on a new VM.
+The Object Storage bucket has the database as of the last hourly backup (the newest
+`db/*.dump`; `pg_restore --no-owner` it into an empty Postgres 17) and the pit photos (see
+above for the restore command; on a new VM, add its OCID to the `frcmob-backend-vm` dynamic
+group first). Neon has the database too, up to a day older, and is quicker: point
+`DATABASE_URL` in `.env` at `NEON_BACKUP_URL` (the pooler host is fine for the app), set
+`REDIS_URL` to any Redis (or the Upstash one in `.env.bak-before-local-db`), and bring the
+stack up on a new VM.
 To move back later, repeat the 2026-09-27 cutover: stop the backend, dump Neon
 (direct host), restore into local Postgres, compare row counts per table, switch the env.
 

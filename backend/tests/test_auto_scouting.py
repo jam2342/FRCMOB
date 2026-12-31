@@ -131,38 +131,6 @@ def _seed_analysis_rows(
             )
         )
 
-    db.add(
-        models.MatchEvent(
-            analysis_run_id=run.id,
-            match_key=match_key,
-            event_key=event_key,
-            team_key=team_key,
-            track_id=1,
-            frame_index=2,
-            time_sec=3.5,
-            event_type="auto_mobility",
-            confidence=0.82,
-            field_x=3.0,
-            field_y=2.0,
-            meta={"distance_m": 2.1},
-        )
-    )
-    db.add(
-        models.MatchEvent(
-            analysis_run_id=run.id,
-            match_key=match_key,
-            event_key=event_key,
-            team_key=team_key,
-            track_id=1,
-            frame_index=8,
-            time_sec=44.0,
-            event_type="protected_zone_interference",
-            confidence=0.71,
-            field_x=7.0,
-            field_y=4.0,
-            meta={},
-        )
-    )
     db.commit()
     db.refresh(run)
     return run
@@ -391,22 +359,6 @@ def _seed_six_team_match(db) -> tuple[str, str, list[str]]:
                     source="on_device_pwa_v1",
                 )
             )
-        db.add(
-            models.MatchEvent(
-                analysis_run_id=run.id,
-                match_key=match_key,
-                event_key=event_key,
-                team_key=team_key,
-                track_id=1,
-                frame_index=2,
-                time_sec=3.5,
-                event_type="auto_mobility",
-                confidence=0.82,
-                field_x=3.0,
-                field_y=2.0,
-                meta={"distance_m": 2.1},
-            )
-        )
     db.commit()
     return event_key, match_key, all_teams
 

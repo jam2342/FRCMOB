@@ -1,4 +1,13 @@
+/* The footer starts below the first screen (this float holds the space without touching the
+   page's own layout). While a page loaded, the footer sat on screen and then jumped away. */
+.ps-content::before {
+  content: '';
+  float: left;
+  height: 100svh;
+}
+
 .site-footer {
+  clear: both;
   margin-top: var(--space-8);
   padding: var(--space-4) var(--space-2) var(--space-2);
   border-top: 1px solid var(--color-border);

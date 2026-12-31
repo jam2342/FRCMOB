@@ -143,7 +143,6 @@ class Settings(BaseSettings):
     response_compression_level: int = 5
     scheduler_distributed_lock_enabled: bool = True
     scheduler_distributed_lock_prefix: str = "scheduler:lock:"
-    scheduler_distributed_lock_ttl_sec: int = 900
     scheduler_runtime_metrics_prefix: str = "scheduler:runtime:"
     scheduler_runtime_metrics_ttl_sec: int = 604800
     events_search_remote_fallback_enabled: bool = True
