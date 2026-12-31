@@ -386,29 +386,6 @@ class RobotTrack(Base):
         Index("ix_robot_track_team_run_time", "team_key", "analysis_run_id", "time_sec", "id"),
     )
 
-class MatchEvent(Base):
-    __tablename__ = "match_events"
-
-    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    analysis_run_id: Mapped[int] = mapped_column(ForeignKey("analysis_runs.id"), index=True)
-    match_key: Mapped[str] = mapped_column(ForeignKey("matches.match_key"), index=True)
-    event_key: Mapped[str] = mapped_column(ForeignKey("events.event_key"), index=True)
-    team_key: Mapped[str | None] = mapped_column(ForeignKey("teams.team_key"), index=True, nullable=True)
-    track_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
-    frame_index: Mapped[int | None] = mapped_column(Integer, nullable=True)
-    time_sec: Mapped[float] = mapped_column(Float, index=True)
-    event_type: Mapped[str] = mapped_column(String, index=True)
-    confidence: Mapped[float | None] = mapped_column(Float, nullable=True)
-    field_x: Mapped[float | None] = mapped_column(Float, nullable=True)
-    field_y: Mapped[float | None] = mapped_column(Float, nullable=True)
-    meta: Mapped[dict] = mapped_column(JSON, default=lambda: {})
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utc_now, index=True)
-
-    __table_args__ = (
-        Index("ix_match_events_team_event_time", "team_key", "event_key", "time_sec", "id"),
-        Index("ix_match_events_team_run_time", "team_key", "analysis_run_id", "time_sec", "id"),
-    )
-
 class MatchPhaseWindow(Base):
     __tablename__ = "match_phase_windows"
 
