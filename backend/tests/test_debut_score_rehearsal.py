@@ -7,7 +7,7 @@ import pytest
 from app.services.ratings import age_score_rehearsal as age, calibrations as layers, debut_score_rehearsal as debut, weekly_rehearsal as w
 from app.services.ratings.replay import MatchCard
 from app.services.ratings.research_win import side_arrays
-from tests.test_age_score_rehearsal import source_run, table  # noqa: F401
+from tests.test_age_score_rehearsal import source_run, source_template, table  # noqa: F401
 from tests.test_probability_rehearsal import fixtures
 
 
@@ -124,8 +124,9 @@ def test_bootstrap_uses_only_earlier_season_tables_with_their_lineups(tmp_path):
         debut.bootstrap(2024,tmp_path,lineups.get)
 
 
+@pytest.mark.xdist_group("age-source")
 def test_real_replay_resume_controls_and_source_integrity(tmp_path,source_run,monkeypatch):  # noqa: F811
-    root,current,_ = source_run
+    root, current = source_run
     before = age.hashes(root)
     prior = {"endpoints":[0.,0.],"source_tables":{},"provisional":True}
     output = tmp_path/"output"
@@ -148,8 +149,9 @@ def test_real_replay_resume_controls_and_source_integrity(tmp_path,source_run,mo
         debut.rehearse(output,root,current,changed,"p"*64,"test")
 
 
+@pytest.mark.xdist_group("age-source")
 def test_new_negative_scores_fail_the_study_and_overlap_is_rejected(tmp_path,source_run):  # noqa: F811
-    root,current,_ = source_run
+    root, current = source_run
     prior = {"endpoints":[0.,0.],"source_tables":{},"provisional":True}
     result = debut.rehearse(tmp_path/"output",root,current,prior,"p"*64,"test")
     first = next(f for f in result["frames"] if f["forecasts"][debut.VARIANT]["season_new"][0]>0)

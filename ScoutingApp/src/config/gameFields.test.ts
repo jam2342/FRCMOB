@@ -19,6 +19,17 @@ describe('match form', () => {
     }
   });
 
+  it('maps each climb level to its own season action', () => {
+    const endgame = FIELDS.find(field => field.step === 'endgame' && field.kind === 'choice');
+    if (endgame?.kind !== 'choice') throw new Error('Missing endgame choices');
+    for (const [index, key] of ['low_climb', 'mid_climb', 'high_climb'].entries()) {
+      const action = actions.find(row => row.key === key);
+      if (!action) throw new Error('Missing action ' + key);
+      const value = 'climb_level_' + (index + 1);
+      expect(endgame.options.find(option => option.value === value)?.points, value).toBe(action.points);
+    }
+  });
+
   it('gives only point values the manual gives in that phase', () => {
     const worth = (phase: string) => new Set(actions.filter((action) => action.phase === phase).map((action) => action.points));
     for (const field of FIELDS) {

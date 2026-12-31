@@ -52,13 +52,13 @@ function stubMatchMedia(matches: boolean) {
   };
 }
 
-describe('PageViewBar', () => {
-  afterEach(() => {
-    vi.restoreAllMocks();
-    // Remove the matchMedia stub so other tests see the jsdom default (desktop).
-    Reflect.deleteProperty(window, 'matchMedia');
-  });
+afterEach(() => {
+  vi.restoreAllMocks();
+  // Remove the matchMedia stub so other tests see the jsdom default (desktop).
+  Reflect.deleteProperty(window, 'matchMedia');
+});
 
+describe('PageViewBar', () => {
   it('preserves scouting query context across scouting sub-tabs', () => {
     const { container } = render(
       <MemoryRouter initialEntries={['/scouting?event=2026week0&match=2026week0_qm1&team=frc118&my_team=frc148']}>

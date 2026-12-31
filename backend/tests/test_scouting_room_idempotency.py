@@ -331,7 +331,7 @@ class ScoutingRoomIdempotencyTests(unittest.TestCase):
         # Lone surrogate simulates malformed env decoding in some runtimes.
         settings.app_env = "development"
         settings.admin_session_token_secret = ""
-        settings.admin_api_key = "\udce2broken-secret"
+        settings.admin_api_key = "\udce2broken-secret-for-room-token-test-only"
         try:
             issued = routes_scouting_rooms.issue_room_access_token(
                 room_key="room-test",

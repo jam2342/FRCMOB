@@ -35,19 +35,18 @@ class BackendProcess:
             delete=False,
         )
 
-    def start(self) -> None:
+    def start(self, signing_secret: str) -> None:
         env = os.environ.copy()
         env.update(
             {
-                # The smoke process must not inherit a developer's production-like
-                # APP_ENV from a local .env; this is an isolated test deployment.
+                # Local test servers share a throwaway key and must ignore strict .env defaults.
                 "APP_ENV": "test",
-                # Both independent processes must validate the same scoped room
-                # tokens. Do not rely on per-process development fallbacks.
-                "ADMIN_SESSION_TOKEN_SECRET": env.get(
-                    "ADMIN_SESSION_TOKEN_SECRET",
-                    "multi-instance-smoke-shared-signing-secret",
-                ),
+                "STRICT_STARTUP_ENV_VALIDATION": "false",
+                "ADMIN_API_KEY": "",
+                "ADMIN_SESSION_TOKEN_SECRET": signing_secret,
+                "TURNSTILE_SITE_KEY": "",
+                "TURNSTILE_SECRET_KEY": "",
+                "FIRST_LIVE_RESULTS_ENABLED": "false",
                 "DATABASE_URL": env.get(
                     "DATABASE_URL",
                     "postgresql+psycopg://postgres:postgres@localhost:5432/frc",
@@ -105,16 +104,18 @@ class BackendProcess:
             return "<log unavailable>"
 
 
-async def wait_for_health(base_url: str, *, timeout_sec: float = 30.0) -> None:
+async def wait_for_health(base_url: str, process: BackendProcess, *, timeout_sec: float = 30.0) -> None:
     deadline = time.monotonic() + timeout_sec
     async with httpx.AsyncClient(timeout=2.0) as client:
         while time.monotonic() < deadline:
+            if process.proc is not None and process.proc.poll() is not None:
+                raise RuntimeError(f"Server at {base_url} exited with status {process.proc.returncode} before startup")
             try:
                 response = await client.get(f"{base_url}/health")
                 if response.status_code == 200:
                     return
-            except Exception as exc:
-                print(f"Health probe failed for {base_url}: {exc}", file=sys.stderr)
+            except httpx.TransportError:
+                pass
             await asyncio.sleep(0.25)
     raise RuntimeError(f"Timed out waiting for health at {base_url}")
 
@@ -152,13 +153,13 @@ async def run() -> None:
 
     process_a = BackendProcess(PORT_A)
     process_b = BackendProcess(PORT_B)
-    if not (external_a and external_b):
-        process_a.start()
-        process_b.start()
-
     try:
-        await wait_for_health(base_a)
-        await wait_for_health(base_b)
+        if not (external_a and external_b):
+            signing_secret = secrets.token_urlsafe(32)
+            process_a.start(signing_secret)
+            process_b.start(signing_secret)
+        await wait_for_health(base_a, process_a)
+        await wait_for_health(base_b, process_b)
 
         room_key = f"e2e-{secrets.token_hex(4)}"
         async with httpx.AsyncClient(timeout=8.0) as client:

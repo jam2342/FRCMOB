@@ -2,6 +2,7 @@ import copy
 from datetime import datetime, timedelta, timezone
 from functools import partial
 import json
+import shutil
 
 import numpy as np
 import pytest
@@ -19,8 +20,15 @@ def table():
     return probability.training_table(frames,source,frames[-1]["time"]+120)
 
 
-@pytest.fixture
-def source_run(tmp_path,monkeypatch):
+@pytest.fixture(scope="session")
+def source_template(tmp_path_factory):
+    root = tmp_path_factory.mktemp("age-source")
+    with pytest.MonkeyPatch.context() as patch:
+        build_source(root, patch)
+    return root
+
+
+def build_source(root, monkeypatch):
     shared.goals.__wrapped__(monkeypatch)
     calls = []
     def safety(*args):
@@ -28,14 +36,19 @@ def source_run(tmp_path,monkeypatch):
         return {"rollback":len(calls)==4,"comparison":{}}
     monkeypatch.setattr(w,"safety",safety)
     current = data(2024,4)
-    root = tmp_path/"source"
     run = w.rehearse(root,current,data(2023,1),artifact(),"a"*64,"test",
         fit_callback=partial(g.fit_job,calibration_prior="bootstrap"))
     report = w.summarize(root,current,run,artifact(),include_hindsight=False)
     report.update(application="gradual",calibration_prior="bootstrap")
     report["checks"]["active_parent"] = True
     write_settings(root/"reports",report)
-    return root,current,run
+
+
+@pytest.fixture
+def source_run(tmp_path, source_template):
+    # Tests deliberately corrupt journals and checkpoints. Never share writable files.
+    root = shutil.copytree(source_template, tmp_path / "source")
+    return root, data(2024, 4)
 
 
 def test_interpolated_intercepts_keep_effective_bounds_and_ignore_other_contexts():
@@ -113,8 +126,9 @@ def test_bootstrap_uses_only_actual_earlier_season_tables(tmp_path):
         age.bootstrap(2024,tmp_path)
 
 
+@pytest.mark.xdist_group("age-source")
 def test_real_replay_resume_rollback_bounds_and_source_integrity(tmp_path,source_run,monkeypatch):
-    root,current,original = source_run
+    root, current = source_run
     before=age.hashes(root)
     prior={"endpoints":[0.,0.],"source_tables":{},"provisional":True}
     output=tmp_path/'output'
@@ -138,8 +152,9 @@ def test_real_replay_resume_rollback_bounds_and_source_integrity(tmp_path,source
         age.rehearse(output,root,current,changed,'p'*64,'test')
 
 
+@pytest.mark.xdist_group("age-source")
 def test_publication_boundary_is_strict_even_for_hash_valid_source(tmp_path,source_run):
-    root,_,_=source_run
+    root, _ = source_run
     _,report,_,_=age.source_run(root)
     job=next(j for j in report['jobs'] if j['applied'])
     checkpoint=w.read_object(root/'checkpoints',report['checkpoint'])
@@ -161,8 +176,9 @@ def test_publication_boundary_is_strict_even_for_hash_valid_source(tmp_path,sour
         age.source_run(root)
 
 
+@pytest.mark.xdist_group("age-source")
 def test_checkpoint_provenance_and_source_tampering_fail_closed(tmp_path,source_run):
-    root,current,_=source_run
+    root, current = source_run
     prior={"endpoints":[0.,0.],"source_tables":{},"provisional":True}
     output=tmp_path/'output'
     result=age.rehearse(output,root,current,prior,'p'*64,'test')
@@ -181,8 +197,9 @@ def test_checkpoint_provenance_and_source_tampering_fail_closed(tmp_path,source_
         age.source_run(root)
 
 
+@pytest.mark.xdist_group("age-source")
 def test_source_prior_mismatch_and_overlapping_output_are_rejected_before_writes(tmp_path,source_run):
-    root,current,_=source_run
+    root, current = source_run
     before=age.hashes(root)
     prior={"endpoints":[0.,0.],"source_tables":{},"provisional":True}
     for output in (root,root/'nested',root.parent):

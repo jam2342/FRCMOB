@@ -32,7 +32,7 @@ class WriteAuthExemptionsTests(unittest.TestCase):
         settings.public_readonly_mode = False
         settings.enforce_admin_auth_for_writes = True
         settings.admin_api_key = "test-admin-key"
-        settings.admin_session_token_secret = "test-admin-session-secret"
+        settings.admin_session_token_secret = "write-auth-test-only-session-secret"
 
     def tearDown(self):
         settings.app_env = self._prior_app_env

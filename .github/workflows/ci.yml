@@ -111,7 +111,7 @@ jobs:
       - run: pip install -r requirements.txt
       # Pin lint behavior so a new Ruff release cannot turn unrelated style
       # rules into a red build without a reviewed migration.
-      - run: pip install ruff==0.15.4 pytest pytest-xdist==3.8.0 pip-audit
+      - run: pip install ruff==0.15.4 pytest pytest-xdist==3.9.0 pip-audit
       # The detector label tools' tests need Pillow (requirements-training.txt).
       - run: pip install "$(grep -E '^pillow' requirements-training.txt)"
       # CVE-2026-137940 is in Pillow's ImageMath, which the backend never uses, and has no fixed

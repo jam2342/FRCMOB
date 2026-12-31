@@ -1,5 +1,5 @@
 from datetime import datetime, timedelta, timezone
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, Mock
 
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import JSONResponse
@@ -28,7 +28,7 @@ PATH = "/scouting/rooms/team/" + EVENT
 @pytest.fixture()
 def team(monkeypatch):
     for key, value in {"app_env": "test", "public_readonly_mode": False,
-                       "admin_api_key": "test-only", "admin_session_token_secret": "test-only-signing-secret",
+                       "admin_api_key": "test-only", "admin_session_token_secret": "team-rooms-test-only-signing-secret",
                        "enforce_admin_auth_for_writes": True}.items():
         monkeypatch.setattr(settings, key, value)
     engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
@@ -54,8 +54,8 @@ def team(monkeypatch):
     monkeypatch.setattr(rooms, "_safe_presence_snapshot", AsyncMock(return_value=[]))
     monkeypatch.setattr(rooms, "_broadcast_room_message", AsyncMock())
     monkeypatch.setattr(rooms, "_broadcast_presence_message", AsyncMock())
-    monkeypatch.setattr(rooms, "disconnect_member_from_workspace_rooms", AsyncMock())
-    monkeypatch.setattr(routes_workspaces, "disconnect_member_from_workspace_rooms", AsyncMock())
+    monkeypatch.setattr(rooms, "disconnect_member_from_workspace_rooms", Mock())
+    monkeypatch.setattr(routes_workspaces, "disconnect_member_from_workspace_rooms", Mock())
     app = FastAPI()
 
     @app.middleware("http")

@@ -1,13 +1,18 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-describe('scoutingRoomWebSocketUrl', () => {
-  afterEach(() => {
-    vi.useRealTimers();
-    vi.unstubAllEnvs();
-    vi.resetModules();
-    window.localStorage.clear();
-  });
+// Every test imports its own copy of the API module and starts with nothing saved.
+beforeEach(() => {
+  vi.resetModules();
+  localStorage.clear();
+});
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+  Reflect.deleteProperty(window, '__frcmobBoot');
+});
 
+describe('scoutingRoomWebSocketUrl', () => {
   it('preserves API pathname prefixes when building websocket URLs', async () => {
     vi.stubEnv('VITE_API_URL', 'https://scouting.example.com/api');
     const api = await import('./api');
@@ -421,16 +426,6 @@ describe('scoutingRoomWebSocketUrl', () => {
 });
 
 describe('request sharing', () => {
-  beforeEach(() => {
-    vi.resetModules();
-    localStorage.clear();
-  });
-  afterEach(() => {
-    vi.unstubAllGlobals();
-    vi.unstubAllEnvs();
-    vi.resetModules();
-  });
-
   const json = (body: unknown, status = 200) =>
     new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 
@@ -519,11 +514,6 @@ describe('request sharing', () => {
 });
 
 describe('pitPhotoDisplayUrl', () => {
-  afterEach(() => {
-    vi.unstubAllEnvs();
-    vi.resetModules();
-  });
-
   it('shows the signed link and falls back to the stored path for older saved responses', async () => {
     vi.stubEnv('VITE_API_URL', 'https://scouting.example.com/api');
     const { pitPhotoDisplayUrl } = await import('./api');
@@ -535,12 +525,6 @@ describe('pitPhotoDisplayUrl', () => {
 });
 
 describe('API paths built from data', () => {
-  afterEach(() => {
-    vi.unstubAllEnvs();
-    vi.unstubAllGlobals();
-    vi.resetModules();
-  });
-
   it('spots dot segments in the path only', async () => {
     const { hasDotSegment } = await import('./api');
     expect(hasDotSegment('/api/scouting/rooms/../workspaces/me')).toBe(true);

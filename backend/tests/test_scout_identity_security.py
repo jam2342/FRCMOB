@@ -9,13 +9,14 @@ from starlette.websockets import WebSocketDisconnect
 from app.api import routes_scouting_rooms as rooms, routes_tracks
 from app.core import security
 from app.db import models
-from tests.test_team_workspaces import TeamWorkspaceTests, EVENT
+from tests import test_team_workspaces as workspaces
+from tests.test_team_workspaces import EVENT
 from tests.test_routes_tracks_on_device_sync import _session_body
 
 
 class ScoutIdentitySecurityTests(unittest.TestCase):
     def setUp(self):
-        self.fixture = TeamWorkspaceTests()
+        self.fixture = workspaces.TeamWorkspaceTests()
         self.fixture.setUp()
         self.addCleanup(self.fixture.tearDown)
         self.client = self.fixture.client
