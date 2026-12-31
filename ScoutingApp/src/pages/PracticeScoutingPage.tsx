@@ -12,6 +12,7 @@ import { ENDGAME_LABELS } from './scoutingPage.helpers';
 import type { EndgameMode } from './scoutingPage.types';
 import styles from './PracticeScoutingPage.module.css';
 import { teamNumberText } from '../utils/keys';
+import { isMatchDone } from '../utils/matchStatus';
 
 const EMPTY: PracticeAnswers = { autoFuel: 0, teleopFuel: 0, autoClimb: false, endgame: 'none' };
 const VERDICT_TEXT: Record<PracticeCheck['verdict'], string> = { right: 'Right', off: 'Off', plausible: 'Plausible', unknown: 'Not checked' };
@@ -43,7 +44,7 @@ export function PracticeScoutingPage() {
   }, [eventKey]);
 
   const played = useMemo(
-    () => (schedule?.eventKey === eventKey ? schedule.matches.filter((match) => match.is_completed) : []),
+    () => (schedule?.eventKey === eventKey ? schedule.matches.filter((match) => isMatchDone(match)) : []),
     [eventKey, schedule],
   );
   const match = played.find((row) => row.match_key === matchKey) ?? null;

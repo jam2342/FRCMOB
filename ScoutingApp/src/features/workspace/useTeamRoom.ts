@@ -12,6 +12,7 @@ import { useOnlineStatus } from '../../hooks/useOnlineStatus';
 import { getOrCreateScoutingRoomClientId } from '../../pages/scoutingRoomClientId';
 import { useWorkspace } from './useWorkspace';
 import { normalizeKey } from '../../utils/keys';
+import { messageOf } from '../../utils/messageOf';
 
 const POLL_MS = 5_000;
 const SCHEDULE_POLL_MS = 60_000;
@@ -69,10 +70,6 @@ function rememberTeamRoomKey(roomKey: string): void {
   } catch {
     // Without the list, Scouting just won't auto-switch between team rooms.
   }
-}
-
-function errorText(error: unknown): string {
-  return error instanceof Error && error.message ? error.message : 'Something went wrong. Try again.';
 }
 
 export function useTeamRoom(eventKey: string | null | undefined) {
@@ -200,7 +197,7 @@ export function useTeamRoom(eventKey: string | null | undefined) {
         failures += 1;
         nextOpenAt = Date.now() + Math.min(60_000, POLL_MS * 2 ** (failures - 1));
         setStatus('error');
-        setError(errorText(err));
+        setError(messageOf(err));
       }
     };
     const poll = async () => {
@@ -283,7 +280,7 @@ export function useTeamRoom(eventKey: string | null | undefined) {
         accept(await saveTeamRoomAssignments(event, changes), scope, seq);
         return { ok: true };
       } catch (err) {
-        return { ok: false, error: errorText(err) };
+        return { ok: false, error: messageOf(err) };
       }
     });
     saveChainRef.current = attempt;

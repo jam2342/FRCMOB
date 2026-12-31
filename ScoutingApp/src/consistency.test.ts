@@ -337,3 +337,30 @@ describe('three font weights', () => {
     expect(odd, 'use 400, 600 or 700 (or a --font-weight token)').toEqual([]);
   });
 });
+
+// One owner per idea. Each of these lived in 2 to 22 files (2026-12-30), so changing one meant
+// finding the rest, and the copies had drifted: B teams worked in some boxes and not others.
+describe('one owner per idea', () => {
+  const rules: Array<{ idea: string; copy: RegExp; example: string; use: string; owners: string[] }> = [
+    { idea: 'team keys', copy: /\^\(?frc\\d|\.replace\(\/\^frc/, example: "key.replace(/^frc/, '')", use: 'utils/keys', owners: ['utils/keys.ts', 'features/pit/usePitAssignments.ts'] },
+    { idea: 'cleaning a key', copy: /[kK]ey\w*( \|\| '')?\)*\.trim\(\)\.toLowerCase\(\)/, example: "(eventKey || '').trim().toLowerCase()", use: 'normalizeKey from utils/keys', owners: ['utils/keys.ts'] },
+    { idea: 'splitting a match key', copy: /\.split\('_'\)/, example: "matchKey.split('_')[0]", use: 'eventKeyFromMatchKey / matchCode from utils/keys', owners: ['utils/keys.ts', 'utils/matchLabel.ts'] },
+    { idea: 'level order', copy: /['"]ef['"], ?['"]qf['"]|\bqm: 0\b/, example: '{ qm: 0, ef: 1 }', use: 'byPlayOrder from utils/matchOrder', owners: ['utils/matchOrder.ts'] },
+    // Scouting also orders opponents by their next match, which isn't a match list.
+    { idea: 'time order', copy: /\bscheduled_time (\|\||\?\?) (Number\.MAX_SAFE_INTEGER|Infinity)/, example: 'a.scheduled_time || Number.MAX_SAFE_INTEGER', use: 'byScheduledTime from utils/matchOrder', owners: ['utils/matchOrder.ts', 'pages/ScoutingPage.tsx'] },
+    { idea: 'whether a match is over', copy: /\bmatch\.is_completed\b/, example: 'if (match.is_completed) continue;', use: 'isMatchDone from utils/matchStatus', owners: ['utils/matchStatus.ts', 'features/live/liveVersions.ts'] },
+    { idea: 'who won', copy: /winner_alliance === 'red'|'winner-(red|blue|tie)'/, example: "winner === 'red' ? 'winner-red' : ''", use: 'matchWinner / winnerClass from utils/matchStatus', owners: ['utils/matchStatus.ts'] },
+    { idea: 'error text', copy: /instanceof Error (\? \w+(\.\w+)*\.message|&& \w+\.message \?)/, example: "err instanceof Error ? err.message : 'failed'", use: 'messageOf from utils/messageOf', owners: ['utils/messageOf.ts', 'api.ts', 'pages/centerUtils.ts'] },
+    { idea: 'media questions', copy: /matchMedia\?*\.?\(|prefers-reduced-motion|display-mode: standalone/, example: "window.matchMedia?.('(prefers-reduced-motion: reduce)')", use: 'useMobileLayout, useMediaQuery, prefersReducedMotion or isInstalledApp', owners: ['platform/media.ts', 'platform/runtime.ts', 'hooks/useMediaQuery.ts'] },
+    { idea: 'copying text', copy: /clipboard\.writeText|execCommand/, example: 'navigator.clipboard.writeText(text)', use: 'copyText from utils/clipboard', owners: ['utils/clipboard.ts'] },
+    { idea: 'local days', copy: /setHours\(0, 0, 0, 0\)|get(UTC)?Month\(\) \+ 1\)\.padStart/, example: 'day.setHours(0, 0, 0, 0)', use: 'utils/localDay', owners: ['utils/localDay.ts'] },
+    { idea: 'clocks', copy: /% 60\)\.padStart/, example: "String(sec % 60).padStart(2, '0')", use: 'formatClock from utils/formatTime', owners: ['utils/formatTime.ts'] },
+    { idea: 'percentages', copy: /\{(Math\.round\()?\(?[\w.]+ \* 100\)(\.toFixed\(\d\))?\}%/, example: '`${Math.round(share * 100)}%`', use: 'pct from pages/centerUtils', owners: ['pages/centerUtils.ts'] },
+    { idea: 'the scout name', copy: /scouting_manual_profile_v1/, example: "'scouting_manual_profile_v1'", use: 'utils/scoutProfile', owners: ['utils/scoutProfile.ts'] },
+  ];
+
+  it.each(rules)('$idea', ({ copy, example, use, owners }) => {
+    expect(copy.test(example), 'the rule must catch its own example').toBe(true);
+    expect(offenders(copy, owners), `use ${use}`).toEqual([]);
+  });
+});

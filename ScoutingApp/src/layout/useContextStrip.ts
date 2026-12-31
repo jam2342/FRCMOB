@@ -7,7 +7,7 @@ import {
 } from './centerContext';
 import { storageGet, storageSet } from '../platform/safeStorage';
 import { matchLabelFromKey } from '../utils/matchLabel';
-import { normalizeKey, normalizeMatchKey, parseTeamKey } from '../utils/keys';
+import { eventKeyFromMatchKey, matchCode, normalizeKey, normalizeMatchKey, parseTeamKey } from '../utils/keys';
 
 const CONTEXT_PINS_STORAGE = 'scouting_context_pins_v1';
 const CONTEXT_RECENTS_STORAGE = 'scouting_context_recents_v1';
@@ -88,8 +88,8 @@ function buildContextSnapshot(search: string): ContextSnapshot {
 // strip's says which ("QM 1 · CASAC"); it used to show "2026CASAC_QM1".
 export function formatContextMatch(matchKey: string, eventKey: string): string {
   if (!matchKey) return 'No match';
-  const label = matchLabelFromKey(matchKey) ?? matchKey.split('_').pop()?.toUpperCase() ?? matchKey;
-  const matchEvent = matchKey.split('_')[0];
+  const label = matchLabelFromKey(matchKey) ?? matchCode(matchKey).toUpperCase();
+  const matchEvent = eventKeyFromMatchKey(matchKey) ?? eventKey;
   if (!eventKey || matchEvent === eventKey) return label;
   return `${label} · ${matchEvent.replace(/^\d{4}/, '').toUpperCase()}`;
 }

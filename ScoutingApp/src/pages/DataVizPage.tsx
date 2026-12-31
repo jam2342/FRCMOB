@@ -331,7 +331,7 @@ export function DataVizPage() {
 
 function DataVizPageContent() {
   const { eventKey, fetchTrigger, eventInput, setEventInput, commitInput, selectEvent } = useEventKeyParam();
-  const [teamInput, setTeamInput] = useState(() => readMyTeamKey().replace(/^frc/, ''));
+  const [teamInput, setTeamInput] = useState(() => teamNumberText(readMyTeamKey()));
 
   /* ── data state ─────────────────────────────── */
   const [ratings, setRatings] = useState<EventTeamRatingItem[]>([]);

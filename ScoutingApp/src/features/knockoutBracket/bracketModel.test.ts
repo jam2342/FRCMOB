@@ -51,7 +51,7 @@ describe('double-elimination bracket', () => {
   });
 
   it('places every set, names the alliances and finds the champion', () => {
-    const bracket = buildDoubleElimBracket(EINSTEIN, ALLIANCES, Date.now());
+    const bracket = buildDoubleElimBracket(EINSTEIN, ALLIANCES);
     expect(bracket.matches[1].blue).toMatchObject({ seed: 8, name: 'Newton', score: 665, won: true });
     expect(bracket.matches[1].red).toMatchObject({ seed: 1, name: 'Archimedes', won: false });
     expect(bracket.matches[13].red).toMatchObject({ name: 'Newton', score: 616, won: true });
@@ -61,7 +61,7 @@ describe('double-elimination bracket', () => {
   });
 
   it('says where the alliances come from before a set is filled in', () => {
-    const bracket = buildDoubleElimBracket(EINSTEIN.slice(0, 4), ALLIANCES, Date.now());
+    const bracket = buildDoubleElimBracket(EINSTEIN.slice(0, 4), ALLIANCES);
     expect(bracket.matches[7].red).toMatchObject({ placeholder: true, name: 'Winner M1' });
     expect(bracket.matches[9].blue).toMatchObject({ placeholder: true, name: 'Winner M6' });
     expect(bracket.finals.red).toMatchObject({ placeholder: true, name: 'Winner M11' });
@@ -72,14 +72,14 @@ describe('double-elimination bracket', () => {
     const generic = ALLIANCES.map((a) => ({ ...a, name: `Alliance ${a.number}` }));
     const schedule = [match('sf', 1, 1, 1, 8, 443, 665)];
     schedule[0].red[0].nickname = 'Wired Boars';
-    const bracket = buildDoubleElimBracket(schedule, generic, Date.now());
+    const bracket = buildDoubleElimBracket(schedule, generic);
     expect(bracket.matches[1].red.name).toBe('7407 Wired Boars');
     expect(bracket.matches[1].blue.name).toBe('868');
   });
 
   it('lets a replay decide a tied set', () => {
     const tied = [match('sf', 1, 1, 1, 8, 500, 500), match('sf', 1, 2, 1, 8, 520, 480)];
-    const bracket = buildDoubleElimBracket(tied, ALLIANCES, Date.now());
+    const bracket = buildDoubleElimBracket(tied, ALLIANCES);
     expect(bracket.matches[1]).toMatchObject({ done: true, matchKey: '2026cmptx_sf1m2' });
     expect(bracket.matches[1].red).toMatchObject({ won: true, score: 520 });
   });

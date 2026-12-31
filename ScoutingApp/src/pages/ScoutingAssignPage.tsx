@@ -37,6 +37,7 @@ import { useTeamRoom } from '../features/workspace/useTeamRoom';
 import { WorkspaceGate } from '../features/workspace/WorkspaceGate';
 import styles from './ScoutingAssignPage.module.css';
 import { teamNumberText } from '../utils/keys';
+import { isMatchDone } from '../utils/matchStatus';
 
 const SCOUT_COLOR_COUNT = 10;
 
@@ -234,7 +235,7 @@ function ScoutingAssignWorkspacePage() {
           busyInMatch={busy}
           workload={workload}
           state={state}
-          editable={canEdit && !match.is_completed}
+          editable={canEdit && !isMatchDone(match)}
           onChange={(memberId) => { void saveSlot(match.match_key, teamKey, memberId); }}
         />
         <CellStatus state={state} onRetry={() => { void saveSlot(match.match_key, teamKey, state?.target ?? null); }} />
@@ -345,7 +346,7 @@ function ScoutingAssignWorkspacePage() {
             tone={coverage.upcomingSlots > 0 && coverage.assignedSlots >= coverage.upcomingSlots ? 'success' : 'default'}
             size="sm"
           />
-          <Stat label="Upcoming matches" value={schedule.filter((match) => !match.is_completed).length} size="sm" />
+          <Stat label="Upcoming matches" value={schedule.filter((match) => !isMatchDone(match)).length} size="sm" />
           {coverage.needsReassignment > 0 ? (
             <Stat label="Need a new scout" value={coverage.needsReassignment} tone="warning" size="sm" />
           ) : null}
@@ -400,7 +401,7 @@ function ScoutingAssignWorkspacePage() {
                 {visibleMatches.map((match) => {
                   const busy = busyByMatch(match);
                   return (
-                    <tr key={match.match_key} className={match.is_completed ? 'assign-row-completed' : undefined}>
+                    <tr key={match.match_key} className={isMatchDone(match) ? 'assign-row-completed' : undefined}>
                       <th scope="row" className={styles.matchCell}>{match.display_name || match.match_key}</th>
                       {matchSlots(match).map((slot, idx) => (
                         <td key={slot.team_key} className={idx === 3 ? `${styles.cell} ${styles.allianceSplit}` : styles.cell}>
@@ -419,14 +420,14 @@ function ScoutingAssignWorkspacePage() {
             {visibleMatches.map((match) => {
               const busy = busyByMatch(match);
               const slots = matchSlots(match);
-              const open = match.is_completed ? 0 : unassignedSlotCount(match, index);
+              const open = isMatchDone(match) ? 0 : unassignedSlotCount(match, index);
               const start = matchStartTime(match);
               return (
-                <div key={match.match_key} className={`${styles.matchCard}${match.is_completed ? ` ${styles.matchPlayed}` : ''}`}>
+                <div key={match.match_key} className={`${styles.matchCard}${isMatchDone(match) ? ` ${styles.matchPlayed}` : ''}`}>
                   <div className={styles.matchHead}>
                     <strong>{match.display_name || match.match_key}</strong>
                     <span className={styles.matchMeta}>
-                      {match.is_completed ? 'Played' : start ? `~${formatTime(start * 1000)}` : ''}
+                      {isMatchDone(match) ? 'Played' : start ? `~${formatTime(start * 1000)}` : ''}
                       {open > 0 ? <span className={styles.openBadge}>{open} open</span> : null}
                     </span>
                   </div>

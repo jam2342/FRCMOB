@@ -7,6 +7,7 @@ import {
   useSingleFlightPolling,
   type SingleFlightPollReason,
 } from './useSingleFlightPolling';
+import { messageOf } from '../utils/messageOf';
 
 // Floor on the poll cadence. The user's liveRefreshSec setting is shared with
 // other live views; ratings recompute is cheap server-side but we never poll
@@ -114,7 +115,7 @@ export function useLiveRatings(
       } catch (err) {
         // Aborted requests (navigation/teardown) are not real errors.
         if (err instanceof DOMException && err.name === 'AbortError') return false;
-        setError(err instanceof Error ? err.message : 'Couldn\'t load live ratings');
+        setError(messageOf(err, 'Couldn\'t load live ratings'));
         return false;
       } finally {
         if (reason === 'initial') setLoading(false);

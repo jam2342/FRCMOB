@@ -26,12 +26,13 @@ it('asks a solo scout for their missing name in Setup without interrupting typin
 
 it('keeps the counters after saving when a desktop window shrinks to a phone', async () => {
   room.snapshot = null;
-  const listeners: Array<(event: {matches:boolean}) => void> = [];
-  vi.stubGlobal('matchMedia', () => ({matches:false,addEventListener:(_name:string,listener:(event:{matches:boolean})=>void)=>listeners.push(listener),removeEventListener:vi.fn()}));
+  const listeners: Array<() => void> = [];
+  let phone = false;
+  vi.stubGlobal('matchMedia', () => ({matches:phone,addEventListener:(_name:string,listener:()=>void)=>listeners.push(listener),removeEventListener:vi.fn()}));
   mount();
   await screen.findByRole('button',{name:/#254.*Red 2/});
   const { act } = await import('@testing-library/react');
-  act(() => listeners.forEach(listener => listener({matches:true})));
+  act(() => { phone = true; listeners.forEach(listener => listener()); });
   fireEvent.click(screen.getByRole('button',{name:/#254.*Red 2/}));
   fireEvent.change(screen.getByLabelText('Fuel scored'),{target:{value:'9'}});
   fireEvent.click(screen.getByRole('button',{name:'Save'}));

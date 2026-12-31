@@ -3,13 +3,14 @@ import { TeamAvatar } from '../components/TeamAvatar';
 import { cx } from '../components/ui/primitives/cx';
 import { MISSING } from '../utils/formatValue';
 import { liveTimerLabel, matchStartTime } from './centerUtils';
-import { hasResolvedMatchScores, resolveHomeMatchState } from './homeFeed';
 import styles from './HomeMatchRow.module.css';
 import { teamDisplayNumber } from '../utils/keys';
+import { matchHasScores, matchState } from '../utils/matchStatus';
+import { formatTime } from '../utils/formatTime';
 
 function clockTime(seconds: number | null): string {
   if (!seconds) return 'Time TBD';
-  return new Date(seconds * 1000).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+  return formatTime(seconds * 1000);
 }
 
 type HomeMatchRowProps = {
@@ -30,9 +31,9 @@ type HomeMatchRowProps = {
 // down the list. The state is said once, under the match name, and a finished match shows only
 // its time: "Final" on every row of a finished day told nobody anything.
 export function HomeMatchRow({ match, eventKey, nowMs, isNext, isNew, myTeamKey, className, onOpen, onOpenTeam }: HomeMatchRowProps) {
-  const state = resolveHomeMatchState(match, nowMs);
+  const state = matchState(match, nowMs);
   const timer = liveTimerLabel(matchStartTime(match), nowMs);
-  const hasScores = hasResolvedMatchScores(match);
+  const hasScores = matchHasScores(match);
   const winner = match.winner_alliance || null;
   const time = clockTime(matchStartTime(match));
   const when = state === 'live' ? `Live ${timer.value}` : isNext ? `In ${timer.value}` : time;

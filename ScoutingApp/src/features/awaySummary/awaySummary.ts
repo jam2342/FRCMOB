@@ -1,6 +1,6 @@
 import type { EventScheduleItem } from '../../api';
 import { matchStartTime } from '../../pages/centerUtils';
-import { countdownLabel, findNextMatch, shortMatchLabel } from '../nextMatch/nextMatch';
+import { countdownLabel, findNextMatch } from '../nextMatch/nextMatch';
 
 // "While you were away": what finished on Home's day since you last looked. Home records when you
 // leave (hide the app or the page); on the way back, results that came in meanwhile are summed up.
@@ -74,10 +74,10 @@ export function summarizeAway(
       const ours = onRed ? mine.red_score! : mine.blue_score!;
       const theirs = onRed ? mine.blue_score! : mine.red_score!;
       const verb = ours > theirs ? 'won' : ours < theirs ? 'lost' : 'tied';
-      details.push(`you ${verb} ${shortMatchLabel(mine)} ${ours}–${theirs}`);
+      details.push(`you ${verb} ${mine.display_name} ${ours}–${theirs}`);
     }
     const next = findNextMatch(matches, team, nowMs);
-    if (next) details.push(`next: ${shortMatchLabel(next.match)} ${countdownLabel(next.startMs, nowMs)}`);
+    if (next) details.push(`next: ${next.match.display_name} ${countdownLabel(next.startMs, nowMs)}`);
   }
   const away = awayDuration(nowMs - lastSeenMs);
   return {

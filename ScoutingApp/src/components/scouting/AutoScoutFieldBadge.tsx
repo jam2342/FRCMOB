@@ -1,4 +1,5 @@
 import './AutoScoutFieldBadge.css';
+import { pct } from '../../pages/centerUtils';
 
 type AutoScoutFieldBadgeProps = {
   label: string;
@@ -18,7 +19,7 @@ export function AutoScoutFieldBadge({
   const content = (
     <>
       <span>{label}</span>
-      {confidence !== null ? <small>{Math.round(confidence * 100)}%</small> : null}
+      {confidence !== null ? <small>{pct(confidence, 0)}</small> : null}
       {evidenceCount > 0 ? <small>{evidenceCount} ref{evidenceCount === 1 ? '' : 's'}</small> : null}
     </>
   );

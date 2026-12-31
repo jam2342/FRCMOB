@@ -5,6 +5,7 @@ import { shouldPrefetchRoutes } from '../../routePrefetch';
 import { readMyTeamKey } from '../workspace/myTeam';
 import { loadMatchCenterPredictions, loadTeamCenterIntel } from './pageRequests';
 import { normalizeKey } from '../../utils/keys';
+import { isMatchDone } from '../../utils/matchStatus';
 
 // With the app open, fetch what a team looks at before its match (Match Center and
 // the six teams' pages) once that match is under 15 minutes away, so opening them
@@ -19,7 +20,7 @@ export function nextMatchToWarm(matches: EventScheduleItem[], teamKey: string, n
   let best: EventScheduleItem | null = null;
   let bestStart = Infinity;
   for (const match of matches) {
-    if (match.is_completed) continue;
+    if (isMatchDone(match)) continue;
     const plays = [...(match.red || []), ...(match.blue || [])].some((slot) => slot.team_key === team);
     if (!plays) continue;
     const startSec = matchStartTime(match);

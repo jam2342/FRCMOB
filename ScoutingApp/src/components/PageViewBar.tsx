@@ -1,6 +1,7 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { NavLink, useLocation } from 'react-router-dom';
+import { useMobileLayout } from '../hooks/useMobileLayout';
 
 export type ViewBarItem = {
   label: string;
@@ -16,29 +17,6 @@ export type ViewBarItem = {
   desktopOnly?: boolean;
 };
 
-const MOBILE_MEDIA_QUERY = '(max-width: 1120px)';
-
-function readIsMobile(): boolean {
-  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false;
-  return window.matchMedia(MOBILE_MEDIA_QUERY).matches;
-}
-
-function useIsMobile(onChange?: (matches: boolean) => void): boolean {
-  const [isMobile, setIsMobile] = useState(readIsMobile);
-  useEffect(() => {
-    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return undefined;
-    const mq = window.matchMedia(MOBILE_MEDIA_QUERY);
-    const update = () => {
-      const matches = mq.matches;
-      setIsMobile(matches);
-      onChange?.(matches);
-    };
-    update();
-    mq.addEventListener?.('change', update);
-    return () => mq.removeEventListener?.('change', update);
-  }, [onChange]);
-  return isMobile;
-}
 
 function ChevronIcon() {
   return (
@@ -66,10 +44,8 @@ export function PageViewBar({
 
   // Dropdown state for the collapsed (mobile) form.
   const [menuOpen, setMenuOpen] = useState(false);
-  const closeMenuOnDesktop = useCallback((matches: boolean) => {
-    if (!matches) setMenuOpen(false);
-  }, []);
-  const isMobile = useIsMobile(closeMenuOnDesktop);
+  const isMobile = useMobileLayout();
+  if (menuOpen && !isMobile) setMenuOpen(false);
   const items = isMobile ? allItems.filter((item) => !item.desktopOnly) : allItems;
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const menuRef = useRef<HTMLDivElement | null>(null);

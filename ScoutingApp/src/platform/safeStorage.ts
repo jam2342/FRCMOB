@@ -54,3 +54,13 @@ export function storageSet(key: string, value: string): boolean {
 export function storageRemove(key: string): void {
   try { window.localStorage.removeItem(key); } catch { /* Nothing to keep consistent. */ }
 }
+
+export function storageText(key: string): string {
+  return (storageGet(key) || '').trim();
+}
+
+// An empty value clears the key.
+export function saveStorageText(key: string, value: string): void {
+  if (value) storageSet(key, value);
+  else storageRemove(key);
+}

@@ -5,7 +5,7 @@ import { SurfaceCard } from '../ui/SurfaceCard';
 import { FieldHeatmap } from '../cv/FieldHeatmap';
 import type { TeamHeatmapResponse } from '../../api';
 import type { AutoScoutDraftRecord } from '../../pages/scoutingPage.types';
-import { MISSING } from '../../utils/formatValue';
+import { pct } from '../../pages/centerUtils';
 
 type AutoScoutEvidencePanelProps = {
   open: boolean;
@@ -55,7 +55,7 @@ function EvidenceBody({
     <div className="auto-scout-evidence">
       <div className="auto-scout-evidence__summary">
         <strong>{formatFieldLabel(fieldName)}</strong>
-        <span>Confidence {typeof confidence === 'number' ? `${Math.round(confidence * 100)}%` : MISSING}</span>
+        <span>Confidence {pct(confidence, 0)}</span>
         <span>Source: {fieldSourceLabel(draft.field_provenance?.[fieldName])}</span>
       </div>
 

@@ -21,6 +21,7 @@ import {
   stoppedEarly,
 } from './samplingRate';
 import { type RawDetection } from './simpleTracker';
+import { messageOf } from '../../utils/messageOf';
 
 // Offline desktop path: upload a match clip and run the same on-device pipeline over
 // sampled frames — no camera or second screen needed. Seeks the video at a target rate,
@@ -498,7 +499,7 @@ export function VideoFileProcessor({
       } catch (err) {
         if (!abortController.signal.aborted && isCurrentJob()) {
           setStatus('error');
-          setError(err instanceof Error ? err.message : 'video processing failed');
+          setError(messageOf(err, 'video processing failed'));
         }
       } finally {
         try {

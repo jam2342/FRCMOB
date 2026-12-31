@@ -39,7 +39,6 @@ import {
 } from '../components/ui/Icons';
 import {
   buildMatchCenterPath,
-  copyTextToClipboard,
   fmtDateShort,
   liveTimerLabel,
   matchStartTime,
@@ -51,7 +50,6 @@ import { readStoredCenterContext, writeCenterContext } from '../layout/centerCon
 import { SEASON } from '../config/season';
 import { LiteStreamEmbed } from '../components/LiteStreamEmbed';
 import { pickDefaultMatchKey } from './homeFeed';
-import { inferMatchCompleted, matchHasScores } from './matchStatus';
 import { TeamFormStrip } from '../components/TeamFormStrip';
 import { resolveTab } from './tabUtils';
 import { loadMatchCenterPredictions } from '../features/prefetch/pageRequests';
@@ -67,7 +65,11 @@ import { eventDisplayName } from '../utils/eventSearchIndex';
 import { storageGet, storageSet } from '../platform/safeStorage';
 import { MISSING } from '../utils/formatValue';
 import { MobileViewActions } from '../components/ui/MobileViewActions';
-import { eventKeyFromMatchKey, normalizeKey, normalizeMatchKey, teamDisplayNumber } from '../utils/keys';
+import { eventKeyFromMatchKey, matchCode, normalizeKey, normalizeMatchKey, teamDisplayNumber } from '../utils/keys';
+import { byScheduledTime } from '../utils/matchOrder';
+import { byStatus, findNextLiveMatch, isMatchDone, isMatchLive, matchHasScores, matchWinner, winnerClass } from '../utils/matchStatus';
+import { copyText } from '../utils/clipboard';
+import { messageOf } from '../utils/messageOf';
 
 const MATCH_CENTER_VIEW_PREFS_STORAGE = 'scouting_match_center_view_prefs_v1';
 const MATCH_CENTER_RECENT_STORAGE = 'scouting_match_center_recent_matches_v1';
@@ -346,7 +348,7 @@ export function MatchCenterPage() {
         setScheduleRows(rows);
         const now = Date.now();
         const hasLive = rows.some(
-          (row) => !inferMatchCompleted(row, now) && liveTimerLabel(matchStartTime(row), now).state === 'live',
+          (row) => isMatchLive(row, now),
         );
         setEventHasLiveMatch(hasLive);
         setEventName(scheduleResult.value.event_name || null);
@@ -355,14 +357,14 @@ export function MatchCenterPage() {
           setScheduleRows([]);
           setEventHasLiveMatch(false);
         }
-        errors.push(`Schedule: ${scheduleResult.reason instanceof Error ? scheduleResult.reason.message : 'failed'}`);
+        errors.push(`Schedule: ${messageOf(scheduleResult.reason, 'failed')}`);
       }
 
       if (liveFormResult.status === 'fulfilled') {
         setTeamLiveForm(liveFormResult.value);
       } else {
         if (contextChanged) setTeamLiveForm(null);
-        errors.push(`Live form: ${liveFormResult.reason instanceof Error ? liveFormResult.reason.message : 'failed'}`);
+        errors.push(`Live form: ${messageOf(liveFormResult.reason, 'failed')}`);
       }
 
       if (shouldRefreshStatic && streamResult.status === 'fulfilled' && streamResult.value) {
@@ -377,7 +379,7 @@ export function MatchCenterPage() {
         });
       } else if (shouldRefreshStatic && streamResult.status === 'rejected') {
         if (contextChanged) setLiveStream(null);
-        errors.push(`Live stream: ${streamResult.reason instanceof Error ? streamResult.reason.message : 'failed'}`);
+        errors.push(`Live stream: ${messageOf(streamResult.reason, 'failed')}`);
       }
 
       if (shouldRefreshStatic && predictionResult.status === 'fulfilled' && predictionResult.value) {
@@ -388,7 +390,7 @@ export function MatchCenterPage() {
         setPredictedMatches(lookup);
       } else if (shouldRefreshStatic && predictionResult.status === 'rejected') {
         if (contextChanged) setPredictedMatches({});
-        errors.push(`Predictions: ${predictionResult.reason instanceof Error ? predictionResult.reason.message : 'failed'}`);
+        errors.push(`Predictions: ${messageOf(predictionResult.reason, 'failed')}`);
       }
 
       if (shouldRefreshStatic) {
@@ -432,16 +434,7 @@ export function MatchCenterPage() {
       (row) => normalizeMatchKey(row.match_key, selectedEventKey) === normalizedSelectedMatchKey,
     );
     if (!hasSelected && normalizedSelectedMatchKey) {
-      const selectedSuffix = normalizedSelectedMatchKey.includes('_')
-        ? normalizedSelectedMatchKey.split('_').slice(1).join('_')
-        : normalizedSelectedMatchKey;
-      const suffixMatch = scheduleRows.find((row) => {
-        const normalizedRowMatchKey = normalizeMatchKey(row.match_key, selectedEventKey);
-        const rowSuffix = normalizedRowMatchKey.includes('_')
-          ? normalizedRowMatchKey.split('_').slice(1).join('_')
-          : normalizedRowMatchKey;
-        return rowSuffix === selectedSuffix;
-      });
+      const suffixMatch = scheduleRows.find((row) => matchCode(row.match_key) === matchCode(normalizedSelectedMatchKey));
       if (suffixMatch) {
         setSelectedMatchKey(normalizeMatchKey(suffixMatch.match_key, selectedEventKey));
         return;
@@ -475,31 +468,10 @@ export function MatchCenterPage() {
   const sortedFilteredMatches = useMemo(() => {
     const rows = [...filteredMatches];
     if (summarySortMode === 'status') {
-      rows.sort((a, b) => {
-        const aTimer = liveTimerLabel(matchStartTime(a), nowMs);
-        const bTimer = liveTimerLabel(matchStartTime(b), nowMs);
-        const aCompleted = inferMatchCompleted(a, nowMs);
-        const bCompleted = inferMatchCompleted(b, nowMs);
-        const score = (completed: boolean, state: string) => {
-          if (completed) return 0;
-          if (state === 'live') return 1;
-          return 2;
-        };
-        const delta = score(aCompleted, aTimer.state) - score(bCompleted, bTimer.state);
-        if (delta !== 0) return delta;
-        const aTime = a.scheduled_time || Number.MAX_SAFE_INTEGER;
-        const bTime = b.scheduled_time || Number.MAX_SAFE_INTEGER;
-        if (aTime !== bTime) return aTime - bTime;
-        return a.match_key.localeCompare(b.match_key);
-      });
+      rows.sort(byStatus(nowMs));
       return rows;
     }
-    rows.sort((a, b) => {
-      const aTime = a.scheduled_time || Number.MAX_SAFE_INTEGER;
-      const bTime = b.scheduled_time || Number.MAX_SAFE_INTEGER;
-      if (aTime !== bTime) return aTime - bTime;
-      return a.match_key.localeCompare(b.match_key);
-    });
+    rows.sort(byScheduledTime);
     return rows;
   }, [filteredMatches, nowMs, summarySortMode]);
 
@@ -547,19 +519,10 @@ export function MatchCenterPage() {
     const elapsedSec = Math.max(0, Math.floor(nowMs / 1000) - selectedMatchStart);
     return Math.max(0, Math.min(100, (elapsedSec / SEASON.matchSec) * 100));
   }, [nowMs, selectedMatchStart]);
-  const selectedWinner = selectedMatch?.winner_alliance || null;
   const selectedHasScores = matchHasScores(selectedMatch);
-  const selectedCompleted = inferMatchCompleted(selectedMatch, nowMs);
+  const selectedCompleted = isMatchDone(selectedMatch);
   const selectedIsLive = selectedMatchTimer.state === 'live' && !selectedCompleted;
-  const resolvedWinner = useMemo<'red' | 'blue' | 'tie' | null>(() => {
-    if (selectedWinner === 'red' || selectedWinner === 'blue' || selectedWinner === 'tie') return selectedWinner;
-    if (!selectedCompleted || !selectedHasScores) return null;
-    const red = Number(selectedMatch?.red_score ?? 0);
-    const blue = Number(selectedMatch?.blue_score ?? 0);
-    if (red > blue) return 'red';
-    if (blue > red) return 'blue';
-    return 'tie';
-  }, [selectedWinner, selectedCompleted, selectedHasScores, selectedMatch?.red_score, selectedMatch?.blue_score]);
+  const resolvedWinner = matchWinner(selectedMatch);
 
   // The result arriving while you watch: scores appear on a match that had none a moment ago.
   // That gets the moment (score rolls in, the winner lights up); opening a finished match doesn't.
@@ -609,49 +572,7 @@ export function MatchCenterPage() {
       });
     return () => { live = false; };
   }, [selectedEventKey, activeTab, teamRatings?.eventKey]);
-  const nextLiveMatch = useMemo(() => {
-    const rows = [...scheduleRows];
-    rows.sort((a, b) => {
-      const aTime = a.scheduled_time || Number.MAX_SAFE_INTEGER;
-      const bTime = b.scheduled_time || Number.MAX_SAFE_INTEGER;
-      if (aTime !== bTime) return aTime - bTime;
-      return a.match_key.localeCompare(b.match_key);
-    });
-    const nowSec = Math.floor(nowMs / 1000);
-    const scheduleSec = (match: EventScheduleItem): number | null => {
-      if (typeof match.scheduled_time !== 'number' || !Number.isFinite(match.scheduled_time)) return null;
-      return Math.floor(match.scheduled_time);
-    };
-
-    const strictLive = rows.find(
-      (row) => !inferMatchCompleted(row, nowMs) && liveTimerLabel(matchStartTime(row), nowMs).state === 'live',
-    );
-    if (strictLive) return strictLive;
-
-    // Fallback for delayed events where schedule time has passed but official score publish is late.
-    const delayedLiveLike = rows
-      .filter((row) => !inferMatchCompleted(row, nowMs))
-      .filter((row) => {
-        const scheduled = scheduleSec(row);
-        return scheduled !== null && scheduled <= nowSec;
-      })
-      .sort((a, b) => {
-        const aTime = scheduleSec(a) ?? Number.MIN_SAFE_INTEGER;
-        const bTime = scheduleSec(b) ?? Number.MIN_SAFE_INTEGER;
-        if (aTime !== bTime) return bTime - aTime;
-        return a.match_key.localeCompare(b.match_key);
-      })[0];
-    if (delayedLiveLike) return delayedLiveLike;
-
-    const upcoming = rows.find((row) => {
-      if (inferMatchCompleted(row, nowMs)) return false;
-      const scheduled = scheduleSec(row);
-      return scheduled !== null && scheduled > nowSec;
-    });
-    if (upcoming) return upcoming;
-
-    return rows.find((row) => !inferMatchCompleted(row, nowMs)) || null;
-  }, [nowMs, scheduleRows]);
+  const nextLiveMatch = useMemo(() => findNextLiveMatch([scheduleRows], nowMs), [nowMs, scheduleRows]);
 
   const recentMatchesForEvent = useMemo(() => {
     if (!selectedEventKey) return [];
@@ -662,7 +583,7 @@ export function MatchCenterPage() {
       .map((matchKey) => {
         const scheduleRow =
           scheduleRows.find((row) => normalizeMatchKey(row.match_key, selectedEventKey) === matchKey) || null;
-        const label = scheduleRow?.display_name || matchKey.split('_').slice(1).join('_').toUpperCase() || matchKey.toUpperCase();
+        const label = scheduleRow?.display_name || matchLabelFromKey(matchKey) || matchKey.toUpperCase();
         return { matchKey, label };
       });
   }, [normalizedSelectedMatchKey, recentMatchesByEvent, scheduleRows, selectedEventKey]);
@@ -707,7 +628,7 @@ export function MatchCenterPage() {
   async function copyMatchDeepLink(matchKey: string, eventKey: string = selectedEventKey) {
     const path = buildMatchCenterPath(eventKey, matchKey);
     const deepLink = shareableAppUrl(path);
-    const copied = await copyTextToClipboard(deepLink);
+    const copied = await copyText(deepLink);
     if (copied) {
       setStatusText(`Copied deep link for ${normalizeMatchKey(matchKey, eventKey).toUpperCase()}.`);
       return;
@@ -912,30 +833,16 @@ export function MatchCenterPage() {
             ) : null}
             {visibleFilteredMatches.map((match) => {
               const timer = liveTimerLabel(matchStartTime(match), nowMs);
-              const winner = match.winner_alliance || null;
               const hasScores = matchHasScores(match);
-              const isCompleted =
-                Boolean(match.is_completed) ||
-                winner === 'red' ||
-                winner === 'blue' ||
-                winner === 'tie' ||
-                (hasScores && timer.state === 'ended');
+              const isCompleted = isMatchDone(match);
               const effectiveState = isCompleted ? 'ended' : timer.state;
               const normalizedMatchKey = normalizeMatchKey(match.match_key, selectedEventKey);
               const isSelected = normalizedMatchKey === normalizedSelectedMatchKey;
-              const winnerClass =
-                winner === 'red'
-                  ? 'winner-red'
-                  : winner === 'blue'
-                    ? 'winner-blue'
-                    : winner === 'tie'
-                      ? 'winner-tie'
-                      : '';
               return (
                 <div key={`match-list-${match.match_key}`} className="match-picker-row">
                   <button
                     type="button"
-                    className={`event-picker-item match-picker-item ${winnerClass} ${isSelected ? 'active' : ''}`.trim()}
+                    className={`event-picker-item match-picker-item ${winnerClass(match)} ${isSelected ? 'active' : ''}`.trim()}
                     onClick={() => {
                       setSelectedMatchKey(normalizedMatchKey);
                       if (isMobileLayout) setMobileFinderOpen(false);
@@ -1017,9 +924,9 @@ export function MatchCenterPage() {
                   <span>{selectedBlueLineupLabel}</span>
                 </div>
               </div>
-              {selectedCompleted && selectedWinner && selectedWinner !== 'tie' ? (
-                <span className={`fm-winner-badge ${selectedWinner}`}>
-                  {titleizeKey(selectedWinner)} alliance wins{selectedMatch.winning_score != null ? ` · ${selectedMatch.winning_score} pts` : ''}
+              {selectedCompleted && resolvedWinner && resolvedWinner !== 'tie' ? (
+                <span className={`fm-winner-badge ${resolvedWinner}`}>
+                  {titleizeKey(resolvedWinner)} alliance wins{selectedMatch.winning_score != null ? ` · ${selectedMatch.winning_score} pts` : ''}
                 </span>
               ) : null}
               {ourWin ? <OurWin teamNumber={ourWin} /> : null}

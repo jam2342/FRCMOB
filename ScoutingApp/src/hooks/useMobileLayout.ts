@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useMediaQuery } from './useMediaQuery';
 
 /* The width the whole product switches layout at. Exported so a component that
    needs the same threshold in a prop — Table's cardBreakpoint, say — spells it
@@ -6,19 +6,5 @@ import { useEffect, useState } from 'react';
 export const MOBILE_LAYOUT_BREAKPOINT = 1120;
 
 export function useMobileLayout() {
-  const query = `(max-width: ${MOBILE_LAYOUT_BREAKPOINT}px)`;
-  const [isMobileLayout, setIsMobileLayout] = useState<boolean>(() => {
-    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false;
-    return window.matchMedia(query).matches;
-  });
-
-  useEffect(() => {
-    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
-    const mediaQuery = window.matchMedia(query);
-    const onChange = (event: MediaQueryListEvent) => setIsMobileLayout(event.matches);
-    mediaQuery.addEventListener('change', onChange);
-    return () => mediaQuery.removeEventListener('change', onChange);
-  }, [query]);
-
-  return isMobileLayout;
+  return useMediaQuery(`(max-width: ${MOBILE_LAYOUT_BREAKPOINT}px)`);
 }

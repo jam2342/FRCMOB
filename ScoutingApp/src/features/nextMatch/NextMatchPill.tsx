@@ -10,7 +10,7 @@ import { CENTER_CONTEXT_UPDATED_EVENT, readStoredCenterContext } from '../../lay
 import { buildMatchCenterPath } from '../../pages/centerUtils';
 import { navigateWithTransition } from '../../utils/viewTransition';
 import { readMyTeamKey } from '../workspace/myTeam';
-import { countdownLabel, findNextMatch, shortMatchLabel } from './nextMatch';
+import { countdownLabel, findNextMatch } from './nextMatch';
 import styles from './NextMatchPill.module.css';
 
 const HIDDEN_KEY = 'frcmob_next_match_hidden';
@@ -34,10 +34,6 @@ function writeHidden(matchKey: string) {
   } catch {
     // Storage unavailable: hidden for this visit only.
   }
-}
-
-function clockTime(ms: number): string {
-  return formatTime(ms);
 }
 
 export function NextMatchPill({ pathname, search }: { pathname: string; search: string }) {
@@ -116,7 +112,7 @@ export function NextMatchPill({ pathname, search }: { pathname: string; search: 
   }, [expanded]);
 
   if (!show || !next) return null;
-  const label = shortMatchLabel(next.match);
+  const label = next.match.display_name;
   const countdown = countdownLabel(next.startMs, nowMs);
   const headline = next.state === 'now' ? `${label} · on the field` : `${label} · you're ${next.stationLabel}`;
 
@@ -159,7 +155,7 @@ export function NextMatchPill({ pathname, search }: { pathname: string; search: 
           </div>
           <div className={styles.clockRow}>
             <strong className={styles.bigClock}>{countdown}</strong>
-            <span className={styles.muted}>{next.state === 'now' ? 'Started' : 'Expected'} {clockTime(next.startMs)}</span>
+            <span className={styles.muted}>{next.state === 'now' ? 'Started' : 'Expected'} {formatTime(next.startMs)}</span>
           </div>
           <div className={styles.lineups}>
             <div>

@@ -4,6 +4,7 @@ import type { PitAssignment } from '../../api';
 import { usePageVisibility } from '../../hooks/usePageVisibility';
 import { useOnlineStatus } from '../../hooks/useOnlineStatus';
 import { useSingleFlightPolling } from '../../hooks/useSingleFlightPolling';
+import { messageOf } from '../../utils/messageOf';
 
 export const PIT_ASSIGNMENT_POLL_MS = 20_000;
 
@@ -34,8 +35,8 @@ export function friendlyTeamMessage(text: string): string {
   return text.replace(/^frc(\d+[a-z]?)\b/i, 'Team $1');
 }
 
-function messageOf(error: unknown, fallback: string): string {
-  return error instanceof Error && error.message ? friendlyTeamMessage(error.message) : fallback;
+function refusalText(error: unknown, fallback: string): string {
+  return friendlyTeamMessage(messageOf(error, fallback));
 }
 
 export function usePitAssignments({ eventKey, me, enabled }: { eventKey: string; me: Me | null; enabled: boolean }): PitAssignments {
@@ -121,7 +122,7 @@ export function usePitAssignments({ eventKey, me, enabled }: { eventKey: string;
       return true;
     } catch (error) {
       put(teamKey, before);
-      setNotice({ tone: 'warn', text: messageOf(error, failure) });
+      setNotice({ tone: 'warn', text: refusalText(error, failure) });
       return false;
     } finally {
       mark(teamKey, false);
@@ -178,7 +179,7 @@ export function usePitAssignments({ eventKey, me, enabled }: { eventKey: string;
       setReady(true);
       return rows;
     } catch (error) {
-      setNotice({ tone: 'warn', text: messageOf(error, "Couldn't split the teams. Try again.") });
+      setNotice({ tone: 'warn', text: refusalText(error, "Couldn't split the teams. Try again.") });
       return null;
     } finally {
       refresh();

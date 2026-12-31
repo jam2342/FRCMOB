@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { storageGet, storageSet } from '../platform/safeStorage';
+import { isInstalledApp } from '../platform/runtime';
 
 /**
  * Hook that captures the `beforeinstallprompt` event and provides
@@ -14,16 +15,9 @@ interface BeforeInstallPromptEvent extends Event {
 const DISMISSED_STORAGE = 'pwa_install_dismissed_at';
 const DISMISS_COOLDOWN_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
 
-function installedInStandaloneMode(): boolean {
-  return (
-    window.matchMedia('(display-mode: standalone)').matches ||
-    (window.navigator as unknown as { standalone?: boolean }).standalone === true
-  );
-}
-
 export function usePwaInstall() {
   const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null);
-  const [isInstalled, setIsInstalled] = useState<boolean>(() => installedInStandaloneMode());
+  const [isInstalled, setIsInstalled] = useState<boolean>(() => isInstalledApp());
   const [dismissed, setDismissed] = useState<boolean>(() => {
     const ts = storageGet(DISMISSED_STORAGE);
     if (!ts) return false;
@@ -31,7 +25,7 @@ export function usePwaInstall() {
   });
 
   useEffect(() => {
-    if (installedInStandaloneMode()) return;
+    if (isInstalledApp()) return;
 
     function handlePrompt(e: Event) {
       e.preventDefault();

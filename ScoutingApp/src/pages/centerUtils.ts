@@ -1,6 +1,7 @@
 import { SEASON } from '../config/season';
 import { MISSING } from '../utils/formatValue';
 import { eventKeyFromMatchKey, normalizeKey, normalizeMatchKey } from '../utils/keys';
+import { formatClock, formatDayTime } from '../utils/formatTime';
 
 export const CURRENT_SEASON_YEAR = SEASON.year;
 export const FALLBACK_SEASON_YEAR = SEASON.fallbackYear;
@@ -28,26 +29,13 @@ export function pct(value: number | null | undefined, digits = 1): string {
 export const TEAM_NUMBER_PLACEHOLDER = 'Team number, e.g. 5417';
 
 export function fmtDateShort(seconds: number | null): string {
-  if (!seconds) return 'TBD';
-  return new Date(seconds * 1000).toLocaleString(undefined, {
-    month: 'short',
-    day: 'numeric',
-    hour: 'numeric',
-    minute: '2-digit',
-  });
-}
-
-function fmtTimer(totalSeconds: number): string {
-  const safeSeconds = Math.max(0, Math.floor(totalSeconds));
-  const minutes = Math.floor(safeSeconds / 60);
-  const seconds = safeSeconds % 60;
-  return `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
+  return seconds ? formatDayTime(seconds * 1000) : 'TBD';
 }
 
 // A start hours away read as "1134:45". Minutes and seconds only for the last hour.
 function fmtCountdown(totalSeconds: number): string {
   const safeSeconds = Math.max(0, Math.floor(totalSeconds));
-  if (safeSeconds < 3600) return fmtTimer(safeSeconds);
+  if (safeSeconds < 3600) return formatClock(safeSeconds, 2);
   const days = Math.floor(safeSeconds / 86400);
   const hours = Math.floor((safeSeconds % 86400) / 3600);
   const minutes = Math.floor((safeSeconds % 3600) / 60);
@@ -96,7 +84,7 @@ export function liveTimerLabel(
     return {
       state: 'live',
       label: 'Time Left',
-      value: fmtTimer(endSec - nowSec),
+      value: formatClock(endSec - nowSec, 2),
     };
   }
   return {
@@ -129,34 +117,6 @@ export function buildMatchCenterPath(
   if (matchKey) params.set('match', matchKey);
   const query = params.toString();
   return query ? `/match-center?${query}` : '/match-center';
-}
-
-export async function copyTextToClipboard(value: string): Promise<boolean> {
-  const text = String(value || '').trim();
-  if (!text) return false;
-
-  try {
-    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
-      await navigator.clipboard.writeText(text);
-      return true;
-    }
-  } catch {
-    // fallback below
-  }
-
-  if (typeof document === 'undefined') return false;
-  const textarea = document.createElement('textarea');
-  textarea.value = text;
-  textarea.setAttribute('readonly', 'true');
-  textarea.style.position = 'fixed';
-  textarea.style.left = '-9999px';
-  textarea.style.opacity = '0';
-  document.body.appendChild(textarea);
-  textarea.focus();
-  textarea.select();
-  const copied = document.execCommand('copy');
-  document.body.removeChild(textarea);
-  return copied;
 }
 
 export function asRecord(value: unknown): Record<string, unknown> | null {

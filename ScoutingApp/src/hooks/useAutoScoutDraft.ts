@@ -22,6 +22,7 @@ import type {
   AutoScoutMeta,
   ScoutFormState,
 } from '../pages/scoutingPage.types';
+import { messageOf } from '../utils/messageOf';
 
 type UseAutoScoutDraftArgs = {
   enabled: boolean;
@@ -41,10 +42,6 @@ type FieldBadgeState = {
   confidence: number | null;
   evidenceCount: number;
 };
-
-function normalizeError(error: unknown, fallback: string): string {
-  return error instanceof Error ? error.message || fallback : fallback;
-}
 
 export function useAutoScoutDraft({
   enabled,
@@ -93,7 +90,7 @@ export function useAutoScoutDraft({
       setDraft(payload.draft);
       setError('');
     } catch (nextError) {
-      setError(normalizeError(nextError, 'Couldn\'t load the draft.'));
+      setError(messageOf(nextError, 'Couldn\'t load the draft.'));
       return false;
     } finally {
       refreshInFlightRef.current = false;
@@ -113,7 +110,7 @@ export function useAutoScoutDraft({
       setDraft(payload.draft);
       setError('');
     } catch (nextError) {
-      setError(normalizeError(nextError, 'Couldn\'t make a draft.'));
+      setError(messageOf(nextError, 'Couldn\'t make a draft.'));
     } finally {
       setLoading(false);
     }
@@ -158,7 +155,7 @@ export function useAutoScoutDraft({
       setHeatmapData(payload);
       setHeatmapError('');
     } catch (nextError) {
-      setHeatmapError(normalizeError(nextError, 'Couldn\'t load the recorded positions.'));
+      setHeatmapError(messageOf(nextError, 'Couldn\'t load the recorded positions.'));
     } finally {
       setHeatmapLoading(false);
     }
@@ -241,7 +238,7 @@ export function useAutoScoutDraft({
         fieldOverrides: response.field_overrides ?? null,
       };
     } catch (nextError) {
-      setError(normalizeError(nextError, 'Couldn\'t approve the draft.'));
+      setError(messageOf(nextError, 'Couldn\'t approve the draft.'));
       throw nextError;
     } finally {
       setApproving(false);
@@ -259,7 +256,7 @@ export function useAutoScoutDraft({
       setDraft(response.draft);
       setError('');
     } catch (nextError) {
-      setError(normalizeError(nextError, 'Couldn\'t reject the draft.'));
+      setError(messageOf(nextError, 'Couldn\'t reject the draft.'));
     } finally {
       setLoading(false);
     }

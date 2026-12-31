@@ -1,4 +1,5 @@
 import { flushSync } from 'react-dom';
+import { prefersReducedMotion } from '../platform/media';
 
 // Page-to-page motion through the browser's View Transitions API. Browsers without it, and anyone
 // with reduced motion on, navigate exactly as before.
@@ -49,11 +50,7 @@ function markArrived(): void {
 function viewTransitionsAvailable(): boolean {
   if (typeof document === 'undefined' || typeof window === 'undefined') return false;
   if (typeof (document as DocumentWithTransitions).startViewTransition !== 'function') return false;
-  try {
-    return !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-  } catch {
-    return true;
-  }
+  return !prefersReducedMotion();
 }
 
 // Called by the shell in a layout effect whenever the location changes.

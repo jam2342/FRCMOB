@@ -23,18 +23,16 @@ import type {
 import {
   asRecord,
   parseNumber,
-  liveTimerLabel,
-  matchStartTime,
-  titleizeKey,
 } from './centerUtils';
 import { SEASON } from '../config/season';
 import { MATCH_FIELDS, blankAnswer, type EndgameMode, type MatchField } from '../config/gameFields';
 import { pointsFromForm } from './scoutRecorded';
-import { inferMatchCompleted } from './matchStatus';
 import { storageGet } from '../platform/safeStorage';
-import { normalizeKey, teamNumberFromTeamKey } from '../utils/keys';
+import { normalizeKey, normalizeRoomKey, teamNumberFromTeamKey } from '../utils/keys';
+import { liveOrNextUp } from '../utils/matchStatus';
+import { byScheduledTime } from '../utils/matchOrder';
 
-export { inferMatchCompleted, pointsFromForm };
+export { pointsFromForm };
 
 const SCOUTING_ENTRIES_STORAGE = 'scouting_manual_entries_v2';
 const SCOUTING_ENTRIES_STORAGE_LEGACY = 'scouting_manual_entries_v1';
@@ -274,37 +272,7 @@ function teamLabel(team: EventScheduleTeam): string {
 }
 
 export function preferredMatchKey(rows: EventScheduleItem[]): string {
-  const nowMs = Date.now();
-  const withTimer = rows
-    .map((row) => ({
-      row,
-      timer: liveTimerLabel(matchStartTime(row), nowMs),
-    }))
-    .sort((a, b) => {
-      const aTime = a.row.scheduled_time || 0;
-      const bTime = b.row.scheduled_time || 0;
-      return aTime - bTime;
-    });
-  const live = withTimer.find((item) => item.timer.state === 'live');
-  if (live) return live.row.match_key;
-  const upcoming = withTimer.find((item) => item.timer.state === 'upcoming');
-  if (upcoming) return upcoming.row.match_key;
-  return rows[0]?.match_key || '';
-}
-
-function normalizeCompLevel(compLevel: string): string {
-  return compLevel.trim().toLowerCase();
-}
-
-export function compLevelLabel(compLevel: string): string {
-  const normalized = normalizeCompLevel(compLevel);
-  if (normalized === 'qm') return 'Qualification';
-  if (normalized === 'ef') return 'Eighth Finals';
-  if (normalized === 'qf') return 'Quarterfinal';
-  if (normalized === 'sf') return 'Semifinal';
-  if (normalized === 'f') return 'Final';
-  if (normalized === 'playoff' || normalized === 'elim' || normalized === 'elimination') return 'Playoff';
-  return titleizeKey(normalized || 'Match');
+  return (liveOrNextUp([...rows].sort(byScheduledTime), Date.now()) ?? rows[0])?.match_key || '';
 }
 
 export function teamAllianceForMatch(match: EventScheduleItem, teamKey: string): 'red' | 'blue' | null {
@@ -427,34 +395,6 @@ export function withReportsFromOtherTabs(
   const extra = stored.filter((entry) => !known.has(entry.id));
   if (!extra.length) return entries;
   return [...entries, ...extra].sort((a, b) => (b.saved_at_ms ?? 0) - (a.saved_at_ms ?? 0)).slice(0, 600);
-}
-
-export function normalizeRoomKey(raw: string): string {
-  return raw.trim().toLowerCase().replace(/[^a-z0-9_-]+/g, '').slice(0, 48);
-}
-
-// Clipboard access is blocked outside a secure context and on some in-app
-// browsers, so the temporary-textarea path is a real fallback, not legacy.
-// Resolves false when both fail, so callers never claim "Copied!".
-export async function copyToClipboard(text: string): Promise<boolean> {
-  try {
-    await navigator.clipboard.writeText(text);
-    return true;
-  } catch {
-    const area = document.createElement('textarea');
-    area.value = text;
-    area.style.position = 'fixed';
-    area.style.left = '-99999px';
-    document.body.appendChild(area);
-    try {
-      area.select();
-      return document.execCommand('copy');
-    } catch {
-      return false;
-    } finally {
-      area.remove();
-    }
-  }
 }
 
 // Unsaved match reports, so an accidental tab tap, refresh or app eviction

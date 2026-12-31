@@ -64,6 +64,12 @@ export function normalizeMatchKey(rawMatchKey: string | null | undefined, rawEve
   return `${eventKey}_${matchKey}`;
 }
 
+// "qm25" of 2026txda_qm25; the whole thing when no event is named.
+export function matchCode(matchKey: string | null | undefined): string {
+  const key = normalizeMatchKey(matchKey);
+  return key.slice(key.indexOf('_') + 1);
+}
+
 export function eventKeyFromMatchKey(matchKey: string | null | undefined): string | null {
   const [eventKey, code] = normalizeMatchKey(matchKey).split('_');
   return code !== undefined && /^\d{4}[a-z0-9]+$/.test(eventKey) ? eventKey : null;
@@ -73,4 +79,8 @@ export function eventKeyFromMatchKey(matchKey: string | null | undefined): strin
 export function uniqueKeys(values: unknown, isKey: (value: string) => boolean): string[] {
   if (!Array.isArray(values)) return [];
   return [...new Set(values.map(normalizeKey))].filter(isKey);
+}
+
+export function normalizeRoomKey(raw: string | null | undefined): string {
+  return normalizeKey(raw).replace(/[^a-z0-9_-]+/g, '').slice(0, 48);
 }

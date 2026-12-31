@@ -55,6 +55,8 @@ import { showToast } from '../components/ui/toast';
 import { MISSING } from '../utils/formatValue';
 import { EmptyState } from '../components/ui/EmptyState';
 import { isEventKey, normalizeKey, parseTeamKey, teamNumberFromTeamKey, teamNumberText } from '../utils/keys';
+import { isMatchDone } from '../utils/matchStatus';
+import { byScheduledTime } from '../utils/matchOrder';
 
 type FavoritesTab = 'overview' | 'events' | 'teams';
 
@@ -269,7 +271,7 @@ export function FavoritesPage() {
         let completedCount = 0;
 
         for (const match of scheduleMatches) {
-          if (match.is_completed) {
+          if (isMatchDone(match)) {
             completedCount += 1;
             continue;
           }
@@ -278,12 +280,7 @@ export function FavoritesPage() {
           if (timer.state === 'upcoming') upcomingMatches.push(match);
         }
 
-        upcomingMatches.sort((a, b) => {
-          const aTime = a.scheduled_time || Number.MAX_SAFE_INTEGER;
-          const bTime = b.scheduled_time || Number.MAX_SAFE_INTEGER;
-          if (aTime !== bTime) return aTime - bTime;
-          return a.match_key.localeCompare(b.match_key);
-        });
+        upcomingMatches.sort(byScheduledTime);
 
         const card: FavoriteEventCard = {
           event_key: eventKey,

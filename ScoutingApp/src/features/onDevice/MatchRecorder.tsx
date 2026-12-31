@@ -14,6 +14,7 @@ import {
 import { type Mat3 } from './homography';
 import { type RawDetection } from './simpleTracker';
 import { useScreenWakeLock } from '../../hooks/useScreenWakeLock';
+import { messageOf } from '../../utils/messageOf';
 
 // Live match recorder: opens the back camera, samples frames at a target rate, runs the
 // in-browser detector on each, and emits a CapturedFrame (timestamp + detections + the
@@ -243,7 +244,7 @@ export function MatchRecorder({
       if (streamRef.current === stream) releaseStream();
       else stream?.getTracks().forEach((t) => t.stop());
       if (mountedRef.current && startRequestRef.current === requestId) {
-        setCameraError(err instanceof Error ? err.message : 'Couldn\'t open the camera.');
+        setCameraError(messageOf(err, 'Couldn\'t open the camera.'));
       }
     }
   }, [ensureDetector, loop, releaseStream, onBeforeCapture]);

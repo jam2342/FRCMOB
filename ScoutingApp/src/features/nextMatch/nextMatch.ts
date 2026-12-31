@@ -1,6 +1,8 @@
 import type { EventScheduleItem } from '../../api';
 import { matchStartTime } from '../../pages/centerUtils';
 import { normalizeKey } from '../../utils/keys';
+import { isMatchDone } from '../../utils/matchStatus';
+import { formatClock } from '../../utils/formatTime';
 
 // Your team's next match, for the pill above the tab bar. Shown from an hour out until a few
 // minutes after the start (the score takes a while to post; a match that started long ago and
@@ -32,7 +34,7 @@ export function findNextMatch(matches: readonly EventScheduleItem[], teamKey: st
   if (!team) return null;
   let best: NextMatchInfo | null = null;
   for (const match of matches) {
-    if (match.is_completed) continue;
+    if (isMatchDone(match)) continue;
     const startSec = matchStartTime(match);
     if (!startSec) continue;
     const startMs = startSec * 1000;
@@ -63,10 +65,6 @@ export function countdownLabel(startMs: number, nowMs: number): string {
   const left = startMs - nowMs;
   if (left <= 0) return 'On the field';
   if (left > SOON_MS) return `in ${Math.round(left / 60_000)} min`;
-  const totalSec = Math.ceil(left / 1000);
-  return `${Math.floor(totalSec / 60)}:${String(totalSec % 60).padStart(2, '0')}`;
+  return formatClock(Math.ceil(left / 1000));
 }
 
-export function shortMatchLabel(match: EventScheduleItem): string {
-  return match.comp_level === 'qm' ? `Q${match.match_number}` : match.display_name;
-}

@@ -27,21 +27,13 @@ import { compareTeams, hasPitEntry, nextUnscoutedTeam } from './pitTeams';
 import type { PitTeam } from './pitTeams';
 import type { PitSaveStatus } from './PitSaveBar';
 import { teamNumberText } from '../../utils/keys';
+import { readScoutProfile } from '../../utils/scoutProfile';
 
 // Same pace as assignments: a teammate's save leaves "Left" within a poll.
 export const PIT_ENTRIES_POLL_MS = 20_000;
-const SCOUT_PROFILE_STORAGE = 'scouting_manual_profile_v1';
 // `photo`: the note only reports a photo kept on this phone, which a refusal makes out of date.
 type StatusNote = { tone: 'saved' | 'queued' | 'warn'; text: string; photo?: boolean };
 type SaveOutcome = 'saved' | 'queued' | 'failed';
-
-function readScoutProfile(): string {
-  try {
-    return String(window.localStorage.getItem(SCOUT_PROFILE_STORAGE) || '').trim();
-  } catch {
-    return '';
-  }
-}
 
 export function usePitScouting() {
   const session = useWorkspace()!;

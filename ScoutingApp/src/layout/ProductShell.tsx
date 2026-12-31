@@ -49,7 +49,7 @@ import { Spinner } from '../components/ui/Spinner';
 import { isPlainClick, navigateWithTransition, notifyRouteCommitted, sectionDirection } from '../utils/viewTransition';
 import './ProductShell.css';
 import { storageGet, storageSet } from '../platform/safeStorage';
-import { isEventKey, isTeamKey, parseTeamKey, teamNumberText } from '../utils/keys';
+import { eventKeyFromMatchKey, isEventKey, isTeamKey, normalizeKey, parseTeamKey, teamNumberText } from '../utils/keys';
 
 
 // Each item carries its icon, so the collapsed rail has something to show.
@@ -92,11 +92,8 @@ const FINDER_COLLAPSED_STORAGE = 'scouting_finder_collapsed';
 const SIDEBAR_COLLAPSED_STORAGE = 'scouting_sidebar_collapsed';
 
 function parseMatchJump(value: string): { eventKey: string; matchKey: string } | null {
-  const normalized = value.trim().toLowerCase();
-  if (!normalized.includes('_')) return null;
-  const [eventKey] = normalized.split('_');
-  if (!isEventKey(eventKey)) return null;
-  return { eventKey, matchKey: normalized };
+  const eventKey = eventKeyFromMatchKey(value);
+  return eventKey ? { eventKey, matchKey: normalizeKey(value) } : null;
 }
 
 function guessQuickJump(raw: string): QuickJumpGuess {

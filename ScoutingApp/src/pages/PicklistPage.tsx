@@ -37,23 +37,15 @@ import { DraftBoard } from '../features/picklists/DraftBoard';
 import { draftFromSlots, pickTeam, rankedTeamKeys, standingsFromForecast } from '../features/picklists/draft';
 import { teamNumberText } from '../utils/keys';
 import { useNavigate } from 'react-router-dom';
+import { readScoutProfile } from '../utils/scoutProfile';
 
 /* ------------------------------------------------------------------ */
 /*  Constants & helpers                                                */
 /* ------------------------------------------------------------------ */
 
-const SCOUT_PROFILE_STORAGE = 'scouting_manual_profile_v1';
 const LIVE_POLL_MS = 4000;
 
 type TeamInfo = PoolTeam;
-
-function readScoutProfile(): string {
-  try {
-    return String(window.localStorage.getItem(SCOUT_PROFILE_STORAGE) || '').trim();
-  } catch {
-    return '';
-  }
-}
 
 const TIER_LABELS: Record<PicklistSlotTier, string> = {
   first: '1st pick',

@@ -33,18 +33,14 @@ import { MISSING, signedChange } from '../utils/formatValue';
 import { StrategyBoard } from '../features/strategyBoard/StrategyBoard';
 import { useWorkspace } from '../features/workspace/useWorkspace';
 import { normalizeKey, parseTeamKey, teamNumberFromTeamKey, teamNumberText } from '../utils/keys';
+import { isMatchDone } from '../utils/matchStatus';
+import { byPlayOrder } from '../utils/matchOrder';
 
 /* ------------------------------------------------------------------ */
 /*  Constants & types                                                  */
 /* ------------------------------------------------------------------ */
 
 
-const COMP_LEVEL_ORDER: Record<string, number> = { qm: 0, ef: 1, qf: 2, sf: 3, f: 4 };
-
-function matchSortKey(m: { comp_level: string; set_number: number; match_number: number }): number {
-  const level = COMP_LEVEL_ORDER[m.comp_level] ?? 9;
-  return level * 1_000_000 + m.set_number * 1_000 + m.match_number;
-}
 
 function averageMetric(values: Array<number | null | undefined>): number | null {
   const valid = values.filter((value): value is number => typeof value === 'number' && Number.isFinite(value));
@@ -262,7 +258,7 @@ function buildBriefing(
   for (const ally of allies) {
     if (ally.rating && ally.rating.confidence_0_1 < 0.3) {
       warnings.push(
-        `Little data on ${teamNumberText(ally.team_key)} (rating confidence ${(ally.rating.confidence_0_1 * 100).toFixed(0)}%).`,
+        `Little data on ${teamNumberText(ally.team_key)} (rating confidence ${pct(ally.rating.confidence_0_1, 0)}).`,
       );
     }
   }
@@ -324,12 +320,12 @@ export function StrategyBriefingPage() {
   const [schedule, setSchedule] = useState<EventScheduleItem[] | null>(null);
   const [scheduleEventKey, setScheduleEventKey] = useState('');
   // Until the schedule loads, assume live so a running event isn't shown as finished.
-  const eventHasMatchesLeft = schedule == null || schedule.some((match) => !match.is_completed);
-  const upcomingCount = schedule ? schedule.filter((match) => !match.is_completed).length : 0;
+  const eventHasMatchesLeft = schedule == null || schedule.some((match) => !isMatchDone(match));
+  const upcomingCount = schedule ? schedule.filter((match) => !isMatchDone(match)).length : 0;
   // Only finished finals end an event. An empty schedule (not published yet) or
   // a gap before playoffs are published is not the end, so keep refreshing.
   const finals = schedule ? schedule.filter((match) => match.comp_level === 'f') : [];
-  const eventOver = finals.length > 0 && finals.every((match) => match.is_completed);
+  const eventOver = finals.length > 0 && finals.every((match) => isMatchDone(match));
   const [predictedMatches, setPredictedMatches] = useState<PredictedScheduleMatch[]>([]);
   const [ratings, setRatings] = useState<EventTeamRatingItem[]>([]);
   const [liveFormStatuses, setLiveFormStatuses] = useState<Record<string, EventTeamLiveFormEntry>>({});
@@ -444,10 +440,10 @@ export function StrategyBriefingPage() {
   const briefings = useMemo<MatchBriefing[]>(() => {
     if (!schedule || !myTeamKey) return [];
     return schedule
-      .filter((m) => !m.is_completed)
+      .filter((m) => !isMatchDone(m))
       .map((m) => buildBriefing(m, predictionMap.get(m.match_key), myTeamKey, ratingsMap, liveFormMap))
       .filter((b): b is MatchBriefing => b !== null)
-      .sort((a, b) => matchSortKey(a) - matchSortKey(b));
+      .sort(byPlayOrder);
   }, [schedule, myTeamKey, predictionMap, ratingsMap, liveFormMap]);
 
   const myTeamPlaysHere = useMemo(

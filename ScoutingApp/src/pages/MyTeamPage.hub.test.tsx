@@ -6,7 +6,7 @@ import { MyTeamPage } from './MyTeamPage';
 import { pitProgress } from '../features/workspace/pitProgress';
 import { clearWorkspaceSession, rememberIssuedJoinCode } from '../features/workspace/workspaceSession';
 import { signInTestWorkspace, signOutTestWorkspace } from '../test/workspace';
-import { copyTextToClipboard } from './centerUtils';
+import { copyText } from '../utils/clipboard';
 
 const members = [
   { id: 1, display_name: 'Test Scout', role: 'leader', joined_at: null, last_seen_at: null },
@@ -38,9 +38,9 @@ vi.mock('../hooks/useOnlineStatus', () => ({
 }));
 vi.mock('../components/ui/OfflineReadyCard', () => ({ OfflineReadyCard: () => null }));
 vi.mock('../features/offline/SyncStatusCard', () => ({ SyncStatusCard: () => null }));
-vi.mock('./centerUtils', async (original) => ({
-  ...await original<typeof import('./centerUtils')>(),
-  copyTextToClipboard: vi.fn(async () => true),
+vi.mock('../utils/clipboard', async (original) => ({
+  ...await original<typeof import('../utils/clipboard')>(),
+  copyText: vi.fn(async () => true),
 }));
 vi.mock('qrcode', () => ({ default: { toCanvas: vi.fn(async () => undefined) } }));
 
@@ -123,7 +123,7 @@ describe('My Team hub', () => {
     await waitFor(() => expect(share).toHaveBeenCalled());
     const url = (share.mock.calls[0] as unknown as [{ url: string }])[0].url;
     expect(url).toMatch(/#\/my-team\?code=ABCDE12345$/);
-    expect(copyTextToClipboard).not.toHaveBeenCalled();
+    expect(copyText).not.toHaveBeenCalled();
   });
 
   it('copies the invite link when the browser has no share sheet', async () => {
@@ -135,7 +135,7 @@ describe('My Team hub', () => {
     await act(async () => {
       fireEvent.click(button);
     });
-    expect(copyTextToClipboard).toHaveBeenCalledWith(expect.stringMatching(/#\/my-team\?code=ABCDE12345$/));
+    expect(copyText).toHaveBeenCalledWith(expect.stringMatching(/#\/my-team\?code=ABCDE12345$/));
     expect(await screen.findByRole('button', { name: 'Link copied' })).toBeTruthy();
   });
 

@@ -1,5 +1,6 @@
 import type { EventSearchItem, TeamSearchResponse } from '../../api';
-import { teamNumberText } from '../../utils/keys';
+import { eventKeyFromMatchKey, teamNumberText } from '../../utils/keys';
+import { matchLabelFromKey } from '../../utils/matchLabel';
 
 type TeamSearchItem = TeamSearchResponse['teams'][number];
 
@@ -66,15 +67,6 @@ export function matchKeyFromQuery(query: string, contextEventKey: string): strin
   return null;
 }
 
-function matchLabel(matchKey: string): string {
-  const code = matchKey.split('_')[1] || matchKey;
-  const qual = code.match(/^qm(\d+)$/);
-  if (qual) return `Qualification ${qual[1]}`;
-  const playoff = code.match(/^(sf|f)(\d+)m(\d+)$/);
-  if (playoff) return playoff[1] === 'f' ? `Final ${playoff[3]}` : `Playoff ${playoff[2]}-${playoff[3]}`;
-  return code.toUpperCase();
-}
-
 export function buildPaletteItems(input: PaletteInput): PaletteItem[] {
   const query = input.query.trim();
   const lower = query.toLowerCase();
@@ -98,9 +90,9 @@ export function buildPaletteItems(input: PaletteInput): PaletteItem[] {
 
   const matchKey = matchKeyFromQuery(query, input.contextEventKey);
   if (matchKey) {
-    const eventKey = matchKey.split('_')[0];
+    const eventKey = eventKeyFromMatchKey(matchKey) ?? '';
     items.push({
-      id: `match-${matchKey}`, group: 'Matches', label: matchLabel(matchKey), detail: input.eventName(eventKey),
+      id: `match-${matchKey}`, group: 'Matches', label: matchLabelFromKey(matchKey) ?? matchKey.toUpperCase(), detail: input.eventName(eventKey),
       to: `/match-center?event=${eventKey}&match=${matchKey}`,
     });
   }

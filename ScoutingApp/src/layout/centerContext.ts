@@ -1,4 +1,5 @@
 import { isEventKey, isMatchKey, isTeamKey, normalizeKey, normalizeMatchKey, parseTeamKey } from '../utils/keys';
+import { saveStorageText, storageText } from '../platform/safeStorage';
 export const CENTER_EVENT_KEY_STORAGE = 'scouting_center_event_key';
 const CENTER_MATCH_KEY_STORAGE = 'scouting_center_match_key';
 const CENTER_TEAM_KEY_STORAGE = 'scouting_center_team_key';
@@ -16,28 +17,6 @@ export type CenterContextUpdate = Partial<Pick<CenterContextState, 'eventKey' | 
   sourcePath?: string;
 };
 
-function safeGet(key: string): string {
-  if (typeof window === 'undefined') return '';
-  try {
-    return String(window.localStorage.getItem(key) || '').trim();
-  } catch {
-    return '';
-  }
-}
-
-function safeSet(key: string, value: string): void {
-  if (typeof window === 'undefined') return;
-  try {
-    if (value) {
-      window.localStorage.setItem(key, value);
-      return;
-    }
-    window.localStorage.removeItem(key);
-  } catch {
-    // Ignore storage write failures.
-  }
-}
-
 function normalizeCenterTeamKey(value: string | null | undefined): string {
   return parseTeamKey(value) ?? normalizeKey(value);
 }
@@ -48,9 +27,9 @@ const valid = (value: string, isKey: (value: string) => boolean) => (isKey(value
 
 export function readStoredCenterContext(): CenterContextState {
   return {
-    eventKey: valid(normalizeKey(safeGet(CENTER_EVENT_KEY_STORAGE)), isEventKey),
-    matchKey: valid(normalizeMatchKey(safeGet(CENTER_MATCH_KEY_STORAGE)), isMatchKey),
-    teamKey: valid(normalizeCenterTeamKey(safeGet(CENTER_TEAM_KEY_STORAGE)), isTeamKey),
+    eventKey: valid(normalizeKey(storageText(CENTER_EVENT_KEY_STORAGE)), isEventKey),
+    matchKey: valid(normalizeMatchKey(storageText(CENTER_MATCH_KEY_STORAGE)), isMatchKey),
+    teamKey: valid(normalizeCenterTeamKey(storageText(CENTER_TEAM_KEY_STORAGE)), isTeamKey),
     sourcePath: '',
     updatedAt: 0,
   };
@@ -81,9 +60,9 @@ export function writeCenterContext(update: CenterContextUpdate): CenterContextSt
     updatedAt: Date.now(),
   };
 
-  safeSet(CENTER_EVENT_KEY_STORAGE, next.eventKey);
-  safeSet(CENTER_MATCH_KEY_STORAGE, next.matchKey);
-  safeSet(CENTER_TEAM_KEY_STORAGE, next.teamKey);
+  saveStorageText(CENTER_EVENT_KEY_STORAGE, next.eventKey);
+  saveStorageText(CENTER_MATCH_KEY_STORAGE, next.matchKey);
+  saveStorageText(CENTER_TEAM_KEY_STORAGE, next.teamKey);
 
   if (typeof window !== 'undefined') {
     window.dispatchEvent(new CustomEvent<CenterContextState>(CENTER_CONTEXT_UPDATED_EVENT, { detail: next }));

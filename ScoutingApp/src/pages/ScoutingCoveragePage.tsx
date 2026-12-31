@@ -15,6 +15,7 @@ import { Table, type TableColumn } from '../components/ui/primitives';
 import './ScoutingCoveragePage.css';
 import { WorkspaceGate } from '../features/workspace/WorkspaceGate';
 import { teamNumberText } from '../utils/keys';
+import { matchLabelFromKey } from '../utils/matchLabel';
 
 type LeaderboardRow = ScoutingCoverageResponse['leaderboard'][number];
 
@@ -327,7 +328,7 @@ function ScoutingCoverageWorkspacePage() {
                           {outlier.kind === 'scout_disagreement' ? 'Disagreement' : 'Anomaly'}
                         </span>
                         <strong>
-                          #{teamNumberText(outlier.team_key)} · {outlier.match_key.split('_')[1]?.toUpperCase() ?? outlier.match_key}
+                          #{teamNumberText(outlier.team_key)} · {matchLabelFromKey(outlier.match_key) ?? outlier.match_key}
                         </strong>
                         <span className="coverage-outlier-detail">{outlier.detail}</span>
                         {outlier.scouts.filter(Boolean).length > 0 ? (

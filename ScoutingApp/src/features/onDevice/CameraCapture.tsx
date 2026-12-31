@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { messageOf } from '../../utils/messageOf';
 
 // Live camera preview + still-frame capture for the on-device flow. A scout points the
 // phone at the field and captures a frame to calibrate against (or, later, records the
@@ -66,7 +67,7 @@ export function CameraCapture({ onCapture }: Props) {
       if (streamRef.current === stream) releaseStream();
       else stream?.getTracks().forEach((t) => t.stop());
       if (mountedRef.current && startRequestRef.current === requestId) {
-        setError(err instanceof Error ? err.message : 'Couldn\'t open the camera.');
+        setError(messageOf(err, 'Couldn\'t open the camera.'));
       }
     }
   }, [releaseStream]);

@@ -1,5 +1,6 @@
 import type { EventScheduleItem, EventScheduleTeam } from '../../api';
-import { inferMatchCompleted, matchHasScores } from '../../pages/matchStatus';
+import { isPlayoffLevel, matchLevel } from '../../utils/matchOrder';
+import { matchHasScores, matchWinner } from '../../utils/matchStatus';
 
 // The 8-alliance double-elimination bracket FRC has used since 2023. TBA reports its thirteen
 // matches as "sf" sets 1-13 and the best-of-3 final as "f" set 1, so grouping by comp level put
@@ -60,31 +61,17 @@ const FEEDERS: Record<number, [string, string]> = {
 };
 const FINALS_FEEDERS: [string, string] = ['Winner M11', 'Winner M13'];
 
-function level(match: EventScheduleItem): string {
-  return String(match.comp_level || '').trim().toLowerCase();
-}
-
 // Only the 8-alliance format gets the tree; older single-elimination events and the smaller
 // offseason formats keep the list. A 4-alliance bracket also uses low "sf" set numbers, so
 // the alliance count decides when it's known.
 export function isEightAllianceDoubleElim(matches: readonly EventScheduleItem[], allianceCount: number): boolean {
-  const knockout = matches.filter((match) => level(match) !== 'qm' && level(match) !== 'pr');
+  const knockout = matches.filter((match) => isPlayoffLevel(matchLevel(match)));
   if (knockout.length === 0) return false;
-  if (knockout.some((match) => !['sf', 'f'].includes(level(match)))) return false;
-  const sets = knockout.filter((match) => level(match) === 'sf').map((match) => Number(match.set_number) || 0);
+  if (knockout.some((match) => !['sf', 'f'].includes(matchLevel(match) ?? ''))) return false;
+  const sets = knockout.filter((match) => matchLevel(match) === 'sf').map((match) => Number(match.set_number) || 0);
   if (sets.some((set) => set < 1 || set > 13)) return false;
   if (allianceCount > 0) return allianceCount === 8;
   return sets.some((set) => set > 6);
-}
-
-function winnerOf(match: EventScheduleItem, nowMs: number): 'red' | 'blue' | 'tie' | null {
-  if (match.winner_alliance === 'red' || match.winner_alliance === 'blue' || match.winner_alliance === 'tie') {
-    return match.winner_alliance;
-  }
-  if (!inferMatchCompleted(match, nowMs) || !matchHasScores(match)) return null;
-  if ((match.red_score ?? 0) > (match.blue_score ?? 0)) return 'red';
-  if ((match.blue_score ?? 0) > (match.red_score ?? 0)) return 'blue';
-  return 'tie';
 }
 
 function allianceFor(lineup: readonly EventScheduleTeam[], alliances: readonly BracketAlliance[]): BracketAlliance | null {
@@ -136,7 +123,7 @@ function side(
 function bySet(matches: readonly EventScheduleItem[], comp: string): Map<number, EventScheduleItem[]> {
   const sets = new Map<number, EventScheduleItem[]>();
   for (const match of matches) {
-    if (level(match) !== comp) continue;
+    if (matchLevel(match) !== comp) continue;
     const set = Number(match.set_number) || 0;
     sets.set(set, [...(sets.get(set) ?? []), match]);
   }
@@ -147,7 +134,6 @@ function bySet(matches: readonly EventScheduleItem[], comp: string): Map<number,
 export function buildDoubleElimBracket(
   schedule: readonly EventScheduleItem[],
   alliances: readonly BracketAlliance[],
-  nowMs: number,
 ): DoubleElimBracket {
   const sfSets = bySet(schedule, 'sf');
   const matches: Record<number, BracketMatch> = {};
@@ -155,11 +141,11 @@ export function buildDoubleElimBracket(
     const games = sfSets.get(set) ?? [];
     // A tied match is replayed; the replay decides it.
     const decided = [...games].reverse().find((game) => {
-      const winner = winnerOf(game, nowMs);
+      const winner = matchWinner(game);
       return winner === 'red' || winner === 'blue';
     });
     const shown = decided ?? games[games.length - 1] ?? null;
-    const winner = decided ? winnerOf(decided, nowMs) : null;
+    const winner = decided ? matchWinner(decided) : null;
     const scored = shown && matchHasScores(shown);
     const [redFeeder, blueFeeder] = FEEDERS[set];
     matches[set] = {
@@ -178,7 +164,7 @@ export function buildDoubleElimBracket(
   const games = finalGames
     .filter((game) => matchHasScores(game))
     .map((game, index) => {
-      const winner = winnerOf(game, nowMs);
+      const winner = matchWinner(game);
       if (winner === 'red') redWins += 1;
       if (winner === 'blue') blueWins += 1;
       return { label: `Game ${index + 1}`, red: game.red_score ?? 0, blue: game.blue_score ?? 0, winner };

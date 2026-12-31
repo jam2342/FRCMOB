@@ -23,7 +23,6 @@ import { SurfaceCard } from '../components/ui/SurfaceCard';
 import { useEventKeyParam } from '../hooks/useEventKeyParam';
 import { usePageVisibility } from '../hooks/usePageVisibility';
 import { useSingleFlightPolling } from '../hooks/useSingleFlightPolling';
-import { eventHasMatchesInPlay } from './matchStatus';
 import { buildMatchCenterPath, metric, pct } from './centerUtils';
 import { MOBILE_LAYOUT_BREAKPOINT, useMobileLayout } from '../hooks/useMobileLayout';
 import { Stat, Table, type TableColumn } from '../components/ui/primitives';
@@ -34,6 +33,8 @@ const PHONE_PAGE_SIZE = 20;
 import { matchWinProbability, type WinProbabilitySource } from '../features/predictions/winProbability';
 import { CustomMatchup } from '../features/predictions/CustomMatchup';
 import { teamNumberText } from '../utils/keys';
+import { eventHasMatchesInPlay, isMatchDone } from '../utils/matchStatus';
+import { byPlayOrder } from '../utils/matchOrder';
 
 /* ------------------------------------------------------------------ */
 /*  Constants & helpers                                                */
@@ -41,12 +42,6 @@ import { teamNumberText } from '../utils/keys';
 
 const PREDICTIONS_REFRESH_MS = 60_000;
 
-const COMP_LEVEL_ORDER: Record<string, number> = { qm: 0, ef: 1, qf: 2, sf: 3, f: 4 };
-
-function matchSortKey(m: { comp_level: string; set_number: number; match_number: number }): number {
-  const level = COMP_LEVEL_ORDER[m.comp_level] ?? 9;
-  return level * 1_000_000 + m.set_number * 1_000 + m.match_number;
-}
 
 function matchDisplayName(m: { comp_level: string; set_number: number; match_number: number }): string {
   return matchLabel(m.comp_level, m.set_number, m.match_number);
@@ -61,8 +56,8 @@ function favouredAlliance(pred: MatchPrediction): { red: boolean; label: string 
   return {
     red,
     label: red
-      ? `Red ${(pred.red_prob * 100).toFixed(0)}%`
-      : `Blue ${((pred.blue_prob ?? 0.5) * 100).toFixed(0)}%`,
+      ? `Red ${pct(pred.red_prob, 0)}`
+      : `Blue ${pct(pred.blue_prob ?? 0.5, 0)}`,
   };
 }
 
@@ -132,7 +127,7 @@ function rpSummary(chances: BonusChances): MatchPrediction['rp'] {
   if (!chances) return null;
   const side = (color: 'red' | 'blue') =>
     Object.entries(chances[color])
-      .map(([rp, p]) => `${BONUS_RP_LABELS[rp] ?? rp} ${Math.round(p * 100)}%`)
+      .map(([rp, p]) => `${BONUS_RP_LABELS[rp] ?? rp} ${pct(p, 0)}`)
       .join(', ');
   return { red: chances.red_expected_rp, blue: chances.blue_expected_rp, detail: `Red: ${side('red')}. Blue: ${side('blue')}.` };
 }
@@ -291,7 +286,7 @@ export function MatchPredictionPage() {
       setScheduleData(results[1].value.matches);
       if (filterInitializedFor.current !== key) {
         filterInitializedFor.current = key;
-        setFilterMode(results[1].value.matches.some((match) => match.is_completed === false) ? 'upcoming' : 'all');
+        setFilterMode(results[1].value.matches.some((match) => !isMatchDone(match)) ? 'upcoming' : 'all');
       }
       setScheduleError('');
       loadedAtMs.current = Date.now();
@@ -377,7 +372,7 @@ export function MatchPredictionPage() {
           is_completed: sched?.is_completed ?? null,
         };
       })
-      .sort((a, b) => matchSortKey(a) - matchSortKey(b));
+      .sort(byPlayOrder);
   }, [predictionData, scheduleData]);
 
   // A phone got all ~140 matches at once: 20 to 38 screens of scrolling. Show a page at a time.
@@ -532,7 +527,7 @@ export function MatchPredictionPage() {
               <Stat
                 size="display"
                 label="Agrees with result"
-                value={stats.accuracy != null ? `${(stats.accuracy * 100).toFixed(1)}%` : '—'}
+                value={stats.accuracy != null ? pct(stats.accuracy, 1) : '—'}
                 sub={`${stats.correct} of ${stats.assessed} completed match${stats.assessed === 1 ? '' : 'es'}`}
                 tone={
                   stats.accuracy == null

@@ -2,10 +2,10 @@ import { useEffect, useState } from 'react';
 import { Button } from '../../components/ui/primitives/Button';
 import { Modal } from '../../components/ui/primitives/Modal';
 import { showToast } from '../../components/ui/toast';
-import { copyTextToClipboard } from '../../pages/centerUtils';
 import { isNativeApp, shareableAppUrl } from '../../platform/runtime';
 import { savePicture, sharePicture } from './shareMatch';
 import styles from './ShareMatchDialog.module.css';
+import { copyText } from '../../utils/clipboard';
 
 export type SharePictureDialogProps = {
   open: boolean;
@@ -69,7 +69,7 @@ export function SharePictureDialog({ open, onClose, title, render, cardKey, text
   };
 
   const copyLink = async () => {
-    const copied = await copyTextToClipboard(link);
+    const copied = await copyText(link);
     showToast({ message: copied ? 'Link copied' : 'Couldn’t copy the link', tone: copied ? 'success' : 'warning' });
   };
 

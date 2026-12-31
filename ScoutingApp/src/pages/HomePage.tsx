@@ -36,7 +36,6 @@ import {
   nearestUnloadedEventKeys,
   previewHomeMatches,
   pickMobileHomeAutoEventKey,
-  resolveHomeMatchState,
   selectHomeDayMatches,
   sortHomeFeedMatches,
   upcomingEvents,
@@ -68,7 +67,11 @@ import { type EventDateRange, normalizeDateRange, matchesCalendarDisplayYear, sh
 import { storageGet, storageSet } from '../platform/safeStorage';
 import { MISSING } from '../utils/formatValue';
 import { SegmentedTabs } from '../components/ui/SegmentedTabs';
-import { normalizeKey } from '../utils/keys';
+import { eventKeyFromMatchKey, normalizeKey } from '../utils/keys';
+import { findNextLiveMatch, matchState } from '../utils/matchStatus';
+import { localDayFromToken, localDayStart, localDayToken, shiftLocalDay, utcMonthToken } from '../utils/localDay';
+import { prefersReducedMotion } from '../platform/media';
+import { messageOf } from '../utils/messageOf';
 
 const HOME_EVENT_VIEW_PREFS_STORAGE = 'scouting_home_event_view_prefs_v1';
 const HOME_MOBILE_AUTO_EVENT_GUARD_STORAGE = 'scouting_home_mobile_auto_event_guard_v1';
@@ -114,7 +117,7 @@ const HOME_NEAREST_DAY_BATCH = 6;
 const HOME_COMING_UP_LIMIT = 4;
 
 function stillPlaying(matches: EventScheduleItem[], nowMs: number): boolean {
-  return matches.some((match) => ['live', 'upcoming'].includes(resolveHomeMatchState(match, nowMs)));
+  return matches.some((match) => ['live', 'upcoming'].includes(matchState(match, nowMs)));
 }
 
 
@@ -180,18 +183,6 @@ function parseEventDateToken(value: string | null | undefined): string | null {
   return /^\d{4}-\d{2}-\d{2}$/.test(token) ? token : null;
 }
 
-function dayFromParam(value: string | null): number | null {
-  const match = String(value || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
-  if (!match) return null;
-  const ms = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3])).getTime();
-  return Number.isFinite(ms) ? ms : null;
-}
-
-function localDateTokenFromMs(ms: number): string {
-  const d = new Date(ms);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-}
-
 function eventRunsOnDateToken(event: EventSearchItem | undefined, targetToken: string): boolean {
   const startToken = parseEventDateToken(event?.start_date ?? null);
   const endToken = parseEventDateToken(event?.end_date ?? null) ?? startToken;
@@ -208,43 +199,9 @@ function eventRunsOnDateToken(event: EventSearchItem | undefined, targetToken: s
 // The longest Home looks for a nearby day's matches before showing today as empty.
 const AUTO_DAY_WAIT_MS = 4000;
 
-function startOfLocalDay(ms: number): number {
-  const d = new Date(ms);
-  d.setHours(0, 0, 0, 0);
-  return d.getTime();
-}
-
-function shiftLocalDay(ms: number, deltaDays: number): number {
-  const d = new Date(startOfLocalDay(ms));
-  d.setDate(d.getDate() + deltaDays);
-  d.setHours(0, 0, 0, 0);
-  return d.getTime();
-}
-
-function toLocalDateInputValue(ms: number): string {
-  const d = new Date(ms);
-  const year = d.getFullYear();
-  const month = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
-  return `${year}-${month}-${day}`;
-}
-
-function fromLocalDateInputValue(value: string): number | null {
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec((value || '').trim());
-  if (!match) return null;
-  const date = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
-  if (!Number.isFinite(date.getTime())) return null;
-  date.setHours(0, 0, 0, 0);
-  return date.getTime();
-}
-
-function fromDateTokenToLocalDayMs(token: string): number | null {
-  return fromLocalDateInputValue(token);
-}
-
 function homeDayHeading(dayMs: number, nowMs: number): string {
-  const dayStart = startOfLocalDay(dayMs);
-  const nowStart = startOfLocalDay(nowMs);
+  const dayStart = localDayStart(dayMs);
+  const nowStart = localDayStart(nowMs);
   const offset = Math.round((dayStart - nowStart) / HOME_ONE_DAY_MS);
   if (offset === 0) return 'Today';
   if (offset === 1) return 'Tomorrow';
@@ -259,8 +216,8 @@ function shortDate(dayMs: number, nowMs: number): string {
 }
 
 function eventDates(event: EventSearchItem): string {
-  const start = fromDateTokenToLocalDayMs(parseEventDateToken(event.start_date) ?? '');
-  const end = fromDateTokenToLocalDayMs(parseEventDateToken(event.end_date) ?? '');
+  const start = localDayFromToken(parseEventDateToken(event.start_date) ?? '');
+  const end = localDayFromToken(parseEventDateToken(event.end_date) ?? '');
   if (start === null) return 'Date TBD';
   const format = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' });
   return end !== null && end > start ? format.formatRange(start, end) : format.format(start);
@@ -307,19 +264,19 @@ export function HomePage() {
   // The day picked is kept in the address (?day=2026-05-02), so Back from a match lands on it
   // again; the Home tab (plain /home) is today.
   const [searchParams, setSearchParams] = useSearchParams();
-  const [selectedDayMs, setSelectedDayMs] = useState(() => dayFromParam(searchParams.get('day')) ?? startOfLocalDay(Date.now()));
+  const [selectedDayMs, setSelectedDayMs] = useState(() => localDayFromToken(searchParams.get('day')) ?? localDayStart(Date.now()));
   // On a day with no matches (most of the year) Home opens on the closest day that has some, so
   // the first screen is results rather than an empty state. Once, from today, and only when the
   // link didn't name a day. `to` is the day it moved to, kept out of the URL so a reload looks
   // at today again.
   const [autoDay, setAutoDay] = useState<{ settled: boolean; to: number | null }>(() => ({
-    settled: dayFromParam(searchParams.get('day')) !== null,
+    settled: localDayFromToken(searchParams.get('day')) !== null,
     to: null,
   }));
   useEffect(() => {
-    const token = selectedDayMs === startOfLocalDay(Date.now()) || selectedDayMs === autoDay.to
+    const token = selectedDayMs === localDayStart(Date.now()) || selectedDayMs === autoDay.to
       ? null
-      : localDateTokenFromMs(selectedDayMs);
+      : localDayToken(selectedDayMs);
     if ((searchParams.get('day') || null) === token) return;
     const next = new URLSearchParams(searchParams);
     if (token) next.set('day', token);
@@ -340,12 +297,7 @@ export function HomePage() {
   const [mobileCalendarClosing, setMobileCalendarClosing] = useState(false);
   const [calendarModalOpen, setCalendarModalOpen] = useState(false);
   const infoLoadedForRef = useRef('');
-  const [calendarMonth, setCalendarMonth] = useState(() => {
-    const now = new Date();
-    const year = now.getUTCFullYear();
-    const month = String(now.getUTCMonth() + 1).padStart(2, '0');
-    return `${year}-${month}`;
-  });
+  const [calendarMonth, setCalendarMonth] = useState(() => utcMonthToken(new Date()));
   const { expandedCalendarDays, toggleCalendarDayExpanded } = useCalendarExpansion(calendarModalOpen, calendarMonth, setCalendarModalOpen);
 
   useEffect(() => {
@@ -408,7 +360,7 @@ export function HomePage() {
 
         setSelectedEventKey(preferredEventKey);
 
-        const todayToken = localDateTokenFromMs(Date.now());
+        const todayToken = localDayToken(Date.now());
         const todayPriorityKeys = events
           .filter((event) => eventRunsOnDateToken(event, todayToken))
           .map((event) => normalizeKey(event.event_key));
@@ -616,7 +568,7 @@ export function HomePage() {
   }, []);
   useEffect(() => {
     if (suggestedEvents.length === 0) return;
-    const dayToken = localDateTokenFromMs(selectedDayMs);
+    const dayToken = localDayToken(selectedDayMs);
     const missing = knownEvents
       .filter((event) => eventRunsOnDateToken(event, dayToken))
       .map((event) => normalizeKey(event.event_key))
@@ -642,7 +594,7 @@ export function HomePage() {
   const hasLiveMatchesInRefreshWindow = useMemo(() => {
     return scheduleRefreshKeys.some((eventKey) => {
       const matches = scheduleByEvent[eventKey]?.matches || [];
-      return matches.some((match) => resolveHomeMatchState(match, nowMs) === 'live');
+      return matches.some((match) => matchState(match, nowMs) === 'live');
     });
   }, [nowMs, scheduleByEvent, scheduleRefreshKeys]);
 
@@ -658,7 +610,7 @@ export function HomePage() {
           .filter(
             (eventKey) =>
               eventKey === selectedEventKey ||
-              (scheduleByEvent[eventKey]?.matches || []).some((match) => resolveHomeMatchState(match, Date.now()) === 'live'),
+              (scheduleByEvent[eventKey]?.matches || []).some((match) => matchState(match, Date.now()) === 'live'),
           )
           .slice(0, HOME_EVENT_LIVE_REFRESH_LIMIT)
       : scheduleRefreshKeys;
@@ -720,7 +672,7 @@ export function HomePage() {
       markSeen();
     };
   }, []);
-  const viewingToday = selectedDayMs === startOfLocalDay(nowMs);
+  const viewingToday = selectedDayMs === localDayStart(nowMs);
   const todaysMatches = useMemo(
     () => (viewingToday ? Object.values(scheduleByEvent).flatMap((schedule) => selectHomeDayMatches(schedule.matches, selectedDayMs)) : []),
     [scheduleByEvent, selectedDayMs, viewingToday],
@@ -739,11 +691,12 @@ export function HomePage() {
     markSeen();
     if (!first) return;
     // It can be behind "Show all"; open its event, then scroll once the row is on the page.
-    const eventKey = first.split('_')[0];
+    const eventKey = eventKeyFromMatchKey(first);
+    if (!eventKey) return;
     setExpandedEvents((previous) => new Set(previous).add(eventKey));
     window.requestAnimationFrame(() => {
       const row = document.querySelector<HTMLElement>(`[data-home-match="${CSS.escape(first)}"]`);
-      const smooth = !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+      const smooth = !prefersReducedMotion();
       row?.scrollIntoView({ behavior: smooth ? 'smooth' : 'auto', block: 'center' });
     });
   };
@@ -789,7 +742,7 @@ export function HomePage() {
   const showHomeFilters = activeFilter !== 'all'
     || (['live', 'upcoming', 'completed'] as const).filter((key) => filterCounts[key] > 0).length > 1;
 
-  const todayDateToken = useMemo(() => localDateTokenFromMs(nowMs), [nowMs]);
+  const todayDateToken = useMemo(() => localDayToken(nowMs), [nowMs]);
 
   const selectHomeEventKey = useCallback((eventKey: string, options?: { manual?: boolean }) => {
     const normalized = normalizeKey(eventKey || '');
@@ -902,7 +855,7 @@ export function HomePage() {
   // Schedules for the selected day arrive a few seconds after the page. Until they
   // do, "No matches scheduled" was a false statement, not an empty state.
   const selectedDayFailedKeys = useMemo(() => {
-    const dayToken = localDateTokenFromMs(selectedDayMs);
+    const dayToken = localDayToken(selectedDayMs);
     return knownEvents
       .filter((event) => eventRunsOnDateToken(event, dayToken))
       .map((event) => normalizeKey(event.event_key))
@@ -943,7 +896,7 @@ export function HomePage() {
 
   const selectedDaySchedulesPending = useMemo(() => {
     if (loadingHome) return true;
-    const dayToken = localDateTokenFromMs(selectedDayMs);
+    const dayToken = localDayToken(selectedDayMs);
     return knownEvents
       .filter((event) => eventRunsOnDateToken(event, dayToken))
       .slice(0, HOME_EVENT_DAY_FETCH_LIMIT)
@@ -956,13 +909,13 @@ export function HomePage() {
     [scheduleByEvent, selectedDayMs],
   );
   const nearestEventDay = useMemo((): { ms: number; hasMatches: boolean } | null => {
-    const token = nearestEventDayToken(knownEvents, localDateTokenFromMs(selectedDayMs), loadedEventKeys);
-    return closerDay(nearestLoadedDayMs, token ? fromDateTokenToLocalDayMs(token) : null, selectedDayMs);
+    const token = nearestEventDayToken(knownEvents, localDayToken(selectedDayMs), loadedEventKeys);
+    return closerDay(nearestLoadedDayMs, token ? localDayFromToken(token) : null, selectedDayMs);
   }, [knownEvents, loadedEventKeys, nearestLoadedDayMs, selectedDayMs]);
 
   useEffect(() => {
     if (autoDay.settled) return;
-    if (selectedDayMs !== startOfLocalDay(Date.now())) {
+    if (selectedDayMs !== localDayStart(Date.now())) {
       setAutoDay({ settled: true, to: null });
       return;
     }
@@ -976,7 +929,7 @@ export function HomePage() {
     // off-season ones often don't), so load the nearest schedules until a loaded match is at
     // least as near as anything still unknown.
     const withinDays = nearestLoadedDayMs === null ? undefined : Math.round(Math.abs(nearestLoadedDayMs - selectedDayMs) / HOME_ONE_DAY_MS);
-    const next = nearestUnloadedEventKeys(knownEvents, localDateTokenFromMs(selectedDayMs), loadedEventKeys, HOME_NEAREST_DAY_BATCH, withinDays);
+    const next = nearestUnloadedEventKeys(knownEvents, localDayToken(selectedDayMs), loadedEventKeys, HOME_NEAREST_DAY_BATCH, withinDays);
     if (next.length > 0) {
       const unasked = next.filter((key) => !dayFetchRequestedRef.current.has(key));
       if (unasked.length > 0) void loadSchedules(unasked);
@@ -1024,7 +977,7 @@ export function HomePage() {
       if (shouldRefreshStatic && rankingsResult.status === 'fulfilled' && rankingsResult.value) {
         setSelectedEventRankings(rankingsResult.value);
       } else if (shouldRefreshStatic && rankingsResult.status === 'rejected') {
-        const rankingReason = rankingsResult.reason instanceof Error ? rankingsResult.reason.message : 'failed';
+        const rankingReason = messageOf(rankingsResult.reason, 'failed');
         if (contextChanged || !isTransientAbortLikeError(rankingsResult.reason)) {
           setSelectedEventRankings(null);
           errors.push(`Rankings: ${rankingReason}`);
@@ -1034,7 +987,7 @@ export function HomePage() {
       if (shouldRefreshStatic && streamResult.status === 'fulfilled' && streamResult.value) {
         setSelectedEventStream(streamResult.value);
       } else if (shouldRefreshStatic && streamResult.status === 'rejected') {
-        const streamReason = streamResult.reason instanceof Error ? streamResult.reason.message : 'failed';
+        const streamReason = messageOf(streamResult.reason, 'failed');
         if (contextChanged || !isTransientAbortLikeError(streamResult.reason)) {
           setSelectedEventStream(null);
           errors.push(`Live stream: ${streamReason}`);
@@ -1070,14 +1023,14 @@ export function HomePage() {
     () => new Date(selectedDayMs).toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric', year: 'numeric' }),
     [selectedDayMs],
   );
-  const selectedDayInputValue = useMemo(() => toLocalDateInputValue(selectedDayMs), [selectedDayMs]);
+  const selectedDayInputValue = useMemo(() => localDayToken(selectedDayMs), [selectedDayMs]);
 
   const moveSelectedDay = useCallback((delta: number) => {
     setSelectedDayMs((prev) => shiftLocalDay(prev, delta));
   }, []);
 
   const openSelectedDayPicker = useCallback(() => {
-    setCalendarMonth(localDateTokenFromMs(selectedDayMs).slice(0, 7));
+    setCalendarMonth(localDayToken(selectedDayMs).slice(0, 7));
     if (isMobileLayout) {
       setMobileDrawerOpen(false);
       setMobileCalendarOpen(true);
@@ -1090,60 +1043,11 @@ export function HomePage() {
     const candidateEventKeys = [selectedEventKey, ...feedEventKeys, ...Object.keys(scheduleByEvent)].filter(
       (key, idx, arr) => Boolean(key) && arr.indexOf(key) === idx,
     );
-    const nowSec = Math.floor(nowMs / 1000);
-    const scheduleSec = (match: EventScheduleItem): number | null => {
-      if (typeof match.scheduled_time !== 'number' || !Number.isFinite(match.scheduled_time)) return null;
-      return Math.floor(match.scheduled_time);
-    };
-
-    const sortedRowsByEvent = candidateEventKeys.map((eventKey) => {
-      const rows = [...(scheduleByEvent[eventKey]?.matches || [])];
-      rows.sort((a, b) => {
-        const aTime = scheduleSec(a) ?? Number.MAX_SAFE_INTEGER;
-        const bTime = scheduleSec(b) ?? Number.MAX_SAFE_INTEGER;
-        if (aTime !== bTime) return aTime - bTime;
-        return a.match_key.localeCompare(b.match_key);
-      });
-      return { eventKey, rows };
-    });
-
-    for (const { eventKey, rows } of sortedRowsByEvent) {
-      const liveRow = rows.find((row) => resolveHomeMatchState(row, nowMs) === 'live');
-      if (liveRow) return { eventKey, match: liveRow };
-    }
-
-    // Fallback: if scores are delayed, treat the most recently started unfinished match as live-like.
-    for (const { eventKey, rows } of sortedRowsByEvent) {
-      const delayedRow = rows
-        .filter((row) => resolveHomeMatchState(row, nowMs) !== 'ended')
-        .filter((row) => {
-          const scheduled = scheduleSec(row);
-          return scheduled !== null && scheduled <= nowSec;
-        })
-        .sort((a, b) => {
-          const aTime = scheduleSec(a) ?? Number.MIN_SAFE_INTEGER;
-          const bTime = scheduleSec(b) ?? Number.MIN_SAFE_INTEGER;
-          if (aTime !== bTime) return bTime - aTime;
-          return a.match_key.localeCompare(b.match_key);
-        })[0];
-      if (delayedRow) return { eventKey, match: delayedRow };
-    }
-
-    for (const { eventKey, rows } of sortedRowsByEvent) {
-      const upcomingRow = rows.find((row) => {
-        if (resolveHomeMatchState(row, nowMs) === 'ended') return false;
-        const scheduled = scheduleSec(row);
-        return scheduled !== null && scheduled > nowSec;
-      });
-      if (upcomingRow) return { eventKey, match: upcomingRow };
-    }
-
-    for (const { eventKey, rows } of sortedRowsByEvent) {
-      const unresolvedRow = rows.find((row) => resolveHomeMatchState(row, nowMs) !== 'ended');
-      if (unresolvedRow) return { eventKey, match: unresolvedRow };
-    }
-
-    return null;
+    const schedules = candidateEventKeys.map((eventKey) =>
+      (scheduleByEvent[eventKey]?.matches || []).filter((match) => matchState(match, nowMs) !== 'ended'));
+    const match = findNextLiveMatch(schedules, nowMs);
+    if (!match) return null;
+    return { eventKey: candidateEventKeys[schedules.findIndex((matches) => matches.includes(match))], match };
   }, [feedEventKeys, nowMs, scheduleByEvent, selectedEventKey]);
 
   const nextHomeMatchHero = useMemo(() => {
@@ -1296,7 +1200,7 @@ export function HomePage() {
               type="date"
               value={selectedDayInputValue}
               onChange={(event) => {
-                const parsedDay = fromLocalDateInputValue(event.target.value);
+                const parsedDay = localDayFromToken(event.target.value);
                 if (parsedDay !== null) setSelectedDayMs(parsedDay);
               }}
               className="home-day-picker-input"
@@ -1401,7 +1305,7 @@ export function HomePage() {
             <span>
               {todaysEvents.length > 0 ? "Today's schedules aren't out yet" : 'No matches today'}. Showing {homeDayHeading(selectedDayMs, nowMs)}, the closest day with matches.
             </span>
-            <Button size="sm" variant="quiet" onClick={() => setSelectedDayMs(startOfLocalDay(Date.now()))}>
+            <Button size="sm" variant="quiet" onClick={() => setSelectedDayMs(localDayStart(Date.now()))}>
               Back to today
             </Button>
           </div>
@@ -1415,7 +1319,7 @@ export function HomePage() {
         {awaySummary ? <AwayBanner summary={awaySummary} onShow={showAwayResults} onDismiss={dismissAway} /> : null}
         <div className={styles.feed}>
           {feedSections.map((section, index) => {
-            const nextMatchKey = section.matches.find((match) => resolveHomeMatchState(match, nowMs) === 'upcoming')?.match_key;
+            const nextMatchKey = section.matches.find((match) => matchState(match, nowMs) === 'upcoming')?.match_key;
             const expanded = expandedEvents.has(section.event_key);
             const matches = expanded ? section.matches : previewHomeMatches(section.matches, nowMs, previewLimit);
             const infoButton = (
@@ -1534,7 +1438,7 @@ export function HomePage() {
                 selectedEventKey={selectedEventKey}
                 eventKey={(event) => normalizeKey(event.event_key)}
                 onSelect={(event, token) => {
-                  const dayMs = fromDateTokenToLocalDayMs(token);
+                  const dayMs = localDayFromToken(token);
                   if (dayMs !== null) setSelectedDayMs(dayMs);
                   selectHomeEventKey(normalizeKey(event.event_key), { manual: true });
                   setMobileCalendarOpen(false);
@@ -1600,7 +1504,7 @@ export function HomePage() {
           selectedEventKey={selectedEventKey}
           eventKey={(event) => normalizeKey(event.event_key)}
           onSelect={(event, token) => {
-            const dayMs = fromDateTokenToLocalDayMs(token);
+            const dayMs = localDayFromToken(token);
             if (dayMs !== null) setSelectedDayMs(dayMs);
             selectHomeEventKey(normalizeKey(event.event_key), { manual: true });
             setCalendarModalOpen(false);

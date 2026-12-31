@@ -12,11 +12,11 @@ import {
   filterHomeWindowMatches,
   homeStartEvent,
   pickMobileHomeAutoEventKey,
-  resolveHomeMatchState,
   selectHomeDayMatches,
   selectHomeWindowMatches,
   sortHomeFeedMatches,
 } from './homeFeed';
+import { matchState } from '../utils/matchStatus';
 
 function makeMatch(
   key: string,
@@ -56,7 +56,7 @@ describe('homeFeed', () => {
       red_score: 80,
       blue_score: 70,
     });
-    expect(resolveHomeMatchState(match, nowMs)).toBe('ended');
+    expect(matchState(match, nowMs)).toBe('ended');
   });
 
   it('selects rolling today window before hard local-date fallback', () => {

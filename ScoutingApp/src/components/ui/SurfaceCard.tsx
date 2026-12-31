@@ -1,7 +1,8 @@
 import { cx } from './primitives/cx';
-import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useFocusTrap } from '../../hooks/useFocusTrap';
 import { createPortal } from 'react-dom';
+import { useMediaQuery } from '../../hooks/useMediaQuery';
 
 
 type SurfaceCardProps = {
@@ -74,33 +75,6 @@ function RestoreIcon() {
   );
 }
 
-function viewportIsMobile(): boolean {
-  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false;
-  return window.matchMedia(MOBILE_COLLAPSE_MEDIA_QUERY).matches;
-}
-
-const viewportListeners = new Set<() => void>();
-let viewportQuery: MediaQueryList | null = null;
-const notifyViewport = () => { for (const listener of viewportListeners) listener(); };
-
-// Cards share one viewport listener, including cards that only use mobile styling.
-function subscribeViewport(listener: () => void): () => void {
-  if (typeof window.matchMedia !== 'function') return () => {};
-  if (!viewportQuery) {
-    viewportQuery = window.matchMedia(MOBILE_COLLAPSE_MEDIA_QUERY);
-    if (typeof viewportQuery.addEventListener === 'function') viewportQuery.addEventListener('change', notifyViewport);
-    else viewportQuery.addListener(notifyViewport);
-  }
-  viewportListeners.add(listener);
-  return () => {
-    viewportListeners.delete(listener);
-    if (viewportListeners.size || !viewportQuery) return;
-    if (typeof viewportQuery.removeEventListener === 'function') viewportQuery.removeEventListener('change', notifyViewport);
-    else viewportQuery.removeListener(notifyViewport);
-    viewportQuery = null;
-  };
-}
-
 export function SurfaceCard({
   title,
   subtitle,
@@ -120,7 +94,7 @@ export function SurfaceCard({
   const [expanded, setExpanded] = useState(false);
   const expandedRef = useRef<HTMLElement>(null);
   useFocusTrap(expandedRef, expanded);
-  const isMobileViewport = useSyncExternalStore(subscribeViewport, viewportIsMobile, () => false);
+  const isMobileViewport = useMediaQuery(MOBILE_COLLAPSE_MEDIA_QUERY);
   const [collapsed, setCollapsed] = useState(false);
 
   useEffect(() => {

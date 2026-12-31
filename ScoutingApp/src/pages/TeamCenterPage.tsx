@@ -92,6 +92,8 @@ import { WhatWeNeedCard } from '../features/forecast/WhatWeNeedCard';
 import { SeasonStoryCard } from '../features/seasonStory/SeasonStoryCard';
 import { MISSING } from '../utils/formatValue';
 import { eventKeyFromMatchKey, normalizeKey, normalizeMatchKey, parseTeamKey, teamNumberFromTeamKey, teamNumberText } from '../utils/keys';
+import { byScheduledTime } from '../utils/matchOrder';
+import { messageOf } from '../utils/messageOf';
 
 const BASE_TEAM_TABS = ['overview', 'performance', 'events', 'media'] as const;
 /* titleizeKey turns 'events' into "Events", which is also the name of a
@@ -312,7 +314,7 @@ type ProfileRow = { key: string; label: string; headline: string; sub: string; b
 function profileFieldToRow(key: string, field: AutoScoutProfileField): ProfileRow {
   const label = humanizeFieldKey(key);
   const conf =
-    field.avg_confidence_0_1 != null ? `${Math.round(field.avg_confidence_0_1 * 100)}% conf` : 'conf n/a';
+    field.avg_confidence_0_1 != null ? `${pct(field.avg_confidence_0_1, 0)} conf` : 'conf n/a';
   const samples = `${field.samples} match${field.samples === 1 ? '' : 'es'}`;
   if (field.type === 'rate') {
     const pct = field.true_rate_0_1 != null ? Math.round(field.true_rate_0_1 * 100) : null;
@@ -644,7 +646,7 @@ export function TeamCenterPage() {
       } else if (shouldRefreshStatic && intelResult.status === 'rejected') {
         setIntelFailedFor(selectedTeamKey);
         if (!isTransientAbortLikeError(intelResult.reason)) {
-          errors.push(`Team intel: ${intelResult.reason instanceof Error ? intelResult.reason.message : 'failed'}`);
+          errors.push(`Team intel: ${messageOf(intelResult.reason, 'failed')}`);
         }
       }
 
@@ -652,7 +654,7 @@ export function TeamCenterPage() {
         setTeamLogo(logoResult.value);
       } else if (shouldRefreshStatic && logoResult.status === 'rejected') {
         if (!isTransientAbortLikeError(logoResult.reason)) {
-          errors.push(`Logo: ${logoResult.reason instanceof Error ? logoResult.reason.message : 'failed'}`);
+          errors.push(`Logo: ${messageOf(logoResult.reason, 'failed')}`);
         }
       }
 
@@ -660,7 +662,7 @@ export function TeamCenterPage() {
         setEventLiveForm(liveFormResult.value);
       } else if (shouldLoadEventSpecific) {
         if (!isTransientAbortLikeError(liveFormResult.reason)) {
-          errors.push(`Live form: ${liveFormResult.reason instanceof Error ? liveFormResult.reason.message : 'failed'}`);
+          errors.push(`Live form: ${messageOf(liveFormResult.reason, 'failed')}`);
         }
       }
 
@@ -683,7 +685,7 @@ export function TeamCenterPage() {
               teamsLoaded: false,
             };
             if (isTransientAbortLikeError(error)) return;
-            const detail = error instanceof Error ? error.message : 'failed';
+            const detail = messageOf(error, 'failed');
             addErrorMessage(`Event teams: ${detail}`);
           });
       }
@@ -707,7 +709,7 @@ export function TeamCenterPage() {
               scheduleLoaded: false,
             };
             if (isTransientAbortLikeError(error)) return;
-            const detail = error instanceof Error ? error.message : 'failed';
+            const detail = messageOf(error, 'failed');
             addErrorMessage(`Schedule: ${detail}`);
           });
       }
@@ -991,12 +993,7 @@ export function TeamCenterPage() {
       })
       .filter((row): row is TeamScheduleDifficultyRow => Boolean(row));
 
-    return baseRows.sort((a, b) => {
-      if (!a.scheduled_time && !b.scheduled_time) return a.match_key.localeCompare(b.match_key);
-      if (!a.scheduled_time) return 1;
-      if (!b.scheduled_time) return -1;
-      return a.scheduled_time - b.scheduled_time;
-    });
+    return baseRows.sort(byScheduledTime);
   }, [defaultEventEpa, eventEpaSpread, eventScheduleRows, eventTeamEpaByKey, schedulePredictions, selectedEventKey, selectedTeamKey]);
 
   // Prepared for future display metrics; compute eagerly for warm cache paths.
@@ -1028,12 +1025,7 @@ export function TeamCenterPage() {
       });
       return rows;
     }
-    rows.sort((a, b) => {
-      if (!a.scheduled_time && !b.scheduled_time) return a.match_key.localeCompare(b.match_key);
-      if (!a.scheduled_time) return 1;
-      if (!b.scheduled_time) return -1;
-      return a.scheduled_time - b.scheduled_time;
-    });
+    rows.sort(byScheduledTime);
     return rows;
   }, [scheduleRowsWithDifficulty, scheduleSortMode]);
 
@@ -1086,7 +1078,7 @@ export function TeamCenterPage() {
       key: 'win_chance',
       label: 'Win chance',
       numeric: true,
-      render: (row) => (row.win_chance === null ? '—' : `${Math.round(row.win_chance * 100)}%`),
+      render: (row) => (pct(row.win_chance, 0)),
     },
     {
       key: 'opponent_epa',
@@ -1909,7 +1901,7 @@ export function TeamCenterPage() {
                           <div className="center-metric-bar-track">
                             <div className="center-metric-bar-fill" style={{ width: `${(teamShiftPlay.offense.level_1_5 / 5) * 100}%` }} />
                           </div>
-                          <small className="muted">{Math.round(teamShiftPlay.offense.confidence_0_1 * 100)}% conf · own active shifts</small>
+                          <small className="muted">{pct(teamShiftPlay.offense.confidence_0_1, 0)} conf · own active shifts</small>
                         </article>
                         <article className="center-metric-bar-row">
                           <header>
@@ -1921,7 +1913,7 @@ export function TeamCenterPage() {
                           </div>
                           <small className="muted">
                             {teamShiftPlay.defense.assessable
-                              ? `${Math.round(teamShiftPlay.defense.confidence_0_1 * 100)}% conf · opponent active shifts`
+                              ? `${pct(teamShiftPlay.defense.confidence_0_1, 0)} conf · opponent active shifts`
                               : 'Not assessable (needs opponent tracking)'}
                           </small>
                         </article>
@@ -2055,7 +2047,7 @@ export function TeamCenterPage() {
                                     <small>
                                       {[
                                         opponentRankLabel(row.opponent_strength_pct),
-                                        row.win_chance === null ? null : `${Math.round(row.win_chance * 100)}% to win`,
+                                        row.win_chance === null ? null : `${pct(row.win_chance, 0)} to win`,
                                       ].filter(Boolean).join(' · ')}
                                     </small>
                                   ) : null}

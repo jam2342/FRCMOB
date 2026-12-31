@@ -7,7 +7,6 @@ import {
   syncOnDeviceSession,
   type EventScheduleItem,
 } from '../../api';
-import { inferMatchCompleted } from '../../pages/matchStatus';
 import { RunResults } from './RunResults';
 import { useSavedRuns } from './useSavedRuns';
 import { FieldCalibration, type CalibrationCapture } from './FieldCalibration';
@@ -49,7 +48,10 @@ import { TrackIdentityList, type PathSuggestion } from './TrackIdentityList';
 import { getWorkspaceSession, getWorkspaceToken } from '../workspace/workspaceSession';
 import { readCenterContextFromSearch } from '../../layout/centerContext';
 import { SegmentedTabs } from '../../components/ui/SegmentedTabs';
-import { normalizeKey, teamNumberText } from '../../utils/keys';
+import { eventKeyFromMatchKey, normalizeKey, teamNumberText } from '../../utils/keys';
+import { isMatchDone } from '../../utils/matchStatus';
+import { formatClock } from '../../utils/formatTime';
+import { messageOf } from '../../utils/messageOf';
 
 function initialContext(): { eventKey: string; matchKey: string } {
   if (typeof window === 'undefined') return { eventKey: '', matchKey: '' };
@@ -122,11 +124,6 @@ function dominantZone(points: TrackPoint[]): string | null {
     }
   }
   return best;
-}
-
-function formatMatchClock(sec: number): string {
-  const s = Math.max(0, Math.floor(sec));
-  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 }
 
 // Which engine ran the detector, in words: the line a real-phone test is read from.
@@ -226,7 +223,7 @@ export function OnDeviceRun() {
 
   // ── setup ───────────────────────────────────────────────────────────
   const normalizedMatchKey = normalizeKey(matchKey);
-  const normalizedEventKey = (eventKey.trim() || normalizedMatchKey.split('_')[0]).toLowerCase();
+  const normalizedEventKey = normalizeKey(eventKey) || eventKeyFromMatchKey(normalizedMatchKey) || '';
 
   const resetRunState = useCallback(() => {
     setCaptureBusy(false);
@@ -289,7 +286,7 @@ export function OnDeviceRun() {
       if (!MATCH_KEY_PATTERN.test(normalizedMatchKey)) {
         throw new Error('Enter a match key such as 2026txhou_qm1.');
       }
-      if (normalizedMatchKey.split('_')[0] !== normalizedEventKey) {
+      if (eventKeyFromMatchKey(normalizedMatchKey) !== normalizedEventKey) {
         throw new Error('The match isn\'t from this event.');
       }
       const sched = await getEventSchedule(normalizedEventKey, false, { includeTeams: true });
@@ -304,7 +301,7 @@ export function OnDeviceRun() {
       setLoadedContext(context);
     } catch (err) {
       if (sequence === setupSequence.current && currentSetupContext.current === context) {
-        setSetupError(err instanceof Error ? err.message : 'Couldn\'t load the match.');
+        setSetupError(messageOf(err, 'Couldn\'t load the match.'));
       }
     } finally {
       if (sequence === setupSequence.current) setSetupBusy(false);
@@ -353,10 +350,9 @@ export function OnDeviceRun() {
   // Start on the match being filmed: the one already picked, else the next unplayed one.
   useEffect(() => {
     if (!showMatchPicker || !pickerMatches || stage !== 'setup' || teamsReady) return;
-    const nowMs = Date.now();
     const current = pickerMatches.find((m) => m.match_key === normalizedMatchKey);
     const next = current
-      || pickerMatches.find((m) => !inferMatchCompleted(m, nowMs))
+      || pickerMatches.find((m) => !isMatchDone(m))
       || pickerMatches[pickerMatches.length - 1];
     if (next) pickMatch(next.match_key);
   }, [showMatchPicker, pickerMatches, stage, teamsReady, normalizedMatchKey, pickMatch]);
@@ -1041,7 +1037,7 @@ export function OnDeviceRun() {
           ) : null}
           {coveredUntilSec !== null ? (
             <p className="field-calibration__error">
-              The video stopped playing {formatMatchClock(coveredUntilSec)} into the match, so paths end there. Upload it again, or trim it to the match.
+              The video stopped playing {formatClock(coveredUntilSec)} into the match, so paths end there. Upload it again, or trim it to the match.
             </p>
           ) : null}
           {resultNote ? <p className="odr-error" role="alert">{resultNote}</p> : null}

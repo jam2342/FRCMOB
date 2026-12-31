@@ -1,5 +1,5 @@
 import type { Metric } from 'web-vitals';
-import { isNativeApp } from '../platform/runtime';
+import { isInstalledApp, isNativeApp } from '../platform/runtime';
 import { markRoute, onFirstData, type DataSource } from './routeTiming';
 
 // Anonymous page-speed timings from real visitors, sent once when the tab is
@@ -50,9 +50,7 @@ function connectionType(): string {
 
 function displayMode(): Sample['display'] {
   if (isNativeApp()) return 'native';
-  const standalone = window.matchMedia?.('(display-mode: standalone)').matches
-    || (navigator as Navigator & { standalone?: boolean }).standalone === true;
-  return standalone ? 'standalone' : 'browser';
+  return isInstalledApp() ? 'standalone' : 'browser';
 }
 
 function push(route: string, metric: string, value: number, source: Sample['source'] = 'unknown'): void {

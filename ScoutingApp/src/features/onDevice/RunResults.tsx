@@ -1,4 +1,4 @@
-import { formatDayTime } from '../../utils/formatTime';
+import { formatClock, formatDayTime } from '../../utils/formatTime';
 import { scoutingMatchLabel } from '../../pages/scoutDraftDisplay';
 import { useSyncExternalStore } from 'react';
 import { FieldHeatmap } from '../../components/cv/FieldHeatmap';
@@ -6,6 +6,8 @@ import type { StoredSession } from './offlineStore';
 import { positionHeatmap, rawGridToHeatmap } from './resultHeatmaps';
 import { getWorkspaceSession, subscribeWorkspaceSession } from '../workspace/workspaceSession';
 import './OnDeviceRun.css';
+import { pct } from '../../pages/centerUtils';
+import { teamNumberText } from '../../utils/keys';
 
 // The server sends a reason code; a scout needs to know what it means for them.
 function shiftPlayMissingText(reason: string): string {
@@ -38,7 +40,7 @@ function LevelMeter({
         <span>{label}</span>
         {assessable ? (
           <span className="odr-meter__value">
-            {level}/5{confidence != null ? ` · ${Math.round(confidence * 100)}%` : ''}
+            {level}/5{confidence != null ? ` · ${pct(confidence, 0)}` : ''}
           </span>
         ) : (
           <span className="odr-meter__na">n/a</span>
@@ -51,11 +53,6 @@ function LevelMeter({
       </div>
     </div>
   );
-}
-
-function clock(seconds: number): string {
-  const value = Math.max(0, Math.floor(seconds));
-  return `${Math.floor(value / 60)}:${String(value % 60).padStart(2, '0')}`;
 }
 
 export function RunResults({ session, syncing = false }: { session: StoredSession; syncing?: boolean }) {
@@ -77,7 +74,7 @@ export function RunResults({ session, syncing = false }: { session: StoredSessio
       <p className="odr-hint">Offense and defense are estimated from movement. Fuel and cycle times aren't measured.</p>
       {result ? (
         <>
-          <p className="odr-hint">Session {result.status} · quality {Math.round(result.quality_score * 100)}%{result.quality.eligible_for_review ? ' · ready for review' : ' · needs a closer look'} (at last sync)</p>
+          <p className="odr-hint">Session {result.status} · quality {pct(result.quality_score, 0)}{result.quality.eligible_for_review ? ' · ready for review' : ' · needs a closer look'} (at last sync)</p>
           {result.status === 'provisional' ? <p className="odr-hint">Awaiting review. Doesn't count until accepted.</p> : null}
           {result.status === 'rejected' ? <p className="odr-error">Rejected. Doesn't count toward team scouting.</p> : null}
           {result.reused_run ? <p className="odr-hint">Already on the server.</p> : null}
@@ -98,10 +95,10 @@ export function RunResults({ session, syncing = false }: { session: StoredSessio
           return (
             <div key={teamKey} className="odr-robot">
               <div className="odr-robot__head">
-                <span className="odr-robot__team">{teamKey.replace(/^frc/i, 'Team ')}</span>
+                <span className="odr-robot__team">Team {teamNumberText(teamKey)}</span>
                 {shift ? <span className={`odr-badge odr-badge--${shift.alliance}`}>{shift.alliance}</span> : null}
               </div>
-              <p className="odr-hint">{points.length} saved positions{Number.isFinite(start) ? ` · observed ${clock(start)}–${clock(end)}, gaps possible` : ''}</p>
+              <p className="odr-hint">{points.length} saved positions{Number.isFinite(start) ? ` · observed ${formatClock(start)}–${formatClock(end)}, gaps possible` : ''}</p>
               <div>
                 <p className="odr-heatmap__title">Observed positions</p>
                 <FieldHeatmap data={positionHeatmap(points, teamKey)} />

@@ -1,4 +1,5 @@
 import { teamNumberText } from '../../utils/keys';
+import { pct } from '../../pages/centerUtils';
 // The few numbers the team peek card shows, read from the Team Center intel answer. Anything
 // missing is null, and the card shows a dash rather than a made-up zero.
 
@@ -58,7 +59,7 @@ export function peekFromIntel(intel: Record<string, unknown>, teamKey: string): 
     nickname: typeof team?.nickname === 'string' && team.nickname.trim() ? team.nickname : `Team ${teamNumberText(teamKey)}`,
     rating: rating?.available === false ? null : finite(rating?.rating_0_100),
     fuelRate: fuel === null ? null : fuel.toFixed(1),
-    climb: climbProb === null ? null : `${Math.round(climbProb * 100)}%`,
+    climb: climbProb === null ? null : pct(climbProb, 0),
     record: qualRecord ?? playoffRecord,
     recordLabel: qualRecord ? (rank !== null ? `Record · rank ${rank}` : 'Record') : playoffRecord ? 'Playoff record' : 'Record',
     status: plain(status?.alliance_status_str),

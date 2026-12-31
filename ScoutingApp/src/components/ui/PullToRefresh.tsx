@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { readFreshFor } from '../../api';
 import { activePollCount, refreshActivePolls } from '../../hooks/useSingleFlightPolling';
-import { isNativeApp } from '../../platform/runtime';
 import { hapticTap } from '../../utils/haptics';
 import styles from './PullToRefresh.module.css';
+import { isInstalledApp } from '../../platform/runtime';
+import { storageGet } from '../../platform/safeStorage';
 
 // Pull down from the top of a page to refresh what it shows. Only in the installed app (home-screen
 // app or native): a browser tab has its own pull-to-refresh, which reloads the whole page, and two
@@ -22,14 +23,7 @@ const EXCLUDED_PATHS = ['/scouting', '/scouting/record', '/scouting/calibrate'];
 const PULL_TO_REFRESH_FORCE_KEY = 'frcmob_pull_refresh_force';
 
 function installedApp(): boolean {
-  try {
-    if (isNativeApp()) return true;
-    if (window.localStorage.getItem(PULL_TO_REFRESH_FORCE_KEY) === '1') return true;
-    const iosStandalone = (navigator as Navigator & { standalone?: boolean }).standalone === true;
-    return iosStandalone || window.matchMedia('(display-mode: standalone)').matches;
-  } catch {
-    return false;
-  }
+  return isInstalledApp() || storageGet(PULL_TO_REFRESH_FORCE_KEY) === '1';
 }
 
 // Something between the finger and the page that is itself scrolled down gets the drag.

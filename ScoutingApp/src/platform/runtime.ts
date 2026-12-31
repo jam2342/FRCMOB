@@ -1,4 +1,5 @@
 import { Capacitor } from '@capacitor/core';
+import { matchesMedia } from './media';
 
 export const isNativeApp = () => Capacitor.isNativePlatform();
 
@@ -42,4 +43,11 @@ export function nativeRouteFromUrl(raw: string): string | null {
     if (!/^\/(?!\/)[a-z0-9/-]*(?:\?[^#]*)?$/i.test(route)) return null;
     return route;
   } catch { return null; }
+}
+
+// Opened from the home screen or the app store, not in a browser tab.
+export function isInstalledApp(): boolean {
+  return isNativeApp()
+    || matchesMedia('(display-mode: standalone)')
+    || (navigator as Navigator & { standalone?: boolean }).standalone === true;
 }

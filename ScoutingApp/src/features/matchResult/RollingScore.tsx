@@ -1,24 +1,17 @@
 import { useEffect, useState } from 'react';
 import styles from './MatchResult.module.css';
+import { prefersReducedMotion } from '../../platform/media';
 
 // "443 - 665", counted up from zero when a result has just arrived on screen. Otherwise it is
 // plain text. Screen readers get the final score straight away.
 
 const ROLL_MS = 1100;
 
-function reducedMotion(): boolean {
-  try {
-    return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  } catch {
-    return false;
-  }
-}
-
 export function RollingScore({ red, blue, roll }: { red: number; blue: number; roll: boolean }) {
-  const [shown, setShown] = useState<[number, number]>(() => (roll && !reducedMotion() ? [0, 0] : [red, blue]));
+  const [shown, setShown] = useState<[number, number]>(() => (roll && !prefersReducedMotion() ? [0, 0] : [red, blue]));
 
   useEffect(() => {
-    if (!roll || reducedMotion()) {
+    if (!roll || prefersReducedMotion()) {
       setShown([red, blue]);
       return undefined;
     }

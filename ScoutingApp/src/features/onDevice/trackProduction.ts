@@ -35,7 +35,8 @@ export type ProduceOptions = {
 
 const MAX_SPEED_DT_SEC = 1.0;
 
-function floorContact(bbox: Bbox): [number, number] {
+// Bottom-centre of the box, where the robot meets the field.
+export function floorContact(bbox: Bbox): [number, number] {
   return [(bbox[0] + bbox[2]) / 2, bbox[3]];
 }
 
