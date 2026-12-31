@@ -14,7 +14,7 @@ from app.services.season_config import (
     rebuilt_active_hub_duration_from_phases as _rebuilt_active_hub_duration_from_phases,
     require_known_season_rules,
 )
-from app.services.utils import _as_float
+from app.services.utils import _as_float, sum_of
 
 # Backward-compatible re-export for existing callers/tests.
 REBUILT_HUB_SCORE_GRACE_SEC = _SEASON_REBUILT_HUB_SCORE_GRACE_SEC
@@ -47,17 +47,6 @@ def _sum_optional(*values: float | None) -> float | None:
     total = 0.0
     seen = False
     for value in values:
-        if value is None:
-            continue
-        total += float(value)
-        seen = True
-    return total if seen else None
-
-def _sum_dict_keys(data: dict, keys: list[str]) -> float | None:
-    total = 0.0
-    seen = False
-    for key in keys:
-        value = _as_float(data.get(key))
         if value is None:
             continue
         total += float(value)
@@ -192,7 +181,7 @@ def _parse_2026_alliance_truth(
             else total_auto_points_raw
         ),
     )
-    hub_shift_points = _sum_dict_keys(
+    hub_shift_points = sum_of(
         hub,
         [
             "shift1Points",
@@ -203,7 +192,7 @@ def _parse_2026_alliance_truth(
             "endgamePoints",
         ],
     )
-    hub_shift_counts = _sum_dict_keys(
+    hub_shift_counts = sum_of(
         hub,
         [
             "shift1Count",

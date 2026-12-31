@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 
 from app.db import models
 from app.db.session import close_db_before_response, get_db
-from app.services.intel.helpers import _normalize_team_key
+from app.services.team_utils import db_team_key
 from app.services.seasons import SEASON_GAMES, current_season
 from app.services.simulation.forecast import _ordered, _standings, finals_outcome
 
@@ -33,7 +33,7 @@ def get_team_season_story(
     season: int | None = Query(default=None, ge=1992, le=2100),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
-    team_key = _normalize_team_key(team_key)
+    team_key = db_team_key(team_key)
     year = season or current_season()
     team = db.get(models.Team, team_key)
     slots = (

@@ -10,6 +10,7 @@ from typing import Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from app.core.config import settings
+from app.services.utils import match_sort_key
 from app.services.cache import get_cache
 from app.services.events.first_events_client import FIRSTEventsClient
 
@@ -32,7 +33,6 @@ _EVENT_META_PREFIX = "first:event_meta:v1:"
 _EVENT_META_TTL_SEC = 86400
 _RESULTS_PREFIX = "first:live_results:v1:"
 _RESULTS_TTL_SEC = 3600
-_LEVEL_RANK = {"qm": 0, "ef": 1, "qf": 2, "sf": 3, "f": 4}
 
 _client: FIRSTEventsClient | None = None
 
@@ -226,11 +226,7 @@ def _same_lineup(tba_match: dict[str, Any], first: dict[str, Any], level: str) -
 
 
 def _tba_order(match: dict[str, Any]) -> tuple[int, int, int]:
-    return (
-        _LEVEL_RANK.get(str(match.get("comp_level") or "qm").lower(), 9),
-        int(match.get("set_number") or 0),
-        int(match.get("match_number") or 0),
-    )
+    return match_sort_key(match.get("comp_level"), match.get("set_number"), match.get("match_number"))
 
 
 def _expected_tba_key(event_key: str, level: str, number: int) -> str:

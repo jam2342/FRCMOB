@@ -6,10 +6,9 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from typing import Iterable
 
-from app.services.utils import COMP_LEVEL_ORDER
+from app.services.utils import match_label, match_sort_key
 
 MATCH_MINUTES = 10
-_LEVEL_NAMES = {"qm": "Qual", "ef": "Eighths", "qf": "Quarters", "sf": "Semis", "f": "Final"}
 
 
 def _escape(text: str) -> str:
@@ -33,12 +32,6 @@ def _stamp(unix: int) -> str:
     return datetime.fromtimestamp(unix, tz=timezone.utc).strftime("%Y%m%dT%H%M%SZ")
 
 
-def _label(comp_level: str, set_number: int, match_number: int) -> str:
-    level = comp_level.lower()
-    name = _LEVEL_NAMES.get(level, level.upper())
-    return f"{name} {match_number}" if level in ("qm", "f") else f"{name} {set_number}-{match_number}"
-
-
 def team_calendar(
     *,
     event_key: str,
@@ -59,12 +52,12 @@ def team_calendar(
         "X-PUBLISHED-TTL:PT15M",
         "REFRESH-INTERVAL;VALUE=DURATION:PT15M",
     ]
-    rows = sorted(matches, key=lambda row: (COMP_LEVEL_ORDER.get(str(row[0].comp_level).lower(), 9), row[0].set_number, row[0].match_number))
+    rows = sorted(matches, key=lambda row: match_sort_key(row[0].comp_level, row[0].set_number, row[0].match_number))
     for match, alliance, partners, opponents in rows:
         start = match.actual_time or match.predicted_time or match.time
         if not start:
             continue
-        label = _label(str(match.comp_level), int(match.set_number), int(match.match_number))
+        label = match_label(match.comp_level, match.set_number, match.match_number)
         partner_text = ", ".join(t.removeprefix("frc") for t in partners)
         opponent_text = ", ".join(t.removeprefix("frc") for t in opponents)
         summary = f"{number} · {label} · {alliance.capitalize()}"

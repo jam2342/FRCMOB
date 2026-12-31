@@ -10,7 +10,6 @@ import hashlib
 import re
 import secrets
 from dataclasses import dataclass
-from datetime import datetime, timezone
 
 from fastapi import HTTPException
 from sqlalchemy import func, select
@@ -19,6 +18,7 @@ from starlette.requests import HTTPConnection
 
 from app.core.security import parse_workspace_access_token, workspace_access_token_from_request
 from app.db import models
+from app.services.utils import utc_now
 
 ROLE_LEADER = "leader"
 ROLE_MEMBER = "member"
@@ -49,10 +49,6 @@ class WorkspaceActor:
     @property
     def is_leader(self) -> bool:
         return self.member.role == ROLE_LEADER
-
-
-def utc_now() -> datetime:
-    return datetime.now(timezone.utc)
 
 
 def generate_join_code() -> str:

@@ -24,12 +24,33 @@ def _team_number_from_team_key(team_key: str) -> int:
     return int(match.group(1)) if match else 0
 
 _STORED_TEAM_KEY_RE = re.compile(r"^frc(\d{1,5})([A-Za-z]?)$")
+_TYPED_TEAM_KEY_RE = re.compile(r"(?:frc)?0*(\d{1,5})([a-z]?)")
+
+EVENT_KEY_RE = re.compile(r"^\d{4}[a-z0-9]{1,16}$")
 
 
 def stored_team_key(raw: str | None) -> str | None:
     # TBA lowercases B-team keys (frc100b); our teams table keeps frc100B. None if not a team key.
     match = _STORED_TEAM_KEY_RE.match(str(raw or "").strip().lower())
     return f"frc{match.group(1)}{match.group(2).upper()}" if match else None
+
+
+def typed_team_key(raw: str) -> str:
+    # What someone types ("254", "FRC0254", "100B") as the lowercase key lookups compare with
+    # ("frc254", "frc100b"). Anything else comes back as it was, and matches no team.
+    value = raw.strip().lower()
+    match = _TYPED_TEAM_KEY_RE.fullmatch(value)
+    return f"frc{int(match.group(1))}{match.group(2)}" if match else value
+
+
+def db_team_key(raw: str) -> str:
+    # The same, spelled as the tables spell it, for a query: "100b" -> "frc100B".
+    typed = typed_team_key(raw)
+    return stored_team_key(typed) or typed
+
+
+def typed_team_keys(raw: str) -> list[str]:
+    return [typed_team_key(token) for token in raw.split(",") if token.strip()]
 
 
 def team_key_sort_key(team_key: str) -> tuple[int, str]:

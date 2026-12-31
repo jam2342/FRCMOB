@@ -13,10 +13,10 @@ from app.services.scoring.truth import (
     _reefscape_endgame_points_2025,
     _share_evenly,
     _share_weighted,
-    _sum_dict_keys,
     _sum_optional,
     _tower_points_from_status,
 )
+from app.services.utils import sum_of
 
 class CoalesceFloatTests(unittest.TestCase):
     def test_first_non_none(self):
@@ -50,18 +50,18 @@ class SumOptionalTests(unittest.TestCase):
 class SumDictKeysTests(unittest.TestCase):
     def test_valid_keys(self):
         data = {"a": 1, "b": 2, "c": 3}
-        self.assertAlmostEqual(_sum_dict_keys(data, ["a", "b"]), 3.0)
+        self.assertAlmostEqual(sum_of(data, ["a", "b"]), 3.0)
 
     def test_missing_keys_ignored(self):
         data = {"a": 1}
-        self.assertAlmostEqual(_sum_dict_keys(data, ["a", "z"]), 1.0)
+        self.assertAlmostEqual(sum_of(data, ["a", "z"]), 1.0)
 
     def test_all_missing(self):
-        self.assertIsNone(_sum_dict_keys({}, ["a", "b"]))
+        self.assertIsNone(sum_of({}, ["a", "b"]))
 
     def test_non_numeric_values_skipped(self):
         data = {"a": "hello", "b": 5}
-        self.assertAlmostEqual(_sum_dict_keys(data, ["a", "b"]), 5.0)
+        self.assertAlmostEqual(sum_of(data, ["a", "b"]), 5.0)
 
 class ShareEvenlyTests(unittest.TestCase):
     def test_normal_split(self):

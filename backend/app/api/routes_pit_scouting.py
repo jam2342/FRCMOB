@@ -9,7 +9,6 @@ import binascii
 import io
 import logging
 import math
-import re
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
@@ -25,8 +24,9 @@ from sqlalchemy.orm import Session
 from app.core.security import sign_media_path
 from app.db import models
 from app.db.session import get_db
+from app.api.common import event_key_or_400, team_key_or_400
 from app.core.config import settings
-from app.services.team_utils import stored_team_key, team_key_sort_key
+from app.services.team_utils import team_key_sort_key
 from app.services.workspace_limits import guard_pit_photo_storage, lock_pit_photo_storage, pit_photo_bytes_used
 from app.services.workspaces import WorkspaceActor, require_workspace_actor, require_workspace_writer
 
@@ -37,7 +37,6 @@ router = APIRouter(prefix="/pit-scouting", tags=["pit-scouting"])
 MEDIA_ROOT = Path(__file__).resolve().parents[2] / "media"
 PIT_PHOTOS_ROOT = MEDIA_ROOT / "pit_photos"
 
-_EVENT_KEY_RE = re.compile(r"^\d{4}[a-z0-9]+$")
 
 MAX_PHOTO_BYTES = 6 * 1024 * 1024
 MAX_PHOTOS_PER_TEAM = 12
@@ -49,18 +48,6 @@ _IMAGE_SIGNATURES: list[tuple[bytes, str]] = [
     (b"\x89PNG\r\n\x1a\n", ".png"),
     (b"RIFF", ".webp"),
 ]
-
-def _normalize_event_key(raw: str | None) -> str:
-    token = str(raw or "").strip().lower()
-    if not token or not _EVENT_KEY_RE.match(token):
-        raise HTTPException(status_code=400, detail="Invalid event key")
-    return token
-
-def _normalize_team_key(raw: str | None) -> str:
-    token = stored_team_key(raw)
-    if token is None:
-        raise HTTPException(status_code=400, detail="Invalid team key")
-    return token
 
 def _normalize_payload(raw: Any) -> dict[str, Any]:
     if not isinstance(raw, dict):
@@ -232,7 +219,7 @@ def list_pit_entries(
     db: Session = Depends(get_db),
 ):
     actor = require_workspace_actor(request, db)
-    normalized = _normalize_event_key(event_key)
+    normalized = event_key_or_400(event_key)
     rows = db.execute(
         select(models.PitScoutingEntry)
         .where(
@@ -252,8 +239,8 @@ def list_pit_entries(
 @router.post("")
 def upsert_pit_entry(payload: PitEntryUpsertRequest, request: Request, db: Session = Depends(get_db)):
     actor = require_workspace_writer(request, db)
-    normalized_event = _normalize_event_key(payload.event_key)
-    normalized_team = _normalize_team_key(payload.team_key)
+    normalized_event = event_key_or_400(payload.event_key)
+    normalized_team = team_key_or_400(payload.team_key)
     scout_profile = str(payload.scout_profile or "").strip()[:40] or actor.member.display_name
     if payload.changes is not None and len(payload.changes) > MAX_PAYLOAD_FIELDS:
         raise HTTPException(status_code=400, detail=f"At most {MAX_PAYLOAD_FIELDS} answers per save")
@@ -302,8 +289,8 @@ def upsert_pit_entry(payload: PitEntryUpsertRequest, request: Request, db: Sessi
 @router.post("/photo")
 def upload_pit_photo(payload: PitPhotoUploadRequest, request: Request, db: Session = Depends(get_db)):
     actor = require_workspace_writer(request, db)
-    normalized_event = _normalize_event_key(payload.event_key)
-    normalized_team = _normalize_team_key(payload.team_key)
+    normalized_event = event_key_or_400(payload.event_key)
+    normalized_team = team_key_or_400(payload.team_key)
 
     raw_b64 = str(payload.image_base64 or "").strip()
     # Allow data-URL form ("data:image/jpeg;base64,....").
@@ -383,8 +370,8 @@ def upload_pit_photo(payload: PitPhotoUploadRequest, request: Request, db: Sessi
 @router.post("/photo/delete")
 def delete_pit_photo(payload: PitPhotoDeleteRequest, request: Request, db: Session = Depends(get_db)):
     actor = require_workspace_writer(request, db)
-    normalized_event = _normalize_event_key(payload.event_key)
-    normalized_team = _normalize_team_key(payload.team_key)
+    normalized_event = event_key_or_400(payload.event_key)
+    normalized_team = team_key_or_400(payload.team_key)
     # Only photos on this workspace's own entry can be deleted, so one team can't
     # remove files another team uploaded to the same event/team folder.
     row = _load_entry(db, actor.workspace_id, normalized_event, normalized_team)
@@ -515,15 +502,15 @@ def list_pit_assignments(
     db: Session = Depends(get_db),
 ):
     actor = require_workspace_actor(request, db)
-    normalized = _normalize_event_key(event_key)
+    normalized = event_key_or_400(event_key)
     return {"ok": True, "assignments": _list_assignments(db, actor.workspace_id, normalized)}
 
 
 @router.post("/assignments/claim")
 def claim_pit_team(payload: PitClaimRequest, request: Request, db: Session = Depends(get_db)):
     actor = require_workspace_writer(request, db)
-    normalized_event = _normalize_event_key(payload.event_key)
-    normalized_team = _normalize_team_key(payload.team_key)
+    normalized_event = event_key_or_400(payload.event_key)
+    normalized_team = team_key_or_400(payload.team_key)
     if payload.force:
         _require_leader(actor)
 
@@ -570,8 +557,8 @@ def claim_pit_team(payload: PitClaimRequest, request: Request, db: Session = Dep
 @router.post("/assignments/release")
 def release_pit_team(payload: PitReleaseRequest, request: Request, db: Session = Depends(get_db)):
     actor = require_workspace_writer(request, db)
-    normalized_event = _normalize_event_key(payload.event_key)
-    normalized_team = _normalize_team_key(payload.team_key)
+    normalized_event = event_key_or_400(payload.event_key)
+    normalized_team = team_key_or_400(payload.team_key)
     row = _load_assignment(db, actor.workspace_id, normalized_event, normalized_team)
     if row is None:
         return {"ok": True, "released": False}
@@ -586,8 +573,8 @@ def release_pit_team(payload: PitReleaseRequest, request: Request, db: Session =
 def set_pit_assignment(payload: PitAssignmentSetRequest, request: Request, db: Session = Depends(get_db)):
     actor = require_workspace_writer(request, db)
     _require_leader(actor)
-    normalized_event = _normalize_event_key(payload.event_key)
-    normalized_team = _normalize_team_key(payload.team_key)
+    normalized_event = event_key_or_400(payload.event_key)
+    normalized_team = team_key_or_400(payload.team_key)
     if payload.member_id is not None:
         _active_member(db, actor.workspace_id, payload.member_id)
 
@@ -625,8 +612,8 @@ def set_pit_assignment(payload: PitAssignmentSetRequest, request: Request, db: S
 def auto_split_pit_teams(payload: PitAutoSplitRequest, request: Request, db: Session = Depends(get_db)):
     actor = require_workspace_writer(request, db)
     _require_leader(actor)
-    normalized_event = _normalize_event_key(payload.event_key)
-    team_keys = sorted({_normalize_team_key(key) for key in payload.team_keys}, key=team_key_sort_key)
+    normalized_event = event_key_or_400(payload.event_key)
+    team_keys = sorted({team_key_or_400(key) for key in payload.team_keys}, key=team_key_sort_key)
     # Sorted by id so the same request always deals teams out the same way.
     member_ids = sorted(set(payload.member_ids))
     for member_id in member_ids:

@@ -49,7 +49,7 @@ from app.core.security import request_has_admin_access
 from app.core.security import request_has_explicit_admin_credential
 from app.db.models import TeamWorkspaceMember
 from app.db.session import SessionLocal
-from app.services.utils import pg_sqlstate_code as _pg_sqlstate
+from app.services.utils import pg_sqlstate_code as _pg_sqlstate, transfer_quota_exceeded
 from app.services.events.live_signal import live_results_hub
 from app.services.scouting_rooms.bus import scouting_room_bus
 from app.services.scouting_rooms.realtime import scouting_room_hub
@@ -296,13 +296,8 @@ def _startup_env_validation_report() -> dict[str, object]:
         "fail_startup": bool(production_like and len(errors) > 0),
     }
 
-def _is_database_transfer_quota_error(exc: Exception) -> bool:
-    # Neon surfaces the quota breach as a connection-time message, not a SQLSTATE,
-    # so a substring match against exc.args is the only reliable signal.
-    return "data transfer quota" in str(exc).lower()
-
 def _database_unavailable_detail(exc: Exception) -> str:
-    if _is_database_transfer_quota_error(exc):
+    if transfer_quota_exceeded(exc):
         return (
             "Database is temporarily unavailable: Neon data transfer quota exceeded. "
             "Upgrade/reset Neon quota, then retry."

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import logging
 import time
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta
 from typing import Any
 
 from sqlalchemy import func
@@ -12,6 +12,7 @@ from app.core.config import settings
 from app.services.season_config import CURRENT_SEASON_YEAR
 from app.db import models
 from app.db.session import SessionLocal
+from app.services.utils import as_utc, utc_now
 
 logger = logging.getLogger(__name__)
 
@@ -24,18 +25,6 @@ logger = logging.getLogger(__name__)
 IN_PLAY_BEFORE_SEC = 60 * 60
 IN_PLAY_AFTER_SEC = 6 * 60 * 60
 IDLE_SNAPSHOT_TTL_SEC = 13 * 60 * 60
-
-
-def _utc_now() -> datetime:
-    return datetime.now(timezone.utc)
-
-
-def _normalize_dt(value: datetime | None) -> datetime | None:
-    if value is None:
-        return None
-    if value.tzinfo is None:
-        return value.replace(tzinfo=timezone.utc)
-    return value.astimezone(timezone.utc)
 
 
 def _is_missing_value(value: Any) -> bool:
@@ -86,7 +75,7 @@ def events_in_play(db: Session, event_keys: list[str], now_sec: int) -> set[str]
 
 def idle_snapshot_is_current(existing: models.IntelSnapshot | None, now: datetime, margin_sec: int) -> bool:
     # True when an idle event's snapshot will still be there for the next run, so this one can skip it.
-    expires_at = _normalize_dt(existing.expires_at) if existing is not None else None
+    expires_at = as_utc(existing.expires_at) if existing is not None and existing.expires_at else None
     return expires_at is not None and expires_at > now + timedelta(seconds=margin_sec)
 
 
@@ -123,13 +112,13 @@ def read_snapshot(
     if row is None:
         return None, None
 
-    now = _utc_now()
-    expires_at = _normalize_dt(row.expires_at)
+    now = utc_now()
+    expires_at = as_utc(row.expires_at) if row.expires_at else None
     if expires_at is not None and expires_at <= now:
         return None, None
 
     payload = row.payload if isinstance(row.payload, dict) else None
-    generated_at = _normalize_dt(row.generated_at)
+    generated_at = as_utc(row.generated_at) if row.generated_at else None
     age_sec: int | None = None
     if generated_at is not None:
         age_sec = max(0, int((now - generated_at).total_seconds()))
@@ -163,7 +152,7 @@ def write_snapshot(
     team_key: str | None,
     source_version: str = "intel_snapshot_v1",
 ) -> models.IntelSnapshot:
-    now = _utc_now()
+    now = utc_now()
     expires_at = now + timedelta(seconds=max(20, int(ttl_sec)))
     team_key = _stored_team_key(db, team_key)
 
@@ -193,7 +182,7 @@ def write_snapshot(
 
 
 def cleanup_expired_snapshots(db: Session) -> int:
-    now = _utc_now()
+    now = utc_now()
     try:
         deleted = (
             db.query(models.IntelSnapshot)
@@ -288,7 +277,7 @@ def refresh_hot_intel_snapshots() -> dict[str, Any]:
             .all()
         )
 
-        now = _utc_now()
+        now = utc_now()
         in_play = events_in_play(
             db,
             [str(row[0]).strip().lower() for row in event_rows],

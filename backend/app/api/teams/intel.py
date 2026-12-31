@@ -23,10 +23,9 @@ from app.services.intel.helpers import (
     TEAM_INTEL_CACHE_TTL_SEC,
     _cache_key,
     _event_intel_cache_token,
-    _normalize_team_key,
     _team_intel_cache_token,
 )
-from app.services.events.live_signal import EVENT_KEY_RE
+from app.services.team_utils import EVENT_KEY_RE, typed_team_key
 from app.services.intel.snapshots import read_snapshot, write_snapshot
 from app.tba.client import TBAClient
 
@@ -186,7 +185,7 @@ async def get_team_intel(
     refresh: bool = False,
     db: Session = Depends(get_db),
 ):
-    normalized_team_key = _normalize_team_key(team_key)
+    normalized_team_key = typed_team_key(team_key)
     # A junk key like "-" would share the no-event cache slot and blank the public page.
     if isinstance(event_key, str):
         event_key = event_key.strip().lower() or None

@@ -6,6 +6,7 @@ from __future__ import annotations
 
 from app.db import models
 from app.services.game_config import load_game_config
+from app.services.utils import _clamp  # noqa: F401 (the predictors import it from here)
 
 
 def _safe_float(value: object) -> float | None:
@@ -15,10 +16,6 @@ def _safe_float(value: object) -> float | None:
         return float(value)
     except (TypeError, ValueError):
         return None
-
-
-def _clamp(value: float, low: float = 0.0, high: float = 1.0) -> float:
-    return max(low, min(high, value))
 
 
 def _round(value: float | None, digits: int = 3) -> float | None:

@@ -4,20 +4,9 @@ from __future__ import annotations
 from typing import Any
 
 from app.core.config import settings
-from app.services.utils import _as_float as _as_number
+from app.services.utils import _as_float as _as_number, sum_of
 from app.tba.client import TBAClient
 
-
-def _sum_numeric_keys(payload: dict[str, Any], keys: list[str]) -> float | None:
-    total = 0.0
-    seen = False
-    for key in keys:
-        value = _as_number(payload.get(key))
-        if value is None:
-            continue
-        total += float(value)
-        seen = True
-    return total if seen else None
 
 def _extract_rebuilt_auto_fuel_count(breakdown: dict[str, Any]) -> float | None:
     hub = breakdown.get("hubScore") if isinstance(breakdown.get("hubScore"), dict) else {}
@@ -39,13 +28,13 @@ def _extract_rebuilt_auto_fuel_count(breakdown: dict[str, Any]) -> float | None:
 
 def _extract_rebuilt_shift_bias(breakdown: dict[str, Any]) -> float | None:
     hub = breakdown.get("hubScore") if isinstance(breakdown.get("hubScore"), dict) else {}
-    odd_counts = _sum_numeric_keys(hub, ["shift1Count", "shift3Count"])
-    even_counts = _sum_numeric_keys(hub, ["shift2Count", "shift4Count"])
+    odd_counts = sum_of(hub, ["shift1Count", "shift3Count"])
+    even_counts = sum_of(hub, ["shift2Count", "shift4Count"])
     if odd_counts is not None and even_counts is not None:
         return float(odd_counts) - float(even_counts)
 
-    odd_points = _sum_numeric_keys(hub, ["shift1Points", "shift3Points"])
-    even_points = _sum_numeric_keys(hub, ["shift2Points", "shift4Points"])
+    odd_points = sum_of(hub, ["shift1Points", "shift3Points"])
+    even_points = sum_of(hub, ["shift2Points", "shift4Points"])
     if odd_points is not None and even_points is not None:
         return float(odd_points) - float(even_points)
     return None

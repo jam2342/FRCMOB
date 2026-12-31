@@ -5,7 +5,7 @@
 # workspace checks instead.
 from __future__ import annotations
 
-from datetime import timedelta, timezone
+from datetime import timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
@@ -23,6 +23,7 @@ from app.db.session import get_db
 from app.services.pit_assignments import release_pit_assignments
 from app.services.workspace_limits import record_join_failure, take_workspace_creation_slot
 from app.services.signup_challenge import signup_policy, verify_signup_challenge
+from app.services.utils import as_utc, utc_now
 from app.services.workspaces import (
     ROLE_LEADER,
     ROLE_MEMBER,
@@ -43,7 +44,6 @@ from app.services.workspaces import (
     require_workspace_leader,
     serialize_member,
     serialize_workspace,
-    utc_now,
 )
 
 router = APIRouter(prefix="/workspaces", tags=["workspaces"])
@@ -188,9 +188,7 @@ def get_my_workspace(request: Request, db: Session = Depends(get_db)):
     # The Team page polls this; a write every poll costs a cross-country commit.
     # "Seen" only needs minute-level freshness.
     last_seen = actor.member.last_seen_at
-    if last_seen is not None and last_seen.tzinfo is None:
-        last_seen = last_seen.replace(tzinfo=timezone.utc)
-    if last_seen is None or utc_now() - last_seen > timedelta(minutes=5):
+    if last_seen is None or utc_now() - as_utc(last_seen) > timedelta(minutes=5):
         actor.member.last_seen_at = utc_now()
         db.commit()
     return _session_payload(actor, db)

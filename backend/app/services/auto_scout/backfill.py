@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import timedelta
 import logging
 from typing import Any
 
@@ -9,12 +9,9 @@ from sqlalchemy.orm import Session
 from app.db import models
 from app.services.auto_scout.scouting import generate_auto_scout_drafts_for_match
 from app.services.auto_scout.specs import mapper_version_for_season
+from app.services.utils import utc_now
 
 logger = logging.getLogger(__name__)
-
-
-def _utc_now() -> datetime:
-    return datetime.now(timezone.utc)
 
 
 def backfill_missing_auto_scout_drafts(
@@ -42,7 +39,7 @@ def backfill_missing_auto_scout_drafts(
     if normalized_event_key is not None:
         query = query.filter(models.OnDeviceSession.event_key == normalized_event_key)
     if isinstance(lookback_hours, int) and lookback_hours > 0:
-        cutoff = _utc_now() - timedelta(hours=int(lookback_hours))
+        cutoff = utc_now() - timedelta(hours=int(lookback_hours))
         query = query.filter(models.OnDeviceSession.reviewed_at >= cutoff)
 
     rows = (

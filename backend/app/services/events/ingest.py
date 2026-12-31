@@ -17,6 +17,7 @@ from app.db import models
 from app.services.analysis.evidence import evidence_rejection_reason
 from app.services.team_utils import team_number_from_team_key
 from app.services.events.match_times import match_times_from_payload
+from app.services.events.roster import write_event, write_teams
 from app.services.events.match_lineups import write_match_lineups
 from app.services.scoring.alliance_results import upsert_alliance_results
 from app.services.scoring.truth import (
@@ -561,37 +562,9 @@ def ingest_event(
         except Exception:
             logger.warning("event_ingest.auto_copr_unavailable event=%s", event_key, exc_info=True)
 
-    db.merge(models.Event(event_key=event["key"], name=event["name"], year=event["year"]))
-    db.merge(
-        models.EventProfile(
-            event_key=event["key"],
-            city=event.get("city"),
-            state_prov=event.get("state_prov"),
-            country=event.get("country"),
-        )
-    )
+    write_event(db, event["key"], event)
     db.flush()
-
-    team_keys_from_event = set()
-    for team in teams:
-        team_key = team["key"]
-        team_keys_from_event.add(team_key)
-        db.merge(
-            models.Team(
-                team_key=team_key,
-                team_number=team["team_number"],
-                nickname=team.get("nickname"),
-                rookie_year=team.get("rookie_year") if isinstance(team.get("rookie_year"), int) else None,
-            )
-        )
-        db.merge(
-            models.TeamProfile(
-                team_key=team_key,
-                city=team.get("city"),
-                state_prov=team.get("state_prov"),
-                country=team.get("country"),
-            )
-        )
+    team_keys_from_event = write_teams(db, teams)
 
     # Some events occasionally return matches with a team not present in event_teams.
     # Pre-upsert those fallback teams so foreign keys on match_teams/event_teams stay valid.

@@ -17,33 +17,14 @@ from sqlalchemy.orm import Session
 from app.core.config import settings
 from app.db import models
 from app.db.session import get_db
+from app.api.common import event_or_404
 from app.services.cache import get_cache
-from app.services.intel.helpers import _normalize_team_key
-from app.services.utils import _as_float
+from app.services.team_utils import typed_team_key, typed_team_keys
+from app.services.utils import _as_float, _as_int
 from app.tba.client import TBAClient
 
 router = APIRouter(prefix="/events", tags=["alliances"])
 logger = logging.getLogger(__name__)
-
-
-def _as_int(value: object) -> int | None:
-    if isinstance(value, bool):
-        return None
-    if isinstance(value, int):
-        return value
-    if isinstance(value, float):
-        if math.isfinite(value):
-            return int(value)
-        return None
-    if isinstance(value, str):
-        raw = value.strip()
-        if not raw:
-            return None
-        try:
-            return int(float(raw))
-        except ValueError:
-            return None
-    return None
 
 
 def _parse_rank_map_from_tba_payload(payload: dict[str, Any] | None) -> dict[str, int]:
@@ -55,7 +36,7 @@ def _parse_rank_map_from_tba_payload(payload: dict[str, Any] | None) -> dict[str
     for row in rankings:
         if not isinstance(row, dict):
             continue
-        team_key = _normalize_team_key(str(row.get("team_key") or ""))
+        team_key = typed_team_key(str(row.get("team_key") or ""))
         if not team_key:
             continue
         rank_value = _as_int(row.get("rank"))
@@ -261,9 +242,8 @@ def _build_expected_alliance_board(
 def get_alliance_outlook(event_key: str, teams: str = Query(...), db: Session = Depends(get_db)):
     from app.services.ratings.pick_value import alliance_outlook
 
-    if db.get(models.Event, event_key) is None:
-        raise HTTPException(status_code=404, detail=f"Event {event_key} not found")
-    keys = [_normalize_team_key(raw) for raw in teams.split(",") if raw.strip()]
+    event_key = event_or_404(db, event_key).event_key
+    keys = typed_team_keys(teams)
     try:
         return alliance_outlook(db, event_key, keys)
     except ValueError as exc:
@@ -370,8 +350,7 @@ def _selection_model_payload(
     simulations: int,
     rank_source: str,
 ) -> dict[str, Any]:
-    if db.get(models.Event, event_key) is None:
-        raise HTTPException(status_code=404, detail=f"Event {event_key} not found")
+    event_key = event_or_404(db, event_key).event_key
     rank_source_param = rank_source
     event_team_keys = sorted(
         {

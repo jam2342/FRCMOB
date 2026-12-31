@@ -17,29 +17,24 @@ from app.core.config import settings
 from app.core.security import require_admin_access, require_write_access
 from app.db import models
 from app.db.session import close_db_before_response, get_db
+from app.api.common import TEAM_PATTERN, event_or_404
 from app.api.schemas import ScheduleResponse, TeamLiveFormResponse
 from app.services.cache import get_cache
 from app.services.events.first_events_client import FIRSTEventsClient
 from app.services.events.first_live_results import first_results_for_waiting_matches
-from app.services.events.live_signal import EVENT_KEY_RE, live_results_hub, note_results, watched_events
+from app.services.events.live_signal import live_results_hub, note_results, watched_events
 from app.services.events.match_lineups import write_match_lineups
 from app.services.events.match_times import match_times_from_payload
+from app.services.events.roster import write_event
 from app.services.phase_windows import compute_phase_windows_payload, get_or_compute_match_phase_windows
 from app.services.scoring.breakdown import _station_sort_key
-from app.services.utils import COMP_LEVEL_ORDER
+from app.services.team_utils import EVENT_KEY_RE, db_team_key, stored_team_key, team_number_from_team_key, typed_team_key
+from app.services.utils import _as_int, match_label, match_sort_key, parse_utc
 from app.tba.client import TBAClient, TBAClientError
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/matches", tags=["matches"])
-
-COMP_LEVEL_LABEL: dict[str, str] = {
-    "qm": "QM",
-    "ef": "EF",
-    "qf": "QF",
-    "sf": "SF",
-    "f": "F",
-}
 
 FIRST_TOURNAMENT_LEVELS = {"Practice", "Qualification", "Playoff", "None"}
 SUPPORTED_EMBED_TYPES = {"youtube", "iframe"}
@@ -206,24 +201,6 @@ def _event_team_nickname_overrides(
     return overrides
 
 
-def _get_tba_client_or_503() -> TBAClient:
-    if not settings.tba_auth_key.strip():
-        raise HTTPException(status_code=503, detail="TBA auth key is not configured.")
-    return TBAClient()
-
-
-def _team_number_from_key(team_key: str) -> int:
-    from app.services.team_utils import team_number_from_team_key
-    return team_number_from_team_key(team_key)
-
-
-def _display_match_name(comp_level: str, set_number: int, match_number: int) -> str:
-    label = COMP_LEVEL_LABEL.get(comp_level, comp_level.upper() if comp_level else "MATCH")
-    if comp_level == "qm":
-        return f"{label} {match_number}"
-    return f"{label} {set_number}-{match_number}"
-
-
 def _youtube_video_id(value: str | None) -> str | None:
     raw = (value or "").strip()
     if not raw:
@@ -311,26 +288,6 @@ def _serialize_webcast_stream(row: dict) -> dict | None:
     }
 
 
-def _as_int(value: Any) -> int | None:
-    if isinstance(value, bool):
-        return None
-    if isinstance(value, int):
-        return value
-    if isinstance(value, float):
-        if value.is_integer():
-            return int(value)
-        return int(value)
-    if isinstance(value, str):
-        raw = value.strip()
-        if not raw:
-            return None
-        try:
-            return int(float(raw))
-        except ValueError:
-            return None
-    return None
-
-
 def _normalize_lookup_token(value: str) -> str:
     return re.sub(r"[^a-z0-9]", "", str(value or "").strip().lower())
 
@@ -348,20 +305,8 @@ def _read_record_field_loose(record: dict[str, Any], keys: list[str]) -> Any:
     return None
 
 
-def _normalize_team_key(value: Any) -> str | None:
-    if not isinstance(value, str):
-        return None
-    token = value.strip().lower()
-    if not token:
-        return None
-    if token.startswith("frc"):
-        suffix = token[3:]
-        if suffix.isdigit():
-            return f"frc{int(suffix)}"
-        return None
-    if token.isdigit():
-        return f"frc{int(token)}"
-    return None
+def _team_key(value: Any) -> str | None:
+    return stored_team_key(typed_team_key(value)) if isinstance(value, str) else None
 
 
 def _alliance_team_slot_payload(value: Any) -> dict[str, Any] | None:
@@ -370,9 +315,9 @@ def _alliance_team_slot_payload(value: Any) -> dict[str, Any] | None:
 
     if isinstance(value, (int, float, str)) and not isinstance(value, bool):
         team_number = _as_int(value)
-        team_key = None if team_number is not None else _normalize_team_key(value)
+        team_key = None if team_number is not None else _team_key(value)
         if team_number is None and team_key:
-            team_number = _team_number_from_key(team_key)
+            team_number = team_number_from_team_key(team_key)
         if team_number is None or team_number <= 0:
             return None
         payload: dict[str, Any] = {"teamNumber": int(team_number)}
@@ -383,7 +328,7 @@ def _alliance_team_slot_payload(value: Any) -> dict[str, Any] | None:
     if not isinstance(value, dict):
         return None
 
-    team_key = _normalize_team_key(
+    team_key = _team_key(
         _read_record_field_loose(value, ["team_key", "teamKey", "key", "team"]),
     )
     team_number = _as_int(
@@ -393,7 +338,7 @@ def _alliance_team_slot_payload(value: Any) -> dict[str, Any] | None:
         )
     )
     if team_number is None and team_key:
-        team_number = _team_number_from_key(team_key)
+        team_number = team_number_from_team_key(team_key)
     if team_number is None or team_number <= 0:
         return None
 
@@ -499,24 +444,6 @@ def _match_score(match_payload: dict[str, Any], alliance: str) -> int | None:
     return parsed
 
 
-def _parse_webcast_date(value: Any) -> datetime | None:
-    if not isinstance(value, str):
-        return None
-    raw = value.strip()
-    if not raw:
-        return None
-    normalized = raw
-    if normalized.endswith("Z"):
-        normalized = f"{normalized[:-1]}+00:00"
-    try:
-        parsed = datetime.fromisoformat(normalized)
-    except ValueError:
-        return None
-    if parsed.tzinfo is None:
-        parsed = parsed.replace(tzinfo=timezone.utc)
-    return parsed.astimezone(timezone.utc)
-
-
 def _select_preferred_webcast_stream(
     stream_rows: list[tuple[dict[str, Any], datetime | None]],
 ) -> dict[str, Any] | None:
@@ -542,53 +469,38 @@ def _select_preferred_webcast_stream(
     return stream_rows[0][0]
 
 
+def _final_scores(match_payload: dict[str, Any]) -> tuple[int, int] | None:
+    red, blue = _match_score(match_payload, "red"), _match_score(match_payload, "blue")
+    return None if red is None or blue is None else (red, blue)
+
+
 def _winner_alliance(match_payload: dict[str, Any]) -> str | None:
     winner_raw = match_payload.get("winning_alliance")
     winner = winner_raw.strip().lower() if isinstance(winner_raw, str) else ""
     if winner in {"red", "blue"}:
         return winner
+    scores = _final_scores(match_payload)
+    if scores is None:
+        return None
+    red, blue = scores
+    return "tie" if red == blue else "red" if red > blue else "blue"
 
-    red_score = _match_score(match_payload, "red")
-    blue_score = _match_score(match_payload, "blue")
-    if (
-        isinstance(red_score, int)
-        and isinstance(blue_score, int)
-        and red_score >= 0
-        and blue_score >= 0
-    ):
-        if red_score == blue_score:
-            return "tie"
-        return "red" if red_score > blue_score else "blue"
-    return None
+
+def _is_match_completed(match_payload: dict[str, Any]) -> bool:
+    return _winner_alliance(match_payload) is not None
 
 
 def _match_result_snapshot(match_payload: dict[str, Any]) -> dict[str, Any]:
-    red_score = _match_score(match_payload, "red")
-    blue_score = _match_score(match_payload, "blue")
     winner = _winner_alliance(match_payload)
-
-    winning_score: int | None = None
-    losing_score: int | None = None
-    if (
-        winner in {"red", "blue"}
-        and isinstance(red_score, int)
-        and isinstance(blue_score, int)
-        and red_score >= 0
-        and blue_score >= 0
-    ):
-        if winner == "red":
-            winning_score = red_score
-            losing_score = blue_score
-        else:
-            winning_score = blue_score
-            losing_score = red_score
-
+    winning_score, losing_score = None, None
+    if (scores := _final_scores(match_payload)) and winner != "tie":
+        winning_score, losing_score = scores if winner == "red" else scores[::-1]
     times = match_times_from_payload(match_payload)
     return {
-        "red_score": red_score,
-        "blue_score": blue_score,
+        "red_score": _match_score(match_payload, "red"),
+        "blue_score": _match_score(match_payload, "blue"),
         "winner_alliance": winner,
-        "is_completed": _is_match_completed(match_payload),
+        "is_completed": winner is not None,
         "winning_score": winning_score,
         "losing_score": losing_score,
         "predicted_time": times["predicted_time"],
@@ -596,47 +508,13 @@ def _match_result_snapshot(match_payload: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def _is_match_completed(match_payload: dict[str, Any]) -> bool:
-    winner = _winner_alliance(match_payload)
-    if winner in {"red", "blue"}:
-        return True
-    red_score = _match_score(match_payload, "red")
-    blue_score = _match_score(match_payload, "blue")
-    return (
-        isinstance(red_score, int)
-        and isinstance(blue_score, int)
-        and red_score >= 0
-        and blue_score >= 0
-    )
-
-
 def _team_result_for_match(match_payload: dict[str, Any], team_key: str) -> str | None:
-    normalized_team_key = team_key.strip().lower()
-    red_teams = _match_alliance_team_keys(match_payload, "red")
-    blue_teams = _match_alliance_team_keys(match_payload, "blue")
-    team_alliance = "red" if normalized_team_key in red_teams else ("blue" if normalized_team_key in blue_teams else "")
-    if not team_alliance:
+    team = team_key.strip().lower()
+    winner = _winner_alliance(match_payload)
+    alliance = next((side for side in ("red", "blue") if team in _match_alliance_team_keys(match_payload, side)), None)
+    if alliance is None or winner is None:
         return None
-
-    winner_raw = match_payload.get("winning_alliance")
-    winner = winner_raw.strip().lower() if isinstance(winner_raw, str) else ""
-    if winner in {"red", "blue"}:
-        return "W" if winner == team_alliance else "L"
-
-    red_score = _match_score(match_payload, "red")
-    blue_score = _match_score(match_payload, "blue")
-    if (
-        isinstance(red_score, int)
-        and isinstance(blue_score, int)
-        and red_score >= 0
-        and blue_score >= 0
-    ):
-        if red_score == blue_score:
-            return "T"
-        if team_alliance == "red":
-            return "W" if red_score > blue_score else "L"
-        return "W" if blue_score > red_score else "L"
-    return None
+    return "T" if winner == "tie" else "W" if winner == alliance else "L"
 
 
 def _form_label(results: list[str]) -> str:
@@ -669,18 +547,10 @@ def _split_event_key(event_key: str) -> tuple[int, str]:
 
 
 def _first_start_time_to_unix(start_time: str | None) -> int | None:
-    if not start_time:
-        return None
-    try:
-        dt = datetime.fromisoformat(start_time)
-    except ValueError:
-        return None
-
     # FIRST schedule times are local-to-venue without timezone. We keep deterministic
     # ordering by treating naive values as UTC instead of server-local time.
-    if dt.tzinfo is None:
-        dt = dt.replace(tzinfo=timezone.utc)
-    return int(dt.timestamp())
+    start = parse_utc(start_time)
+    return int(start.timestamp()) if start else None
 
 
 def _trailing_int(value: str) -> int | None:
@@ -768,21 +638,7 @@ def _upsert_event_if_missing(
     if tba is not None:
         try:
             payload = tba.event(event_key)
-            db.merge(
-                models.Event(
-                    event_key=payload.get("key", event_key),
-                    name=payload.get("name") or event_key,
-                    year=int(payload.get("year") or 0),
-                )
-            )
-            db.merge(
-                models.EventProfile(
-                    event_key=payload.get("key", event_key),
-                    city=payload.get("city"),
-                    state_prov=payload.get("state_prov"),
-                    country=payload.get("country"),
-                )
-            )
+            write_event(db, event_key, payload)
             db.commit()
             event = db.get(models.Event, event_key)
             if event is not None:
@@ -795,22 +651,7 @@ def _upsert_event_if_missing(
         except (RuntimeError, ValueError, TypeError):
             db.rollback()
 
-    season, _ = _split_event_key(event_key)
-    db.merge(
-        models.Event(
-            event_key=event_key,
-            name=event_key.upper(),
-            year=season,
-        )
-    )
-    db.merge(
-        models.EventProfile(
-            event_key=event_key,
-            city=None,
-            state_prov=None,
-            country=None,
-        )
-    )
+    write_event(db, event_key, {"name": event_key.upper()})
     db.commit()
     event = db.get(models.Event, event_key)
     if event is None:
@@ -884,7 +725,7 @@ def _refresh_event_schedule_from_tba(db: Session, tba: TBAClient, event_key: str
             db.add(
                 models.Team(
                     team_key=team_key,
-                    team_number=_team_number_from_key(team_key),
+                    team_number=team_number_from_team_key(team_key),
                     nickname=nickname,
                 )
             )
@@ -1049,7 +890,7 @@ def _refresh_event_schedule_from_first(
             db.add(
                 models.Team(
                     team_key=team_key,
-                    team_number=_team_number_from_key(team_key),
+                    team_number=team_number_from_team_key(team_key),
                     nickname=None,
                 )
             )
@@ -1098,7 +939,6 @@ def get_match_phases(
 # time here, with each answer exactly what the single-event route returns.
 SCHEDULE_BATCH_MAX_EVENTS = 24
 SCHEDULE_BATCH_WORKERS = 6
-_EVENT_KEY_PATTERN = re.compile(r"^\d{4}[a-z0-9]{1,16}$")
 
 
 @router.get("/schedules")
@@ -1116,7 +956,7 @@ def get_event_schedules(
         raise HTTPException(status_code=400, detail="Give at least one event key.")
     if len(keys) > SCHEDULE_BATCH_MAX_EVENTS:
         raise HTTPException(status_code=400, detail=f"At most {SCHEDULE_BATCH_MAX_EVENTS} events per request.")
-    bad = [key for key in keys if not _EVENT_KEY_PATTERN.match(key)]
+    bad = [key for key in keys if not EVENT_KEY_RE.fullmatch(key)]
     if bad:
         raise HTTPException(status_code=400, detail=f"Not an event key: {bad[0]}")
 
@@ -1400,11 +1240,7 @@ def get_event_schedule(
     actual_by_match = {str(row[0]): row[6] for row in match_rows}
     match_rows = [row[:5] for row in match_rows]
     match_rows.sort(
-        key=lambda row: (
-            COMP_LEVEL_ORDER.get(row[1], 99),
-            row[2],
-            row[3],
-        )
+        key=lambda row: match_sort_key(row[1], row[2], row[3])
     )
     # Page before loading team slots, so a small page doesn't build the whole event.
     total_count = len(match_rows)
@@ -1458,7 +1294,7 @@ def get_event_schedule(
                 team_number = (
                     int(team_number_raw)
                     if isinstance(team_number_raw, int) and team_number_raw > 0
-                    else _team_number_from_key(team_key_value)
+                    else team_number_from_team_key(team_key_value)
                 )
                 teams_by_match[str(match_key)][alliance].append(
                     {
@@ -1490,7 +1326,7 @@ def get_event_schedule(
                 teams_by_match[str(match_key)][alliance].append(
                     {
                         "team_key": team_key_value,
-                        "team_number": _team_number_from_key(team_key_value),
+                        "team_number": team_number_from_team_key(team_key_value),
                         "nickname": None,
                         "station": station,
                     }
@@ -1511,7 +1347,7 @@ def get_event_schedule(
         schedule_rows.append(
             {
                 "match_key": match_key,
-                "display_name": _display_match_name(str(comp_level), normalized_set_number, normalized_match_number),
+                "display_name": match_label(str(comp_level), normalized_set_number, normalized_match_number),
                 "comp_level": comp_level,
                 "set_number": normalized_set_number,
                 "match_number": normalized_match_number,
@@ -1630,7 +1466,7 @@ def get_event_team_live_form(
 
         set_number = _as_int(match.get("set_number")) or 1
         match_number = _as_int(match.get("match_number")) or 1
-        display_name = _display_match_name(comp_level, set_number, match_number)
+        display_name = match_label(comp_level, set_number, match_number)
         match_start = _match_start_unix(match)
         completed = _is_match_completed(match)
 
@@ -1760,7 +1596,7 @@ def get_event_live_stream(event_key: str):
         serialized = _serialize_webcast_stream(row)
         if serialized is None:
             continue
-        serialized_rows.append((serialized, _parse_webcast_date(row.get("date"))))
+        serialized_rows.append((serialized, parse_utc(row.get("date"))))
 
     streams = [stream for stream, _webcast_date in serialized_rows]
     preferred_stream = _select_preferred_webcast_stream(serialized_rows)
@@ -1804,16 +1640,15 @@ def _match_video(match_key: str) -> dict[str, str] | None:
 @close_db_before_response
 def get_match_practice(
     match_key: str,
-    team: str = Query(..., max_length=12, pattern=r"^(?i:frc)?\d{1,5}$"),
+    team: str = Query(..., max_length=12, pattern=TEAM_PATTERN),
     db: Session = Depends(get_db),
 ) -> dict:
     # Scout training: one robot in a played match, with what the official result knows about
     # it (its climbs, its alliance's fuel) for checking a practice report against.
     match_key = match_key.strip().lower()
-    team_key = team.strip().lower()
-    team_key = team_key if team_key.startswith("frc") else f"frc{team_key}"
+    team_key = typed_team_key(team)
     match = db.get(models.Match, match_key)
-    slot = db.get(models.MatchTeam, (match_key, team_key)) if match is not None else None
+    slot = db.get(models.MatchTeam, (match_key, db_team_key(team))) if match is not None else None
     if match is None or slot is None:
         raise HTTPException(status_code=404, detail="That team isn't in that match.")
     alliance = str(slot.alliance or "").lower()
@@ -1833,7 +1668,7 @@ def get_match_practice(
         "ok": True,
         "match_key": match_key,
         "event_key": match.event_key,
-        "label": _display_match_name(str(match.comp_level or "qm"), int(match.set_number or 0), int(match.match_number or 0)),
+        "label": match_label(match.comp_level, match.set_number, match.match_number),
         "team_key": team_key,
         "alliance": alliance,
         "played": result is not None,
@@ -1854,14 +1689,11 @@ def get_team_match_calendar(event_key: str, team_key: str, db: Session = Depends
     # A team's matches here as a calendar people subscribe to; it re-reads every 15 minutes.
     from app.services.events.calendar import team_calendar
 
-    event_key = event_key.strip().lower()
-    team_key = team_key.strip().lower()
-    team_key = team_key if team_key.startswith("frc") else f"frc{team_key}"
-    if not re.fullmatch(r"frc\d{1,5}", team_key):
+    team_key = typed_team_key(team_key)
+    if stored_team_key(team_key) is None:
         raise HTTPException(status_code=404, detail="Unknown team.")
-    event = db.get(models.Event, event_key)
-    if event is None:
-        raise HTTPException(status_code=404, detail=f"Event {event_key} not found")
+    event = event_or_404(db, event_key)
+    event_key = event.event_key
     slots = db.query(models.MatchTeam).filter(models.MatchTeam.event_key == event_key).all()
     by_match: dict[str, dict[str, list[str]]] = defaultdict(lambda: {"red": [], "blue": []})
     for slot in slots:
