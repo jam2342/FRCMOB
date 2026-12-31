@@ -8,9 +8,18 @@ FRONTEND_API_TS = ROOT_DIR / "ScoutingApp" / "src" / "api.ts"
 BACKEND_API_DIR = ROOT_DIR / "backend" / "app" / "api"
 BACKEND_MAIN_PY = ROOT_DIR / "backend" / "app" / "main.py"
 
+# api.ts's request helpers, and the method each uses when the call doesn't name one.
+_CALLER_METHODS = {
+    "apiFetch": "GET",
+    "apiJson": "GET",
+    "getIntel": "GET",
+    "postToRoom": "POST",
+    "seedGetCache": "GET",
+    "withLiveVersion": "GET",
+    "workspaceCall": "GET",
+}
 _FRONTEND_FETCH_CALL = re.compile(
-    r"(?:apiFetch|fetch)\(\s*`([^`]+)`\s*(?:,\s*(\{[\s\S]*?\}))?\s*\)",
-    re.MULTILINE,
+    r"\b(" + "|".join(_CALLER_METHODS) + r")(?:<[^()`]*>)?\(\s*`(\$\{API\}[^`]*)`\s*(?:,\s*(\{[\s\S]*?\})\s*,?)?\s*[,)]",
 )
 _FRONTEND_METHOD = re.compile(r'method\s*:\s*"(GET|POST|PUT|PATCH|DELETE)"')
 _BACKEND_ROUTER_PREFIX = re.compile(r'APIRouter\(\s*prefix="([^"]*)"')
@@ -49,12 +58,9 @@ def _frontend_http_contract() -> set[tuple[str, str]]:
     text = FRONTEND_API_TS.read_text()
     routes: set[tuple[str, str]] = set()
     for match in _FRONTEND_FETCH_CALL.finditer(text):
-        template = match.group(1)
-        options_blob = match.group(2) or ""
-        if "${API}" not in template:
-            continue
-        method_match = _FRONTEND_METHOD.search(options_blob)
-        method = method_match.group(1) if method_match else "GET"
+        caller, template, options_blob = match.groups()
+        method_match = _FRONTEND_METHOD.search(options_blob or "")
+        method = method_match.group(1) if method_match else _CALLER_METHODS[caller]
         route = template.split("${API}", 1)[1]
         routes.add((method, _normalize_frontend_api_path(route)))
     return routes
@@ -131,6 +137,9 @@ def _backend_websocket_paths() -> set[str]:
 def test_frontend_http_routes_exist_in_backend_contract() -> None:
     frontend_routes = _frontend_http_contract()
     backend_routes = _backend_http_contract()
+    # Every URL in api.ts is read, so a new request helper can't slip past the pattern.
+    text = FRONTEND_API_TS.read_text()
+    assert len(_FRONTEND_FETCH_CALL.findall(text)) == len(re.findall(r"`\$\{API\}/\w", text))
     missing = sorted(frontend_routes - backend_routes)
     assert not missing, f"Frontend API routes missing in backend: {missing}"
 

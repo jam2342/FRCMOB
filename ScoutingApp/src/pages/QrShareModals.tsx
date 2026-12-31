@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useEventNames } from '../hooks/useEventNames';
 import QRCode from 'qrcode';
 import { Button, Chip, FieldTextarea, Modal } from '../components/ui/primitives';
@@ -15,6 +15,8 @@ import styles from './QrShareModals.module.css';
 import { MISSING } from '../utils/formatValue';
 import { normalizeKey } from '../utils/keys';
 import { copyText } from '../utils/clipboard';
+import { messageOf } from '../utils/messageOf';
+import { useCamera } from '../hooks/useCamera';
 
 // These three modals are conditionally mounted by ScoutingPage, so `open` is
 // always true here and every prop signature is unchanged — nothing at the call
@@ -27,6 +29,7 @@ import { copyText } from '../utils/clipboard';
 // code on a dark ground in dark mode and cost real scans at an event.
 const QR_COLORS = { dark: '#0f172a', light: '#ffffff' };
 const QR_WIDTH = 280;
+const QR_FAILED = 'Couldn\'t make the QR code.';
 
 type BarcodeDetectorCtor = new (options?: { formats?: string[] }) => {
   detect(image: ImageBitmapSource): Promise<Array<{ rawValue?: string }>>;
@@ -53,74 +56,59 @@ function useCopyFlag() {
   return [copied, flag] as const;
 }
 
-/* ================================================================== */
-/*  QR Share Modal – Generate QR code for a scouting entry            */
-/* ================================================================== */
-
-export function QrShareModal({
-  entry,
-  onClose,
-}: {
-  entry: SavedScoutingEntry;
+// The code itself, its text as a fallback, and Copy. `payload` is empty while it's being made.
+function QrCodeModal({ title, payload, error, meta, hint, copyLabel, textLabel, showSize = false, onClose }: {
+  title: string;
+  payload: string;
+  error: string;
+  meta: ReactNode;
+  hint: ReactNode;
+  copyLabel: string;
+  textLabel: string;
+  showSize?: boolean;
   onClose: () => void;
 }) {
-  const eventDisplayName = useEventNames();
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const [errorText, setErrorText] = useState('');
-  const [payloadSize, setPayloadSize] = useState(0);
+  const [drawError, setDrawError] = useState('');
   const [copied, flagCopied] = useCopyFlag();
   const [copyFailed, setCopyFailed] = useState(false);
-  const encodedRef = useRef('');
+  const errorText = error || drawError;
 
   useEffect(() => {
+    if (!payload || !canvasRef.current) return undefined;
     let cancelled = false;
-    (async () => {
-      try {
-        const encoded = await encodeEntryForQr(entry);
-        encodedRef.current = encoded;
-        setPayloadSize(encoded.length);
-        if (cancelled) return;
-        if (canvasRef.current) {
-          await QRCode.toCanvas(canvasRef.current, encoded, {
-            width: QR_WIDTH,
-            margin: 2,
-            errorCorrectionLevel: encoded.length > 1000 ? 'L' : encoded.length > 600 ? 'M' : 'Q',
-            color: QR_COLORS,
-          });
-        }
-      } catch (err) {
-        if (!cancelled) setErrorText((err as Error).message || 'Couldn\'t make the QR code.');
-      }
-    })();
+    QRCode.toCanvas(canvasRef.current, payload, {
+      width: QR_WIDTH,
+      margin: 2,
+      errorCorrectionLevel: payload.length > 1000 ? 'L' : payload.length > 600 ? 'M' : 'Q',
+      color: QR_COLORS,
+    }).catch((err: unknown) => {
+      if (!cancelled) setDrawError(messageOf(err, QR_FAILED));
+    });
     return () => { cancelled = true; };
-  }, [entry]);
+  }, [payload]);
 
-  const handleCopyText = useCallback(async () => {
-    if (!encodedRef.current) return;
-    const ok = await copyText(encodedRef.current);
+  const handleCopyText = async () => {
+    const ok = await copyText(payload);
     setCopyFailed(!ok);
     flagCopied(ok);
-  }, [flagCopied]);
+  };
 
   return (
     <Modal
       open
       onClose={onClose}
-      title="Share Entry via QR"
+      title={title}
       footer={
         <>
-          <span className={styles.size}>{payloadSize > 0 ? `${payloadSize} chars` : ''}</span>
-          <Button variant="primary" onClick={handleCopyText}>
-            {copied ? 'Copied!' : 'Copy as Text'}
+          {showSize ? <span className={styles.size}>{payload ? `${payload.length} chars` : ''}</span> : null}
+          <Button variant="primary" onClick={handleCopyText} disabled={!payload}>
+            {copied ? 'Copied!' : copyLabel}
           </Button>
         </>
       }
     >
-      <div className={styles.meta}>
-        <Chip>{scoutingTeamLabel(entry.team_key)}</Chip>
-        <Chip>{entry.match_display}</Chip>
-        <Chip tone="accent">{eventDisplayName(entry.event_key)}</Chip>
-      </div>
+      <div className={styles.meta}>{meta}</div>
 
       {errorText ? (
         <p className={`${styles.status} ${styles.statusError}`} role="alert">{errorText}</p>
@@ -130,94 +118,58 @@ export function QrShareModal({
         </div>
       )}
 
-      {copyFailed ? <><p role="alert">Couldn't copy. Select the text below.</p><FieldTextarea label="Shared entry text" readOnly value={encodedRef.current} onFocus={(event) => event.target.select()} /></> : null}
+      {copyFailed ? <><p role="alert">Couldn't copy. Select the text below.</p><FieldTextarea label={textLabel} readOnly value={payload} onFocus={(event) => event.target.select()} /></> : null}
 
-      <p className={styles.hint}>
-        Scan it from another phone, or tap "Import via QR" there.
-      </p>
+      <p className={styles.hint}>{hint}</p>
     </Modal>
   );
 }
 
-/* ================================================================== */
-/*  Room QR Modal – Generate QR code for scouting room join           */
-/* ================================================================== */
-
-export function RoomQrModal({
-  roomKey,
-  onClose,
-}: {
-  roomKey: string;
-  onClose: () => void;
-}) {
-  const canvasRef = useRef<HTMLCanvasElement>(null);
-  const [errorText, setErrorText] = useState('');
-  const [payloadText, setPayloadText] = useState('');
-  const [copied, flagCopied] = useCopyFlag();
-  const [copyFailed, setCopyFailed] = useState(false);
-  const normalizedRoomKey = normalizeKey(roomKey);
+export function QrShareModal({ entry, onClose }: { entry: SavedScoutingEntry; onClose: () => void }) {
+  const eventDisplayName = useEventNames();
+  const [payload, setPayload] = useState('');
+  const [error, setError] = useState('');
 
   useEffect(() => {
     let cancelled = false;
-    (async () => {
-      const payload = encodeRoomKeyForQr(normalizedRoomKey);
-      if (!payload) {
-        if (!cancelled) setErrorText('Invalid room key.');
-        return;
-      }
-      setPayloadText(payload);
-      try {
-        if (canvasRef.current) {
-          await QRCode.toCanvas(canvasRef.current, payload, {
-            width: QR_WIDTH,
-            margin: 2,
-            errorCorrectionLevel: 'Q',
-            color: QR_COLORS,
-          });
-        }
-      } catch (err) {
-        if (!cancelled) setErrorText((err as Error).message || 'Couldn\'t make the QR code.');
-      }
-    })();
+    encodeEntryForQr(entry)
+      .then((encoded) => { if (!cancelled) setPayload(encoded); })
+      .catch((err: unknown) => { if (!cancelled) setError(messageOf(err, QR_FAILED)); });
     return () => { cancelled = true; };
-  }, [normalizedRoomKey]);
-
-  const handleCopyText = useCallback(async () => {
-    if (!payloadText) return;
-    const ok = await copyText(payloadText);
-    setCopyFailed(!ok);
-    flagCopied(ok);
-  }, [payloadText, flagCopied]);
+  }, [entry]);
 
   return (
-    <Modal
-      open
+    <QrCodeModal
+      title="Share Entry via QR"
+      payload={payload}
+      error={error}
+      showSize
+      copyLabel="Copy as Text"
+      textLabel="Shared entry text"
       onClose={onClose}
+      meta={<>
+        <Chip>{scoutingTeamLabel(entry.team_key)}</Chip>
+        <Chip>{entry.match_display}</Chip>
+        <Chip tone="accent">{eventDisplayName(entry.event_key)}</Chip>
+      </>}
+      hint={'Scan it from another phone, or tap "Import via QR" there.'}
+    />
+  );
+}
+
+export function RoomQrModal({ roomKey, onClose }: { roomKey: string; onClose: () => void }) {
+  const payload = encodeRoomKeyForQr(normalizeKey(roomKey)) || '';
+  return (
+    <QrCodeModal
       title="Scouting Room QR"
-      footer={
-        <Button variant="primary" onClick={handleCopyText} disabled={!payloadText}>
-          {copied ? 'Copied!' : 'Copy QR Text'}
-        </Button>
-      }
-    >
-      <div className={styles.meta}>
-        <Chip tone="accent" dot>Room: {normalizedRoomKey || MISSING}</Chip>
-      </div>
-
-      {errorText ? (
-        <p className={`${styles.status} ${styles.statusError}`} role="alert">{errorText}</p>
-      ) : (
-        <div className={styles.canvasWrap}>
-          <canvas ref={canvasRef} />
-        </div>
-      )}
-
-      {copyFailed ? <><p role="alert">Couldn't copy. Select the text below.</p><FieldTextarea label="Room code text" readOnly value={payloadText} onFocus={(event) => event.target.select()} /></> : null}
-
-      <p className={styles.hint}>
-        Teammates can use <strong>Scan QR Code</strong> in Scouting Room to join this room.
-      </p>
-    </Modal>
+      payload={payload}
+      error={payload ? '' : 'Invalid room key.'}
+      copyLabel="Copy QR Text"
+      textLabel="Room code text"
+      onClose={onClose}
+      meta={<Chip tone="accent" dot>Room: {normalizeKey(roomKey) || MISSING}</Chip>}
+      hint={<>Teammates can use <strong>Scan QR Code</strong> in Scouting Room to join this room.</>}
+    />
   );
 }
 
@@ -240,8 +192,7 @@ export function QrImportModal({
   const [errorText, setErrorText] = useState('');
   const [successText, setSuccessText] = useState('');
   const [scanning, setScanning] = useState(false);
-  const videoRef = useRef<HTMLVideoElement>(null);
-  const streamRef = useRef<MediaStream | null>(null);
+  const { videoRef, open: openCamera, close: closeCamera } = useCamera();
   const scanIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const stopCamera = useCallback(() => {
@@ -249,20 +200,13 @@ export function QrImportModal({
       clearInterval(scanIntervalRef.current);
       scanIntervalRef.current = null;
     }
-    if (streamRef.current) {
-      for (const track of streamRef.current.getTracks()) track.stop();
-      streamRef.current = null;
-    }
+    closeCamera();
     setScanning(false);
-  }, []);
+  }, [closeCamera]);
 
-  // Releasing the camera on unmount is not optional — a live stream keeps the
-  // phone's camera light on and drains the battery a scout needs all day.
-  useEffect(() => {
-    return () => {
-      stopCamera();
-    };
-  }, [stopCamera]);
+  useEffect(() => () => {
+    if (scanIntervalRef.current) clearInterval(scanIntervalRef.current);
+  }, []);
 
   async function processQrString(text: string) {
     setErrorText('');
@@ -321,14 +265,7 @@ export function QrImportModal({
     setErrorText('');
     setScanning(true);
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: 'environment', width: { ideal: 640 }, height: { ideal: 480 } },
-      });
-      streamRef.current = stream;
-      if (videoRef.current) {
-        videoRef.current.srcObject = stream;
-        await videoRef.current.play();
-      }
+      if (!await openCamera({ size: { width: { ideal: 640 }, height: { ideal: 480 } } })) return;
 
       const BarcodeDetector = (window as WindowWithBarcodeDetector).BarcodeDetector;
       if (BarcodeDetector) {

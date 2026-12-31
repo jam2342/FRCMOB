@@ -56,6 +56,15 @@ export function teamDisplayNumber(team: { team_key: string; team_number?: number
   return teamNumberText(team.team_key);
 }
 
+// "#254 The Cheesy Poofs"; just "#254" until its name is known, never "frc254".
+export function teamLabel(team: { team_key: string; team_number?: number | null; nickname?: string | null }): string {
+  return `#${teamDisplayNumber(team)} ${team.nickname?.trim() || ''}`.trim();
+}
+
+export function lineupLabel(teams: { team_key: string; team_number?: number | null }[] | null | undefined): string {
+  return teams?.map((team) => `#${teamDisplayNumber(team)}`).join(' · ') || 'TBD';
+}
+
 // "qm 25" at 2026txda is 2026txda_qm25; a key that already names its event keeps it.
 export function normalizeMatchKey(rawMatchKey: string | null | undefined, rawEventKey?: string | null): string {
   const matchKey = normalizeKey(rawMatchKey).replace(/\s+/g, '');

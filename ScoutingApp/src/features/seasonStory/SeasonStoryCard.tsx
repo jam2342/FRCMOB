@@ -11,6 +11,7 @@ import { renderRecapCard } from './renderRecapCard';
 import { bestMatchText, finishText, rankFigure, recordText } from './story';
 import styles from './SeasonStory.module.css';
 import { teamNumberFromTeamKey } from '../../utils/keys';
+import { buildTeamCenterPath } from '../../utils/paths';
 
 type Props = { teamKey: string; season?: number; title?: string; onOpenEvent?: (eventKey: string) => void };
 
@@ -103,7 +104,7 @@ export function SeasonStoryCard({ teamKey, season, title = 'Season story', onOpe
           render={(siteLabel) => renderRecapCard({ teamNumber: number, nickname: story.nickname, event: sharing, siteLabel })}
           cardKey={`${teamKey}|${sharing.event_key}|${recordText(sharing.record)}|${sharing.finish}`}
           text={`Team ${number} at ${sharing.event_name}: ${finishText(sharing)}, ${recordText(sharing.record)}.`}
-          route={`/team-center?team=${teamKey}&event=${sharing.event_key}`}
+          route={buildTeamCenterPath(teamKey, sharing.event_key)}
           filename={`${number}-${sharing.event_key}-recap.png`}
         />
       ) : null}

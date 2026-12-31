@@ -3,6 +3,7 @@
 // IndexedDB store with a cap, and a store that can't open degrades to "online only".
 
 import { keepStorageForQueuedWork } from '../../platform/persistStorage';
+import { idbRequest, openIdb } from '../../utils/idb';
 
 export const PIT_PHOTO_QUEUE_MAX_ITEMS = 40;
 export const PIT_PHOTO_QUEUE_MAX_BYTES = 60 * 1024 * 1024;
@@ -47,35 +48,19 @@ export const PIT_PHOTO_UNAVAILABLE_MESSAGE =
 
 /* ---- Stores -------------------------------------------------------- */
 
-function request<T>(req: IDBRequest<T>): Promise<T> {
-  return new Promise((resolve, reject) => {
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error ?? new Error('IndexedDB request failed'));
-  });
-}
-
 export function createIdbPitPhotoStore(factory?: IDBFactory): PitPhotoStore {
   let opened: Promise<IDBDatabase> | null = null;
   const open = () => {
-    opened ??= new Promise<IDBDatabase>((resolve, reject) => {
-      const idb = factory ?? (typeof indexedDB === 'undefined' ? null : indexedDB);
-      if (!idb) { reject(new Error('IndexedDB is unavailable')); return; }
-      let req: IDBOpenDBRequest;
-      try { req = idb.open(IDB_NAME, 1); } catch (err) { reject(err); return; }
-      req.onupgradeneeded = () => { req.result.createObjectStore(IDB_STORE, { keyPath: 'id' }); };
-      req.onsuccess = () => resolve(req.result);
-      req.onerror = () => reject(req.error ?? new Error('IndexedDB could not open'));
-      req.onblocked = () => reject(new Error('IndexedDB is blocked'));
-    });
+    opened ??= openIdb(IDB_NAME, 1, { [IDB_STORE]: 'id' }, factory);
     // A failed open is retried next time instead of failing for the rest of the session.
     opened.catch(() => { opened = null; });
     return opened;
   };
   const store = async (mode: IDBTransactionMode) => (await open()).transaction(IDB_STORE, mode).objectStore(IDB_STORE);
   return {
-    async getAll() { return request((await store('readonly')).getAll() as IDBRequest<QueuedPitPhoto[]>); },
-    async put(item) { await request((await store('readwrite')).put(item)); },
-    async remove(id) { await request((await store('readwrite')).delete(id)); },
+    async getAll() { return idbRequest((await store('readonly')).getAll() as IDBRequest<QueuedPitPhoto[]>); },
+    async put(item) { await idbRequest((await store('readwrite')).put(item)); },
+    async remove(id) { await idbRequest((await store('readwrite')).delete(id)); },
   };
 }
 

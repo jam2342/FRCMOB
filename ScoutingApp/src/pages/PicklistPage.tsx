@@ -38,6 +38,7 @@ import { draftFromSlots, pickTeam, rankedTeamKeys, standingsFromForecast } from 
 import { teamNumberText } from '../utils/keys';
 import { useNavigate } from 'react-router-dom';
 import { readScoutProfile } from '../utils/scoutProfile';
+import { buildTeamCenterPath } from '../utils/paths';
 
 /* ------------------------------------------------------------------ */
 /*  Constants & helpers                                                */
@@ -561,7 +562,7 @@ function PicklistWorkspacePage() {
               teamInfo={teamInfoByKey}
               ourTeamKey={workspace.workspace.frc_team_number ? `frc${workspace.workspace.frc_team_number}` : null}
               onApply={applyDraft}
-              onOpenTeam={(teamKey) => navigate(`/team-center?team=${encodeURIComponent(teamKey)}&event=${encodeURIComponent(eventKey)}`)}
+              onOpenTeam={(teamKey) => navigate(buildTeamCenterPath(teamKey, eventKey))}
             />
           ) : null}
 

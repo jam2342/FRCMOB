@@ -15,6 +15,7 @@ import { buildPaletteItems, type PaletteActionId, type PaletteItem, type Palette
 import styles from './CommandPalette.module.css';
 import { teamNumberText } from '../../utils/keys';
 import { copyText } from '../../utils/clipboard';
+import { buildTeamCenterPath } from '../../utils/paths';
 
 // ⌘K / Ctrl+K anywhere: jump to a team, event, match or page, or run a quick action, without the
 // mouse. Opened by the shell, which owns the keyboard shortcut.
@@ -139,7 +140,7 @@ export function CommandPalette({ open, onClose, recentEvents, recentTeams, onSta
       return;
     }
     if (action === 'my-team' && myTeamKey) {
-      navigateWithTransition(navigate, `/team-center?team=${myTeamKey}`, { direction: 'forward' });
+      navigateWithTransition(navigate, buildTeamCenterPath(myTeamKey), { direction: 'forward' });
       return;
     }
     if (action === 'tour') onStartTour?.();

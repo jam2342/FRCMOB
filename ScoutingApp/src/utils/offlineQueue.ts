@@ -19,6 +19,7 @@ import { SecureStorage } from '../platform/secureStorage';
  * `offlinequeue:dropped` event and reject the save so the form stays open.
  */
 import { recordConfirmedSync, recordSyncIssue } from '../features/offline/syncReceipt';
+import { idbDone, idbRequest, openIdb } from './idb';
 
 // ── Types ──────────────────────────────────────────────────────
 
@@ -78,31 +79,7 @@ function emitDropped(info: DroppedMutationInfo): void {
 
 // ── IndexedDB plumbing ─────────────────────────────────────────
 
-function openDb(): Promise<IDBDatabase> {
-  return new Promise((resolve, reject) => {
-    if (typeof indexedDB === 'undefined') {
-      reject(new Error('IndexedDB unavailable'));
-      return;
-    }
-    const req = indexedDB.open(IDB_NAME, IDB_VERSION);
-    req.onupgradeneeded = () => {
-      const db = req.result;
-      if (!db.objectStoreNames.contains(IDB_STORE)) {
-        db.createObjectStore(IDB_STORE, { keyPath: 'id' });
-      }
-    };
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error ?? new Error('IndexedDB open failed'));
-    req.onblocked = () => reject(new Error('IndexedDB open blocked'));
-  });
-}
-
-function idbRequest<T>(req: IDBRequest<T>): Promise<T> {
-  return new Promise((resolve, reject) => {
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error ?? new Error('IndexedDB request failed'));
-  });
-}
+const openDb = () => openIdb(IDB_NAME, IDB_VERSION, { [IDB_STORE]: 'id' });
 
 type ProtectedMutation = { id: string; secureVersion: 1; ciphertext: string };
 
@@ -126,14 +103,6 @@ async function idbReadAll(): Promise<QueuedMutation[]> {
   }
 }
 
-function transactionDone(tx: IDBTransaction): Promise<void> {
-  return new Promise((resolve, reject) => {
-    tx.oncomplete = () => resolve();
-    tx.onabort = () => reject(tx.error ?? new Error('Offline storage transaction aborted'));
-    tx.onerror = () => reject(tx.error ?? new Error('Offline storage transaction failed'));
-  });
-}
-
 async function idbPut(item: QueuedMutation): Promise<void> {
   const stored = isNativeApp()
     ? { id: item.id, secureVersion: 1, ciphertext: (await SecureStorage.encrypt({ value: JSON.stringify(item) })).value }
@@ -141,7 +110,7 @@ async function idbPut(item: QueuedMutation): Promise<void> {
   const db = await openDb();
   try {
     const tx = db.transaction(IDB_STORE, 'readwrite');
-    const done = transactionDone(tx);
+    const done = idbDone(tx);
     tx.objectStore(IDB_STORE).put(stored);
     await done;
   } finally {
@@ -155,7 +124,7 @@ async function idbDelete(ids: string[]): Promise<void> {
   try {
     const tx = db.transaction(IDB_STORE, 'readwrite');
     const store = tx.objectStore(IDB_STORE);
-    const done = transactionDone(tx);
+    const done = idbDone(tx);
     for (const id of ids) store.delete(id);
     await done;
   } finally {

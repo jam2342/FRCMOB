@@ -7,11 +7,11 @@ import { usePageClock } from '../../hooks/usePageClock';
 import { usePageVisibility } from '../../hooks/usePageVisibility';
 import { useSingleFlightPolling } from '../../hooks/useSingleFlightPolling';
 import { CENTER_CONTEXT_UPDATED_EVENT, readStoredCenterContext } from '../../layout/centerContext';
-import { buildMatchCenterPath } from '../../pages/centerUtils';
 import { navigateWithTransition } from '../../utils/viewTransition';
 import { readMyTeamKey } from '../workspace/myTeam';
 import { countdownLabel, findNextMatch } from './nextMatch';
 import styles from './NextMatchPill.module.css';
+import { buildMatchCenterPath } from '../../utils/paths';
 
 const HIDDEN_KEY = 'frcmob_next_match_hidden';
 const POLL_MS = 60_000;

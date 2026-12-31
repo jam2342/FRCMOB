@@ -13,6 +13,7 @@ import styles from './TeamPeek.module.css';
 import { isTeamKey, normalizeKey, teamNumberText } from '../../utils/keys';
 import './TeamPeekAnchors.css';
 import { readStoredKeys } from '../../utils/storedKeys';
+import { buildTeamCenterPath } from '../../utils/paths';
 
 // A quick look at a team without leaving the page. Anything carrying data-team-peek="frc254"
 // (optionally data-team-peek-event) gets it: hover or keyboard focus on a desktop, a long press on
@@ -228,7 +229,6 @@ export function TeamPeek() {
   const number = teamNumberText(anchor.teamKey);
   const sheet = anchor.mode === 'sheet';
   const position = sheet ? undefined : cardPosition(anchor.rect);
-  const eventParam = anchor.eventKey ? `event=${anchor.eventKey}&` : '';
 
   const go = (to: string) => {
     close();
@@ -288,7 +288,7 @@ export function TeamPeek() {
         <PitSummary teamKey={anchor.teamKey} eventKey={anchor.eventKey} variant="compact" />
       </div>
       <div className={styles.actions}>
-        <button type="button" className={styles.primary} onClick={() => go(`/team-center?${eventParam}team=${anchor.teamKey}`)}>Open team</button>
+        <button type="button" className={styles.primary} onClick={() => go(buildTeamCenterPath(anchor.teamKey, anchor.eventKey))}>Open team</button>
         <button type="button" className={styles.secondary} onClick={compareWith}>Compare</button>
         <button type="button" className={styles.secondary} onClick={toggleFavorite} aria-pressed={favorite}>
           {favorite ? 'Favorited' : 'Favorite'}

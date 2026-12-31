@@ -5,7 +5,6 @@ import { shareableAppUrl } from '../platform/runtime';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   getEventLiveStream,
-  getEventRatings,
   getEventSchedule,
   getEventTeamLiveForm,
 } from '../api';
@@ -14,7 +13,6 @@ import { embeddableUrl } from '../config/embedHosts';
 import type {
   EventScheduleItem,
   EventTeamLiveFormResponse,
-  EventTeamRatingItem,
   PredictedScheduleMatch,
 } from '../api';
 import { EventPicker } from '../components/EventPicker';
@@ -38,7 +36,6 @@ import {
   LinkIcon,
 } from '../components/ui/Icons';
 import {
-  buildMatchCenterPath,
   fmtDateShort,
   liveTimerLabel,
   matchStartTime,
@@ -65,11 +62,14 @@ import { eventDisplayName } from '../utils/eventSearchIndex';
 import { storageGet, storageSet } from '../platform/safeStorage';
 import { MISSING } from '../utils/formatValue';
 import { MobileViewActions } from '../components/ui/MobileViewActions';
-import { eventKeyFromMatchKey, matchCode, normalizeKey, normalizeMatchKey, teamDisplayNumber } from '../utils/keys';
+import { eventKeyFromMatchKey, lineupLabel, matchCode, normalizeKey, normalizeMatchKey, teamDisplayNumber, teamLabel } from '../utils/keys';
 import { byScheduledTime } from '../utils/matchOrder';
 import { byStatus, findNextLiveMatch, isMatchDone, isMatchLive, matchHasScores, matchWinner, winnerClass } from '../utils/matchStatus';
 import { copyText } from '../utils/clipboard';
 import { messageOf } from '../utils/messageOf';
+import { useEventRatings } from '../hooks/useEventRatings';
+import { AllianceTeams } from '../components/AllianceTeams';
+import { buildEventPath, buildMatchCenterPath, buildTeamCenterPath } from '../utils/paths';
 
 const MATCH_CENTER_VIEW_PREFS_STORAGE = 'scouting_match_center_view_prefs_v1';
 const MATCH_CENTER_RECENT_STORAGE = 'scouting_match_center_recent_matches_v1';
@@ -556,22 +556,7 @@ export function MatchCenterPage() {
     return predictedMatches[normalizedSelectedMatchKey] || null;
   }, [normalizedSelectedMatchKey, predictedMatches]);
   // Each team's FRCMOB rating for the Teams tab (the cached summary other pages read).
-  const [teamRatings, setTeamRatings] = useState<{ eventKey: string; byTeam: Record<string, EventTeamRatingItem> } | null>(null);
-  useEffect(() => {
-    if (!selectedEventKey || activeTab !== 'teams' || teamRatings?.eventKey === selectedEventKey) return;
-    let live = true;
-    getEventRatings(selectedEventKey)
-      .then((response) => {
-        if (!live) return;
-        const byTeam: Record<string, EventTeamRatingItem> = {};
-        for (const row of response.ratings || []) byTeam[row.team_key.toLowerCase()] = row;
-        setTeamRatings({ eventKey: selectedEventKey, byTeam });
-      })
-      .catch(() => {
-        // The cards still show form and links; the rating line is left out.
-      });
-    return () => { live = false; };
-  }, [selectedEventKey, activeTab, teamRatings?.eventKey]);
+  const ratingFor = useEventRatings(selectedEventKey, activeTab === 'teams');
   const nextLiveMatch = useMemo(() => findNextLiveMatch([scheduleRows], nowMs), [nowMs, scheduleRows]);
 
   const recentMatchesForEvent = useMemo(() => {
@@ -597,32 +582,14 @@ export function MatchCenterPage() {
     setSelectedMatchKey(nextLiveKey);
   }, [autoJumpLive, nextLiveMatch, normalizedSelectedMatchKey, selectedEventKey]);
 
-  const selectedTeams = useMemo(() => {
-    if (!selectedMatch) return [];
-    const redTeams: MatchTeamRow[] = selectedMatch.red.map((team) => ({
-      ...team,
-      alliance: 'red',
-    }));
-    const blueTeams: MatchTeamRow[] = selectedMatch.blue.map((team) => ({
-      ...team,
-      alliance: 'blue',
-    }));
-    return [...redTeams, ...blueTeams];
-  }, [selectedMatch]);
-
-  const selectedRedLineupLabel = useMemo(
-    () => (selectedMatch ? selectedMatch.red.map((team) => `#${teamDisplayNumber(team)}`).join(' · ') || 'TBD' : 'TBD'),
-    [selectedMatch],
-  );
-  const selectedBlueLineupLabel = useMemo(
-    () => (selectedMatch ? selectedMatch.blue.map((team) => `#${teamDisplayNumber(team)}`).join(' · ') || 'TBD' : 'TBD'),
-    [selectedMatch],
-  );
+  const selectedTeams = useMemo<MatchTeamRow[]>(() => (['red', 'blue'] as const).flatMap(
+    (alliance) => (selectedMatch?.[alliance] ?? []).map((team) => ({ ...team, alliance })),
+  ), [selectedMatch]);
   const effectiveRefreshSec = eventHasLiveMatch ? 5 : Math.max(10, liveRefreshSec);
 
   function openTeamCenter(teamKey: string) {
     if (!selectedEventKey) return;
-    navigate(`/team-center?event=${selectedEventKey}&team=${teamKey.toLowerCase()}`);
+    navigate(buildTeamCenterPath(teamKey, selectedEventKey));
   }
 
   async function copyMatchDeepLink(matchKey: string, eventKey: string = selectedEventKey) {
@@ -726,7 +693,7 @@ export function MatchCenterPage() {
           </div>
           {eventError ? <p className="center-callout warning" title={eventError}>Some data didn't load. Retrying.</p> : null}
           <div className="center-actions-row primary-actions">
-            <Link className="center-btn ghost" to={selectedEventKey ? `/events?event=${selectedEventKey}&tab=schedule` : '/events'} title="Go to Events">
+            <Link className="center-btn ghost" to={buildEventPath(selectedEventKey, selectedEventKey && 'schedule')} title="Go to Events">
               <CalendarIcon className="icon-inline" /> This event
             </Link>
             <button
@@ -903,11 +870,11 @@ export function MatchCenterPage() {
                   ) : null}
                 </span>
               </div>
-              <Link className="fm-event-label entity-link" to={`/events?event=${encodeURIComponent(selectedEventKey)}&tab=schedule`}>{eventTitle}</Link>
+              <Link className="fm-event-label entity-link" to={buildEventPath(selectedEventKey, 'schedule')}>{eventTitle}</Link>
               <div className="fm-score-row">
                 <div className={`fm-alliance fm-red ${revealClass('red')}`.trim()}>
                   <strong>RED</strong>
-                  <span>{selectedRedLineupLabel}</span>
+                  <span>{lineupLabel(selectedMatch?.red)}</span>
                 </div>
                 <div className="fm-score-center">
                   <strong className="fm-score-value">
@@ -921,7 +888,7 @@ export function MatchCenterPage() {
                 </div>
                 <div className={`fm-alliance fm-blue ${revealClass('blue')}`.trim()}>
                   <strong>BLUE</strong>
-                  <span>{selectedBlueLineupLabel}</span>
+                  <span>{lineupLabel(selectedMatch?.blue)}</span>
                 </div>
               </div>
               {selectedCompleted && resolvedWinner && resolvedWinner !== 'tie' ? (
@@ -1039,7 +1006,7 @@ export function MatchCenterPage() {
               <div className={`match-live-hero ${revealing ? resultStyles.reveal : ''}`.trim()}>
                 <div className={`match-live-alliance red ${resolvedWinner === 'red' ? 'winner' : ''} ${revealClass('red')}`.trim()}>
                   <span>Red Alliance</span>
-                  <strong>{selectedRedLineupLabel}</strong>
+                  <strong>{lineupLabel(selectedMatch?.red)}</strong>
                 </div>
                 <div className="match-live-center">
                   <strong className="match-live-score">
@@ -1057,7 +1024,7 @@ export function MatchCenterPage() {
                 </div>
                 <div className={`match-live-alliance blue ${resolvedWinner === 'blue' ? 'winner' : ''} ${revealClass('blue')}`.trim()}>
                   <span>Blue Alliance</span>
-                  <strong>{selectedBlueLineupLabel}</strong>
+                  <strong>{lineupLabel(selectedMatch?.blue)}</strong>
                 </div>
               </div>
               {/* Both controls that used to sit here were duplicates of things
@@ -1095,54 +1062,7 @@ export function MatchCenterPage() {
                   <div className="fm-alliance-card-header">
                     <h4><UsersIcon className="icon-inline" /> Alliances</h4>
                   </div>
-                  <div className="fm-alliance-section">
-                    <span className="fm-alliance-section-label red">
-                      Red Alliance
-                      {selectedHasScores ? <span className="fm-section-score">· {selectedMatch.red_score}</span> : null}
-                    </span>
-                    {selectedMatch.red.map((team) => {
-                      const entry = liveStatusByTeam[team.team_key.toLowerCase()] || null;
-                      return (
-                        <button
-                          key={`fm-red-${team.team_key}`}
-                          type="button"
-                          className="fm-team-row"
-                          data-team-peek={team.team_key.toLowerCase()} data-team-peek-event={selectedEventKey} onClick={() => openTeamCenter(team.team_key)}
-                          title={`View Team ${teamDisplayNumber(team)}`}
-                        >
-                          <span className="fm-team-name">#{teamDisplayNumber(team)} {team.nickname || team.team_key}</span>
-                          <span className="fm-team-form">
-                            {entry?.is_live ? <i className="center-live-dot" aria-hidden="true" /> : null}
-                            <TeamFormStrip entry={entry} />
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                  <div className="fm-alliance-section">
-                    <span className="fm-alliance-section-label blue">
-                      Blue Alliance
-                      {selectedHasScores ? <span className="fm-section-score">· {selectedMatch.blue_score}</span> : null}
-                    </span>
-                    {selectedMatch.blue.map((team) => {
-                      const entry = liveStatusByTeam[team.team_key.toLowerCase()] || null;
-                      return (
-                        <button
-                          key={`fm-blue-${team.team_key}`}
-                          type="button"
-                          className="fm-team-row"
-                          data-team-peek={team.team_key.toLowerCase()} data-team-peek-event={selectedEventKey} onClick={() => openTeamCenter(team.team_key)}
-                          title={`View Team ${teamDisplayNumber(team)}`}
-                        >
-                          <span className="fm-team-name">#{teamDisplayNumber(team)} {team.nickname || team.team_key}</span>
-                          <span className="fm-team-form">
-                            {entry?.is_live ? <i className="center-live-dot" aria-hidden="true" /> : null}
-                            <TeamFormStrip entry={entry} />
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
+                  <AllianceTeams look="list" match={selectedMatch} eventKey={selectedEventKey} liveStatus={liveStatusByTeam} onOpenTeam={openTeamCenter} />
                 </div>
 
               </div>
@@ -1155,60 +1075,7 @@ export function MatchCenterPage() {
                 renderLiveStreamCard('Live Broadcast', 'Live now')
               ) : (
                 <SurfaceCard tourId="match-alliances" title="Alliances" compactable>
-                  <div className="center-alliance-split">
-                    <div className={`center-alliance-col red ${resolvedWinner === 'red' ? 'winner' : ''}`.trim()}>
-                      <label>
-                        Red Alliance
-                        {selectedHasScores ? ` · ${selectedMatch.red_score}` : ''}
-                      </label>
-                      {selectedMatch.red.map((team) => {
-                        const entry = liveStatusByTeam[team.team_key.toLowerCase()] || null;
-                        return (
-                          <button
-                            key={`selected-red-${team.team_key}`}
-                            type="button"
-                            className="center-team-chip"
-                            data-team-peek={team.team_key.toLowerCase()} data-team-peek-event={selectedEventKey} onClick={() => openTeamCenter(team.team_key)}
-                            title={`View Team ${teamDisplayNumber(team)}`}
-                          >
-                            <span>
-                              #{teamDisplayNumber(team)} {team.nickname || team.team_key}
-                            </span>
-                            <span className="center-chip-inline">
-                              {entry?.is_live ? <i className="center-live-dot" aria-hidden="true" /> : null}
-                              <TeamFormStrip entry={entry} />
-                            </span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                    <div className={`center-alliance-col blue ${resolvedWinner === 'blue' ? 'winner' : ''}`.trim()}>
-                      <label>
-                        Blue Alliance
-                        {selectedHasScores ? ` · ${selectedMatch.blue_score}` : ''}
-                      </label>
-                      {selectedMatch.blue.map((team) => {
-                        const entry = liveStatusByTeam[team.team_key.toLowerCase()] || null;
-                        return (
-                          <button
-                            key={`selected-blue-${team.team_key}`}
-                            type="button"
-                            className="center-team-chip"
-                            data-team-peek={team.team_key.toLowerCase()} data-team-peek-event={selectedEventKey} onClick={() => openTeamCenter(team.team_key)}
-                            title={`View Team ${teamDisplayNumber(team)}`}
-                          >
-                            <span>
-                              #{teamDisplayNumber(team)} {team.nickname || team.team_key}
-                            </span>
-                            <span className="center-chip-inline">
-                              {entry?.is_live ? <i className="center-live-dot" aria-hidden="true" /> : null}
-                              <TeamFormStrip entry={entry} />
-                            </span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
+                  <AllianceTeams match={selectedMatch} eventKey={selectedEventKey} liveStatus={liveStatusByTeam} onOpenTeam={openTeamCenter} />
                 </SurfaceCard>
               )}
 
@@ -1260,7 +1127,7 @@ export function MatchCenterPage() {
             <div className="center-team-card-grid">
               {selectedTeams.map((team) => {
                 const entry = liveStatusByTeam[team.team_key.toLowerCase()] || null;
-                const rating = teamRatings?.eventKey === selectedEventKey ? teamRatings.byTeam[team.team_key.toLowerCase()] || null : null;
+                const rating = ratingFor(team.team_key);
                 return (
                   // The card opens the team: each used to end in a full-width "Team Details" button.
                   <button
@@ -1282,7 +1149,7 @@ export function MatchCenterPage() {
                       ) : null}
                     </span>
                     <strong>
-                      #{teamDisplayNumber(team)} {team.nickname || team.team_key}
+                      {teamLabel(team)}
                     </strong>
                     {rating ? (
                       <small>

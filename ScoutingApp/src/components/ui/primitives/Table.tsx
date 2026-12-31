@@ -1,8 +1,9 @@
 import { cx } from './cx';
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { type ReactNode } from 'react';
 import styles from './Table.module.css';
 import { renderCell, type TableColumn } from './tableCell';
 import { useMediaQuery } from '../../../hooks/useMediaQuery';
+import { useOverflowsBox } from '../../../hooks/useOverflowsBox';
 
 
 export type SortDirection = 'asc' | 'desc';
@@ -37,40 +38,6 @@ export type TableProps<Row> = {
 };
 
 const CARD_BREAKPOINT = 560;
-
-// A table never scrolls sideways inside its card. Four did on a 1366px desktop (Team Center's
-// schedule needed 611px in a 371px column, Compare 977 in 782), cutting columns off at the card
-// edge with nothing saying more was there. When the columns don't fit the box they're in, the
-// rows show as cards; once the box is wide enough again, as a table.
-function useOverflowsBox(enabled: boolean, rowCount: number) {
-  const boxRef = useRef<HTMLDivElement | null>(null);
-  const neededRef = useRef(0);
-  const [overflows, setOverflows] = useState(false);
-
-  useLayoutEffect(() => {
-    const box = boxRef.current;
-    if (!enabled || !box) return undefined;
-    const measure = () => {
-      const table = box.querySelector('table');
-      if (table) {
-        const needed = table.scrollWidth;
-        if (needed > box.clientWidth + 1) {
-          neededRef.current = needed;
-          setOverflows(true);
-        }
-      } else if (box.clientWidth >= neededRef.current) {
-        setOverflows(false);
-      }
-    };
-    measure();
-    if (typeof ResizeObserver === 'undefined') return undefined;
-    const observer = new ResizeObserver(measure);
-    observer.observe(box);
-    return () => observer.disconnect();
-  }, [enabled, overflows, rowCount]);
-
-  return { boxRef, overflows: enabled && overflows };
-}
 
 function SortIcon({ direction }: { direction: SortDirection | null }) {
   return (

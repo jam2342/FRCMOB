@@ -1,6 +1,5 @@
 import { SEASON } from '../config/season';
 import { MISSING } from '../utils/formatValue';
-import { eventKeyFromMatchKey, normalizeKey, normalizeMatchKey } from '../utils/keys';
 import { formatClock, formatDayTime } from '../utils/formatTime';
 
 export const CURRENT_SEASON_YEAR = SEASON.year;
@@ -99,24 +98,6 @@ export function titleizeKey(raw: string): string {
     .replace(/[_-]+/g, ' ')
     .trim()
     .replace(/\b\w/g, (char) => char.toUpperCase());
-}
-
-export function buildMatchCenterPath(
-  rawEventKey: string | null | undefined,
-  rawMatchKey: string | null | undefined,
-): string {
-  const providedEventKey = normalizeKey(rawEventKey);
-  const normalizedRawMatchKey = normalizeMatchKey(rawMatchKey, providedEventKey);
-  const inferredEventKey = eventKeyFromMatchKey(normalizedRawMatchKey);
-  // If the match key already encodes an event, trust it to avoid
-  // event/match mismatches that can reset selection to the first row.
-  const eventKey = inferredEventKey || providedEventKey;
-  const matchKey = normalizeMatchKey(rawMatchKey, eventKey);
-  const params = new URLSearchParams();
-  if (eventKey) params.set('event', eventKey);
-  if (matchKey) params.set('match', matchKey);
-  const query = params.toString();
-  return query ? `/match-center?${query}` : '/match-center';
 }
 
 export function asRecord(value: unknown): Record<string, unknown> | null {

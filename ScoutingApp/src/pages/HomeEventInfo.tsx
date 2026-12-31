@@ -3,29 +3,17 @@ import type { EventLiveStreamResponse } from '../api';
 import { LiteStreamEmbed } from '../components/LiteStreamEmbed';
 import { TeamAvatar } from '../components/TeamAvatar';
 import { embeddableUrl } from '../config/embedHosts';
+import type { RankingRow } from '../utils/rankings';
 import styles from './HomeEventInfo.module.css';
-
-export type HomeRankingRow = {
-  team_key: string;
-  team_number: number;
-  nickname: string;
-  rank: number | null;
-  record: string;
-};
-
-/* The rankings payload sets `nickname` to the team key when a team has none,
-   so printing both gives "#5940 frc5940". */
-function teamName(row: HomeRankingRow): string {
-  const nickname = (row.nickname || '').trim();
-  return nickname && nickname !== row.team_key ? nickname : '';
-}
+import { buildEventPath } from '../utils/paths';
+import { teamDisplayNumber } from '../utils/keys';
 
 type HomeEventInfoProps = {
   eventKey: string;
   finished: boolean;
   loading: boolean;
   stream: EventLiveStreamResponse | null;
-  rankings: HomeRankingRow[];
+  rankings: RankingRow[];
   onOpenTeam: (teamKey: string) => void;
   onLeave?: () => void;
 };
@@ -37,13 +25,12 @@ export function HomeEventInfo({ eventKey, finished, loading, stream, rankings, o
     ? stream.preferred_stream?.watch_url || stream.streams.find((item) => item.watch_url)?.watch_url || stream.game_day_url || null
     : null;
   const embedUrl = embeddableUrl(stream?.preferred_stream?.embed_url);
-  const eventParam = encodeURIComponent(eventKey);
   return (
     <div className={styles.info}>
       <section className={styles.group}>
         <header className={styles.head}>
           <h4>Rankings</h4>
-          {rankings.length > 0 ? <Link className="entity-link" to={`/events?event=${eventParam}&tab=rankings`} onClick={onLeave}>All rankings</Link> : null}
+          {rankings.length > 0 ? <Link className="entity-link" to={buildEventPath(eventKey, 'rankings')} onClick={onLeave}>All rankings</Link> : null}
         </header>
         {loading ? <p className={styles.note}>Loading rankings…</p> : null}
         {!loading && rankings.length === 0 ? <p className={styles.note}>No rankings yet.</p> : null}
@@ -53,14 +40,14 @@ export function HomeEventInfo({ eventKey, finished, loading, stream, rankings, o
               <button key={row.team_key} type="button" className={styles.rankRow} data-team-peek={row.team_key} data-team-peek-event={eventKey} onClick={() => onOpenTeam(row.team_key)}>
                 <span className={styles.rank}>{row.rank ?? '-'}</span>
                 <TeamAvatar teamKey={row.team_key} teamNumber={row.team_number} size={22} />
-                <span className={styles.team} title={`${row.team_number} ${teamName(row)}`.trim()}><strong>{row.team_number}</strong> {teamName(row)}</span>
+                <span className={styles.team} title={`${teamDisplayNumber(row)} ${row.nickname}`.trim()}><strong>{teamDisplayNumber(row)}</strong> {row.nickname}</span>
                 <span className={styles.record}>{row.record}</span>
               </button>
             ))}
           </div>
         ) : null}
         {rankings.length > 0 ? (
-          <Link className={`entity-link ${styles.build}`} to={`/compare/alliance-advisor?event=${eventParam}`} onClick={onLeave}>Build an alliance from these teams</Link>
+          <Link className={`entity-link ${styles.build}`} to={`/compare/alliance-advisor?event=${encodeURIComponent(eventKey)}`} onClick={onLeave}>Build an alliance from these teams</Link>
         ) : null}
       </section>
 

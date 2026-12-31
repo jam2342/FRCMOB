@@ -35,6 +35,7 @@ import { useWorkspace } from '../features/workspace/useWorkspace';
 import { normalizeKey, parseTeamKey, teamNumberFromTeamKey, teamNumberText } from '../utils/keys';
 import { isMatchDone } from '../utils/matchStatus';
 import { byPlayOrder } from '../utils/matchOrder';
+import { buildTeamCenterPath } from '../utils/paths';
 
 /* ------------------------------------------------------------------ */
 /*  Constants & types                                                  */
@@ -464,10 +465,7 @@ export function StrategyBriefingPage() {
   }
 
   function openTeamCenter(teamKey: string) {
-    const params = new URLSearchParams();
-    params.set('team', teamKey);
-    if (eventKey) params.set('event', eventKey);
-    navigate(`/team-center?${params.toString()}`);
+    navigate(buildTeamCenterPath(teamKey, eventKey));
   }
 
 

@@ -357,10 +357,23 @@ describe('one owner per idea', () => {
     { idea: 'clocks', copy: /% 60\)\.padStart/, example: "String(sec % 60).padStart(2, '0')", use: 'formatClock from utils/formatTime', owners: ['utils/formatTime.ts'] },
     { idea: 'percentages', copy: /\{(Math\.round\()?\(?[\w.]+ \* 100\)(\.toFixed\(\d\))?\}%/, example: '`${Math.round(share * 100)}%`', use: 'pct from pages/centerUtils', owners: ['pages/centerUtils.ts'] },
     { idea: 'the scout name', copy: /scouting_manual_profile_v1/, example: "'scouting_manual_profile_v1'", use: 'utils/scoutProfile', owners: ['utils/scoutProfile.ts'] },
+    { idea: 'links to a team, event or match', copy: /\/(team-center|events|match-center)\?(\w+=)?\$\{/, example: 'navigate(`/events?event=${key}`)', use: 'utils/paths', owners: ['utils/paths.ts'] },
+    { idea: "a team's name", copy: /nickname \|\| \w+\.team_key/, example: '#{team.team_number} {team.nickname || team.team_key}', use: 'teamLabel from utils/keys', owners: [] },
+    { idea: 'an alliance list', copy: /className="?\{?[^"]*\b(center-team-chip|fm-team-row)\b/, example: '<button className="center-team-chip">', use: 'components/AllianceTeams', owners: ['components/AllianceTeams.tsx'] },
+    { idea: 'reading the rankings', copy: /Array\.isArray\([\w.?]*\brankings\)/, example: 'Array.isArray(payload?.rankings)', use: 'rankingRowsOf / parseRankingRows from utils/rankings', owners: ['utils/rankings.ts'] },
+    { idea: 'counting link parameters (missing before Safari 17)', copy: /\b(params|query|search\w*)\.size\b/i, example: 'params.size > 0', use: 'params.toString()', owners: [] },
+    { idea: 'opening the camera', copy: /\.getUserMedia\(/, example: 'navigator.mediaDevices.getUserMedia({ video: true })', use: 'hooks/useCamera', owners: ['hooks/useCamera.ts'] },
+    { idea: "the phone's database", copy: /\bonupgradeneeded\b/, example: 'request.onupgradeneeded = () => {}', use: 'utils/idb', owners: ['utils/idb.ts'] },
   ];
 
   it.each(rules)('$idea', ({ copy, example, use, owners }) => {
     expect(copy.test(example), 'the rule must catch its own example').toBe(true);
     expect(offenders(copy, owners), `use ${use}`).toEqual([]);
+  });
+
+  it('api.ts reads answers and writes bodies in one place each', () => {
+    const api = files.find((file) => file.path === 'api.ts')!.source;
+    expect(api.match(/new Error\(await readError\(/g), 'use apiJson / readJson').toHaveLength(1);
+    expect(api.match(/"Content-Type": "application\/json"/g), 'use jsonBody').toHaveLength(1);
   });
 });

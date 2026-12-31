@@ -1,6 +1,5 @@
-import { mergeEventLists } from './mergeEventLists';
 import { type EventSearchItem } from '../api';
-import { loadSeasonEventCatalog, loadSeasonSearchFallback } from '../features/events/eventCatalog';
+import { loadSeasonEventCatalog } from '../features/events/eventCatalog';
 import { isEventKey, normalizeKey } from './keys';
 
 const EVENT_SEARCH_INDEX_TTL_MS = 5 * 60 * 1000;
@@ -72,25 +71,14 @@ export async function preloadEventSearchIndex(options?: {
 
   eventSearchIndexWarmPromise = (async () => {
     try {
-      let events: EventSearchItem[] = [];
-      try {
-        events = await loadSeasonEventCatalog({
-          preferredYear,
-          fallbackYear,
-          limit,
-          minTarget: Math.min(120, limit),
-          preferLiveNow: true,
-          remoteTeamCountFetchLimit: 0,
-        });
-      } catch {
-        events = await loadSeasonSearchFallback({ preferredYear, fallbackYear, limit });
-      }
-
-      if (events.length > 0 && events.length < Math.min(120, limit)) {
-        const fallback = await loadSeasonSearchFallback({ preferredYear, fallbackYear, limit });
-        events = mergeEventLists(events, fallback);
-      }
-
+      const events = await loadSeasonEventCatalog({
+        preferredYear,
+        fallbackYear,
+        limit,
+        minTarget: Math.min(120, limit),
+        preferLiveNow: true,
+        remoteTeamCountFetchLimit: 0,
+      });
       mergeEventsIntoSearchIndex(events.slice(0, limit));
       eventSearchIndexWarmedAtMs = Date.now();
       return sortedIndexSnapshot();
