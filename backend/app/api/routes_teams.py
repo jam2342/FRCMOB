@@ -26,7 +26,7 @@ from app.core.security import sanitize_external_error
 from app.db import models
 from app.services.auto_scout.scouting import summarize_team_auto_scout_profile
 from app.services.cache import get_async_cache
-from app.services.intel.helpers import _normalize_team_key
+from app.services.events.roster import fetch_roster_if_missing
 from app.services.ratings.model import recompute_event_ratings
 from app.services.ratings.output_builder import rating_points, rating_subscores
 from app.services.scoring.official_team_stats import official_team_stats
@@ -34,9 +34,11 @@ from app.services.scouting_rooms.scope import (
     active_game_season_year as _active_game_season_year,
     build_data_freshness_payload as _build_data_freshness_payload,
 )
+from app.services.seasons import season_of
 from app.services.team_utils import (
     region_label as _region_label,
     team_number_from_team_key as _team_number_from_team_key,
+    db_team_key,
 )
 from app.services.utils import _as_float
 from app.services.intel.builders import (
@@ -47,14 +49,6 @@ from app.tba.client import TBAClient
 
 router = APIRouter(prefix="/teams", tags=["teams"])
 logger = logging.getLogger(__name__)
-
-def _event_year_from_key(event_key: str | None) -> int | None:
-    if not event_key:
-        return None
-    prefix = event_key.strip()[:4]
-    if prefix.isdigit():
-        return int(prefix)
-    return None
 
 def _serialize_registered_event(event_payload: dict[str, Any], default_year: int) -> dict[str, Any] | None:
     event_key = event_payload.get("key")
@@ -155,11 +149,6 @@ def _team_registered_events(
 
     return None, [], "none"
 
-def _get_tba_client_or_503() -> TBAClient:
-    if not settings.tba_auth_key.strip():
-        raise HTTPException(status_code=503, detail="TBA auth key is not configured.")
-    return TBAClient()
-
 def _candidate_years(
     event_key: str | None,
     preferred_year: int,
@@ -168,7 +157,7 @@ def _candidate_years(
 ) -> list[int]:
     years: list[int] = []
     for year in (
-        _event_year_from_key(event_key),
+        season_of(event_key),
         preferred_year,
         fallback_year,
         latest_local_year,
@@ -512,10 +501,10 @@ def _extract_tba_rank_record(status_payload: dict[str, Any] | None) -> dict[str,
 def _official_analysis_base(team_key: str, event_key: str | None) -> dict[str, Any]:
     # Team Center's numbers come from official data alone (_enrich_analysis_with_official_stats
     # fills them in): no scouting or video feed reaches a team's public page.
-    season_year = _event_year_from_key(event_key) or _active_game_season_year()
+    season_year = season_of(event_key) or _active_game_season_year()
     return {
         "team": {
-            "team_key": _normalize_team_key(team_key),
+            "team_key": team_key,
             "team_number": _team_number_from_team_key(team_key),
             "nickname": None,
         },
@@ -524,7 +513,7 @@ def _official_analysis_base(team_key: str, event_key: str | None) -> dict[str, A
             "mode": "event" if event_key else "season",
             "season_year": season_year,
             "active_season_year": _active_game_season_year(),
-            "source": "event_key" if isinstance(_event_year_from_key(event_key), int) else "active_game_config",
+            "source": "event_key" if isinstance(season_of(event_key), int) else "active_game_config",
             "event_key": event_key,
         },
         "averages": None,
@@ -573,7 +562,7 @@ def _resolve_team_rating_context(
         if rating_row is not None:
             return _rating_preview(rating_row, source="event_rating", context_event_key=event_key), fallbacks, warnings
 
-    from app.services.seasons import SEASON_GAMES, current_season, season_of
+    from app.services.seasons import SEASON_GAMES, current_season
 
     season = season_of(event_key) if event_key else current_season()
     latest_rating, latest_event_key = _latest_team_rating_row(db, team_key, season=season)
@@ -642,7 +631,7 @@ def _load_tba_team_context(
     awards_payload: list[dict[str, Any]] = []
     awards_year: int | None = None
     year_candidates: list[int] = []
-    for year in (_event_year_from_key(event_key), preferred_year, fallback_year):
+    for year in (season_of(event_key), preferred_year, fallback_year):
         if isinstance(year, int) and year > 0 and year not in year_candidates:
             year_candidates.append(year)
     for year in year_candidates:
@@ -669,96 +658,6 @@ def _load_tba_team_context(
         "warnings": warnings,
     }
 
-def _upsert_event_roster_if_missing(
-    db: Session,
-    event_key: str,
-) -> tuple[models.Event | None, bool, str | None]:
-    normalized_event_key = event_key.strip().lower()
-    event = db.get(models.Event, normalized_event_key)
-    existing_count = (
-        db.query(models.EventTeam)
-        .filter(models.EventTeam.event_key == normalized_event_key)
-        .count()
-    )
-    if event is not None and existing_count > 0:
-        return event, False, None
-    if settings.public_readonly_mode:
-        return event, False, "public_mode"
-    if not settings.tba_auth_key.strip():
-        return event, False, "tba_not_configured"
-
-    try:
-        tba = TBAClient()
-        event_payload = tba.event(normalized_event_key)
-        teams_payload = tba.event_teams(normalized_event_key)
-    except Exception as exc:
-        return event, False, sanitize_external_error(exc, default="TBA roster fetch failed.")
-
-    if not isinstance(event_payload, dict) or not isinstance(teams_payload, list):
-        return event, False, "invalid_tba_payload"
-
-    year = (
-        int(event_payload.get("year"))
-        if isinstance(event_payload.get("year"), int)
-        else (_event_year_from_key(normalized_event_key) or _active_game_season_year())
-    )
-    db.merge(
-        models.Event(
-            event_key=normalized_event_key,
-            name=str(event_payload.get("name") or normalized_event_key),
-            year=year,
-        )
-    )
-    db.merge(
-        models.EventProfile(
-            event_key=normalized_event_key,
-            city=event_payload.get("city"),
-            state_prov=event_payload.get("state_prov"),
-            country=event_payload.get("country"),
-        )
-    )
-    for item in teams_payload:
-        if not isinstance(item, dict):
-            continue
-        raw_team_key = item.get("key")
-        if not isinstance(raw_team_key, str) or not raw_team_key.strip():
-            continue
-        team_key = _normalize_team_key(raw_team_key)
-        team_number = (
-            int(item.get("team_number"))
-            if isinstance(item.get("team_number"), int)
-            else _team_number_from_team_key(team_key)
-        )
-        db.merge(
-            models.Team(
-                team_key=team_key,
-                team_number=team_number,
-                nickname=item.get("nickname"),
-            )
-        )
-        db.merge(
-            models.TeamProfile(
-                team_key=team_key,
-                city=item.get("city"),
-                state_prov=item.get("state_prov"),
-                country=item.get("country"),
-            )
-        )
-        db.merge(
-            models.EventTeam(
-                event_key=normalized_event_key,
-                team_key=team_key,
-            )
-        )
-
-    try:
-        db.commit()
-    except Exception as exc:
-        db.rollback()
-        return event, False, sanitize_external_error(exc, default="Roster upsert failed.")
-    refreshed_event = db.get(models.Event, normalized_event_key)
-    return refreshed_event, True, None
-
 async def _build_team_intel_payload(
     *,
     db: Session,
@@ -770,7 +669,7 @@ async def _build_team_intel_payload(
     allow_season_fallback: bool,
     auto_heal_ratings: bool,
 ) -> dict[str, Any]:
-    normalized_team_key = _normalize_team_key(team_key)
+    normalized_team_key = db_team_key(team_key)
     normalized_event_key = event_key.strip().lower() if isinstance(event_key, str) and event_key.strip() else None
 
     team = await run_in_threadpool(_with_own_session, db, lambda own: own.get(models.Team, normalized_team_key))
@@ -811,7 +710,7 @@ async def _build_team_intel_payload(
                 preferred_year=preferred_year,
                 fallback_year=fallback_year,
                 tba=tba_client,
-                primary_year=_event_year_from_key(normalized_event_key),
+                primary_year=season_of(normalized_event_key),
             )
         finally:
             if thread_db is not db and hasattr(thread_db, "close"):
@@ -873,7 +772,7 @@ async def _build_team_intel_payload(
             return official_team_stats(
                 thread_db,
                 team_key=normalized_team_key,
-                season_year=_event_year_from_key(normalized_event_key) or preferred_year,
+                season_year=season_of(normalized_event_key) or preferred_year,
                 tba=tba_client,
             )
         except Exception:
@@ -1027,7 +926,7 @@ async def _build_event_teams_intel_payload(
         event = db.get(models.Event, normalized_event_key)
         source = "local"
         refresh_error: str | None = None
-        event_refreshed, refreshed, refresh_error = _upsert_event_roster_if_missing(db, normalized_event_key)
+        event_refreshed, refreshed, refresh_error = fetch_roster_if_missing(db, normalized_event_key)
         if refreshed:
             event = event_refreshed
             source = "remote_refreshed"

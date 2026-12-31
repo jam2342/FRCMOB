@@ -57,11 +57,8 @@ def _supported_region_countries() -> set[str]:
     }
     return {token for token in tokens if token} or {"usa", "canada"}
 
-def _is_in_region_event_payload(event_payload: dict) -> bool:
-    return _normalize_country_value(event_payload.get("country")) in _supported_region_countries()
-
-def _is_in_region_team_payload(team_payload: dict) -> bool:
-    return _normalize_country_value(team_payload.get("country")) in _supported_region_countries()
+def _in_region(payload: dict) -> bool:
+    return _normalize_country_value(payload.get("country")) in _supported_region_countries()
 
 def _is_event_completed(event_payload: dict, today_utc: date, include_ended_today: bool) -> bool:
     end_date_raw = event_payload.get("end_date")
@@ -188,7 +185,7 @@ def run_regional_post_event_breakdowns(
         in_region_events = [
             event
             for event in season_events
-            if _is_in_region_event_payload(event)
+            if _in_region(event)
         ]
 
         in_region_team_keys_local: set[str] = set()
@@ -207,7 +204,7 @@ def run_regional_post_event_breakdowns(
                 continue
             for team in teams:
                 team_key = team.get("key")
-                if isinstance(team_key, str) and team_key and _is_in_region_team_payload(team):
+                if isinstance(team_key, str) and team_key and _in_region(team):
                     in_region_team_keys_local.add(team_key)
             if len(in_region_team_keys_local) >= max_teams:
                 break
@@ -286,7 +283,7 @@ def run_regional_post_event_breakdowns(
             event_key=event_key,
             run_post_compute=False,
         )
-        event_result["in_region"] = _is_in_region_event_payload(event)
+        event_result["in_region"] = _in_region(event)
         event_results.append(event_result)
 
     processed = [row for row in event_results if row.get("status") == "processed"]

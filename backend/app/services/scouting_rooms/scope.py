@@ -6,13 +6,6 @@ from app.services.game_config import load_game_config
 FRESHNESS_WARNING_DATE_FORMAT = "%Y-%m-%d"
 
 
-def event_year_from_key(event_key: str | None) -> int | None:
-    value = (event_key or "").strip()
-    if len(value) < 4 or not value[:4].isdigit():
-        return None
-    return int(value[:4])
-
-
 def active_game_season_year() -> int:
     try:
         return int(load_game_config().season_year)

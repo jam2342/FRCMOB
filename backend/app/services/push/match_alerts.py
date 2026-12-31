@@ -16,6 +16,7 @@ from app.db import models
 from app.services.events.match_times import refresh_match_times
 from app.services.push.sender import push_configured, send_web_push
 from app.services.push.subscriptions import purge_expired_subscriptions, subscription_ceiling
+from app.services.utils import match_label
 from app.tba.client import TBAClient
 
 logger = logging.getLogger(__name__)
@@ -42,16 +43,6 @@ def _shift_alerts_still_allowed(db, prefs: dict, room_key: str) -> bool:
     ).scalar_one_or_none()
     room = db.get(models.ScoutingRoom, room_key)
     return bool(member and member.removed_at is None and room and room.workspace_id == member.workspace_id)
-
-def _match_label(match: models.Match) -> str:
-    comp = str(match.comp_level or "qm").lower()
-    if comp == "qm":
-        return f"Qual {match.match_number}"
-    if comp == "sf":
-        return f"Playoff M{match.set_number}"
-    if comp == "f":
-        return f"Final {match.match_number}"
-    return f"{comp.upper()} {match.set_number}-{match.match_number}"
 
 def _minutes_until(match_time: int, now_ts: int) -> int:
     return max(0, round((match_time - now_ts) / 60))
@@ -175,7 +166,7 @@ def run_match_alert_tick(db: Session) -> dict[str, Any]:
                 match_time = int(match.predicted_time or match.time or 0)
                 if not (now_ts <= match_time <= now_ts + lead_sec):
                     continue
-                label = _match_label(match)
+                label = match_label(match.comp_level, match.set_number, match.match_number)
                 minutes = _minutes_until(match_time, now_ts)
                 slots = teams_by_match.get(match.match_key, [])
 

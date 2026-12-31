@@ -2,7 +2,6 @@
 
 import hashlib
 import logging
-import re
 from datetime import datetime, timezone
 from typing import Any
 
@@ -27,14 +26,13 @@ from app.services.push.subscriptions import (
     purge_expired_subscriptions,
     valid_subscription_keys,
 )
+from app.services.team_utils import EVENT_KEY_RE, stored_team_key
 from app.services.workspaces import resolve_workspace_actor
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/push", tags=["push"])
 
-_EVENT_KEY_RE = re.compile(r"^\d{4}[a-z0-9]+$")
-_TEAM_KEY_RE = re.compile(r"^frc\d{1,5}$")
 MAX_TEAMS_PER_SUBSCRIPTION = 30
 TEST_SENDS_PER_WINDOW = 3
 TEST_SEND_WINDOW_SEC = 600
@@ -44,9 +42,10 @@ def _normalize_team_keys(raw: Any) -> list[str]:
         return []
     cleaned: list[str] = []
     for item in raw[:MAX_TEAMS_PER_SUBSCRIPTION]:
-        token = str(item or "").strip().lower()
-        if _TEAM_KEY_RE.match(token) and token not in cleaned:
-            cleaned.append(token)
+        team_key = stored_team_key(item)
+        # Alerts compare lowercase keys, so a B team is kept as frc100b.
+        if team_key and team_key.lower() not in cleaned:
+            cleaned.append(team_key.lower())
     return cleaned
 
 def _normalize_prefs(raw: Any) -> dict[str, Any]:
@@ -127,7 +126,7 @@ def subscribe(payload: PushSubscribeRequest, request: Request, db: Session = Dep
     p256dh, auth = keys["p256dh"], keys["auth"]
 
     event_key = str(payload.event_key or "").strip().lower() or None
-    if event_key and not _EVENT_KEY_RE.fullmatch(event_key):
+    if event_key and not EVENT_KEY_RE.fullmatch(event_key):
         raise HTTPException(status_code=400, detail="Invalid event key")
     if event_key and db.get(models.Event, event_key) is None:
         raise HTTPException(status_code=503, detail="This event's notification data is not available yet.")

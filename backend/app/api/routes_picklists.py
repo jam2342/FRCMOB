@@ -5,7 +5,6 @@
 # stale version gets a 409 with the current document so the client can merge.
 
 import logging
-import re
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
@@ -13,32 +12,26 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.api.common import event_key_or_400
 from app.db import models
 from app.db.session import get_db
+from app.services.team_utils import stored_team_key
 from app.services.workspaces import WorkspaceActor, require_workspace_actor, require_workspace_writer
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/picklists", tags=["picklists"])
 
-_EVENT_KEY_RE = re.compile(r"^\d{4}[a-z0-9]+$")
-_TEAM_KEY_RE = re.compile(r"^frc\d{1,5}$")
 _VALID_TIERS = {"first", "second", "dnp"}
 _VALID_STATUSES = {"available", "picked", "declined", "captain"}
 MAX_SLOTS = 120
 MAX_PICKLISTS_PER_EVENT = 12
 
-def _normalize_event_key(raw: str | None) -> str:
-    token = str(raw or "").strip().lower()
-    if not token or not _EVENT_KEY_RE.match(token):
-        raise HTTPException(status_code=400, detail="Invalid event key")
-    return token
-
 def _normalize_slot(raw: Any) -> dict[str, Any] | None:
     if not isinstance(raw, dict):
         return None
-    team_key = str(raw.get("team_key") or "").strip().lower()
-    if not _TEAM_KEY_RE.match(team_key):
+    team_key = stored_team_key(raw.get("team_key"))
+    if team_key is None:
         return None
     tier = str(raw.get("tier") or "first").strip().lower()
     if tier not in _VALID_TIERS:
@@ -54,7 +47,8 @@ def _normalize_slot(raw: Any) -> dict[str, Any] | None:
     if picked_by is not None and not (1 <= picked_by <= 8):
         picked_by = None
     return {
-        "team_key": team_key,
+        # Lowercase, like every key the app compares: a B team is frc100b here.
+        "team_key": team_key.lower(),
         "tier": tier,
         "status": status,
         "picked_by_alliance": picked_by,
@@ -126,7 +120,7 @@ def list_picklists(
     db: Session = Depends(get_db),
 ):
     actor = require_workspace_actor(request, db)
-    normalized = _normalize_event_key(event_key)
+    normalized = event_key_or_400(event_key)
     stmt = select(models.EventPicklist).where(
         models.EventPicklist.workspace_id == actor.workspace_id,
         models.EventPicklist.event_key == normalized,
@@ -145,7 +139,7 @@ def list_picklists(
 @router.post("")
 def create_picklist(payload: PicklistCreateRequest, request: Request, db: Session = Depends(get_db)):
     actor = require_workspace_writer(request, db)
-    normalized = _normalize_event_key(payload.event_key)
+    normalized = event_key_or_400(payload.event_key)
     existing_count = len(
         db.execute(
             select(models.EventPicklist.id).where(

@@ -12,34 +12,18 @@ from fastapi import APIRouter, Depends, Query, Request
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.api.common import TEAM_PATTERN
 from app.api.routes_scouting_rooms import _serialize_entry
 from app.db import models
 from app.db.session import get_db
 from app.services.scouting_rooms.note_tags import SCOUT_NOTE_TAGS, entry_note_tags
+from app.services.team_utils import typed_team_key
+from app.services.utils import match_label, match_sort_key
 from app.services.workspaces import require_workspace_actor
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/scouting/insights", tags=["scouting-insights"])
-
-_COMP_LEVEL_ORDER = {"qm": 0, "ef": 1, "qf": 2, "sf": 3, "f": 4}
-
-def _match_sort_key(match: models.Match) -> tuple[int, int, int]:
-    return (
-        _COMP_LEVEL_ORDER.get(str(match.comp_level or "qm").lower(), 9),
-        int(match.set_number or 0),
-        int(match.match_number or 0),
-    )
-
-def _match_label(match: models.Match) -> str:
-    comp = str(match.comp_level or "qm").lower()
-    if comp == "qm":
-        return f"Q{match.match_number}"
-    if comp == "sf":
-        return f"SF{match.set_number}"
-    if comp == "f":
-        return f"F{match.match_number}"
-    return f"{comp.upper()}{match.set_number}-{match.match_number}"
 
 def _workspace_entries_query(workspace_id: int, event_key: str):
     # Entries are private to the workspace that owns the room they were saved in.
@@ -99,7 +83,7 @@ def get_event_coverage(
     matches = db.execute(
         select(models.Match).where(models.Match.event_key == normalized)
     ).scalars().all()
-    matches.sort(key=_match_sort_key)
+    matches.sort(key=lambda m: match_sort_key(m.comp_level, m.set_number, m.match_number))
 
     match_team_rows = db.execute(
         select(models.MatchTeam).where(models.MatchTeam.event_key == normalized)
@@ -153,7 +137,7 @@ def get_event_coverage(
         grid.append(
             {
                 "match_key": match.match_key,
-                "label": _match_label(match),
+                "label": match_label(match.comp_level, match.set_number, match.match_number),
                 "comp_level": match.comp_level,
                 "time": match.time,
                 "slots": slot_payload,
@@ -281,14 +265,14 @@ _TEAM_NOTES_LIMIT = 200
 @router.get("/team-notes")
 def get_team_notes(
     request: Request,
-    team_key: str = Query(..., min_length=4, max_length=12, pattern=r"^frc\d{1,5}$"),
+    team_key: str = Query(..., max_length=12, pattern=TEAM_PATTERN),
     event_key: str | None = Query(default=None, max_length=48),
     db: Session = Depends(get_db),
 ):
     # What this workspace's scouts wrote and tagged about one team: one event, or the
     # whole season when no event is picked. Reports with neither notes nor tags are left out.
     actor = require_workspace_actor(request, db)
-    normalized_team = team_key.strip().lower()
+    normalized_team = typed_team_key(team_key)
     normalized_event = str(event_key or "").strip().lower() or None
     query = (
         select(models.ScoutingRoomEntry)

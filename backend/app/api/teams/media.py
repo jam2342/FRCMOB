@@ -16,7 +16,7 @@ from app.core.config import settings
 from app.services.season_config import CURRENT_SEASON_YEAR, PREVIOUS_SEASON_YEAR
 from app.db import models
 from app.db.session import get_db
-from app.services.intel.helpers import _normalize_team_key
+from app.services.team_utils import typed_team_key
 from app.tba.client import TBAClient
 
 import app.api.routes_teams as _rt
@@ -140,7 +140,7 @@ def _team_media_payload(
     kind: str,
     missing_reason: str,
 ) -> dict[str, Any]:
-    normalized_team_key = _normalize_team_key(team_key)
+    normalized_team_key = typed_team_key(team_key)
     latest_local_year = db.query(func.max(models.Event.year)).scalar()
     years = _rt._media_candidate_years(
         _rt._candidate_years(

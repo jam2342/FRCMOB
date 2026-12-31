@@ -27,7 +27,7 @@ SEASON_GAMES: dict[int, str] = {
 
 def season_of(event_key: str) -> int | None:
     head = str(event_key or "").strip()[:4]
-    return int(head) if head.isdigit() else None
+    return int(head) if len(head) == 4 and head.isdigit() else None
 
 
 def current_season() -> int:

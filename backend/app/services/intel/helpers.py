@@ -3,20 +3,11 @@
 from __future__ import annotations
 
 from app.core.config import settings
+from app.services.team_utils import typed_team_key
 
 TEAM_INTEL_CACHE_VERSION = "v1"
 TEAM_INTEL_CACHE_TTL_SEC = max(20, int(getattr(settings, "team_intel_cache_ttl_sec", 300)))
 EVENT_INTEL_CACHE_TTL_SEC = max(20, int(getattr(settings, "event_intel_cache_ttl_sec", 180)))
-
-def _normalize_team_key(raw_team_key: str) -> str:
-    value = raw_team_key.strip().lower()
-    if value.startswith("frc"):
-        suffix = value[3:]
-    else:
-        suffix = value
-    if suffix.isdigit():
-        return f"frc{int(suffix)}"
-    return value
 
 def _cache_key(scope: str, token: str) -> str:
     normalized_scope = scope.strip().lower()
@@ -33,7 +24,7 @@ def _team_intel_cache_token(
     allow_season_fallback: bool,
     auto_heal_ratings: bool,
 ) -> str:
-    normalized_team_key = _normalize_team_key(team_key)
+    normalized_team_key = typed_team_key(team_key)
     normalized_event_key = (
         event_key.strip().lower()
         if isinstance(event_key, str) and event_key.strip()

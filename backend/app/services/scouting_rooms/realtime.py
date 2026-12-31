@@ -14,6 +14,7 @@ from fastapi import WebSocket
 from redis import asyncio as redis_async
 
 from app.core.config import settings
+from app.services.utils import parse_utc
 
 logger = logging.getLogger(__name__)
 
@@ -580,8 +581,8 @@ class ScoutingRoomRealtimeHub:
                 scout_profile = str(payload.get("scout_profile") or "").strip()
                 if scout_profile:
                     counts[scout_profile] += 1
-                    connected_at = _parse_iso_dt(payload.get("connected_at"))
-                    seen_at = _parse_iso_dt(payload.get("seen_at"))
+                    connected_at = parse_utc(payload.get("connected_at"))
+                    seen_at = parse_utc(payload.get("seen_at"))
                     if connected_at is not None:
                         first_connected = first_connected_by_profile.get(scout_profile)
                         if first_connected is None or connected_at < first_connected:
@@ -604,17 +605,5 @@ class ScoutingRoomRealtimeHub:
 
     async def _scan_presence_keys(self, redis_conn, pattern: str) -> list[str]:
         return [key async for key in redis_conn.scan_iter(match=pattern, count=200)]
-
-def _parse_iso_dt(value: Any) -> datetime | None:
-    raw = str(value or "").strip()
-    if not raw:
-        return None
-    try:
-        parsed = datetime.fromisoformat(raw.replace("Z", "+00:00"))
-    except ValueError:
-        return None
-    if parsed.tzinfo is None:
-        return parsed.replace(tzinfo=timezone.utc)
-    return parsed.astimezone(timezone.utc)
 
 scouting_room_hub = ScoutingRoomRealtimeHub()

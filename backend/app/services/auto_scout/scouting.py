@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 from collections import defaultdict
-from datetime import datetime, timezone
 import logging
 from statistics import mean, median
 from typing import Any
@@ -23,14 +22,11 @@ from app.services.auto_scout.specs import (
     mapper_version_for_season,
     season_support_payload,
 )
+from app.services.utils import utc_now
 
 
 READY_STATUSES = {"ready", "low_confidence"}
 logger = logging.getLogger(__name__)
-
-
-def _utc_now() -> datetime:
-    return datetime.now(timezone.utc)
 
 
 def _normalize_key(raw: object) -> str:
@@ -227,7 +223,7 @@ def _supersede_other_drafts(
     team_key: str,
     keep_id: int | None,
 ) -> None:
-    now = _utc_now()
+    now = utc_now()
     rows = (
         db.query(models.AutoScoutDraft)
         .filter(
@@ -250,7 +246,7 @@ def _supersede_other_drafts(
 def withdraw_drafts_for_run(db: Session, run_id: int) -> int:
     # A recording an operator rejects must stop feeding Team Center's robot profile.
     # Drafts a human approved stay: those are the scout's own record now.
-    now = _utc_now()
+    now = utc_now()
     rows = (
         db.query(models.AutoScoutDraft)
         .filter(
@@ -640,7 +636,7 @@ def summarize_team_auto_scout_profile(
         "is_last_season": is_last_season,
         "sample_matches": 0,
         "fields": {},
-        "generated_at": _utc_now().isoformat(),
+        "generated_at": utc_now().isoformat(),
     }
     if not rows:
         base["available"] = False
@@ -746,7 +742,7 @@ def generate_auto_scout_draft(
         row.field_evidence_refs = {}
         row.coverage_summary = {"supported": False}
         row.missing_reasons = ["game_year_unsupported"]
-        row.updated_at = _utc_now()
+        row.updated_at = utc_now()
         if existing_failed is None:
             db.add(row)
         db.commit()
@@ -815,7 +811,7 @@ def generate_auto_scout_draft(
         row.field_evidence_refs = {}
         row.coverage_summary = {"on_device_recording": current_run is not None}
         row.missing_reasons = missing_reasons
-        row.updated_at = _utc_now()
+        row.updated_at = utc_now()
         row.mapper_version = mapper_version
         if created:
             db.add(row)
@@ -875,7 +871,7 @@ def generate_auto_scout_draft(
         row.field_evidence_refs = {}
         row.coverage_summary = {"track_rows": 0}
         row.missing_reasons = [missing_reason]
-        row.updated_at = _utc_now()
+        row.updated_at = utc_now()
         if created:
             db.add(row)
         db.commit()
@@ -924,7 +920,7 @@ def generate_auto_scout_draft(
     row.coverage_summary = coverage_summary
     row.missing_reasons = missing_reasons
     row.approved_payload = row.approved_payload or {}
-    row.updated_at = _utc_now()
+    row.updated_at = utc_now()
     row.superseded_at = None
     if created:
         db.add(row)
@@ -1032,11 +1028,11 @@ def approve_auto_scout_draft(
     normalized_payload = _normalize_draft_payload(edited_payload)
     overrides = _field_override_diff(row.draft_payload or {}, normalized_payload)
     row.status = "approved"
-    row.approved_at = _utc_now()
+    row.approved_at = utc_now()
     row.approved_by = approver
     row.approved_payload = normalized_payload
     row.field_overrides = overrides
-    row.updated_at = _utc_now()
+    row.updated_at = utc_now()
     db.add(row)
     db.commit()
     db.refresh(row)
@@ -1069,9 +1065,9 @@ def reject_auto_scout_draft(
         raise HTTPException(status_code=400, detail="Reject reason is required.")
 
     row.status = "rejected"
-    row.rejected_at = _utc_now()
+    row.rejected_at = utc_now()
     row.rejected_reason = detail
-    row.updated_at = _utc_now()
+    row.updated_at = utc_now()
     db.add(row)
     db.commit()
     db.refresh(row)

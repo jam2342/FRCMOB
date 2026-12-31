@@ -2,15 +2,16 @@ import time
 import unittest
 
 from app.core.config import settings
-from app.services.scouting_rooms.scope import build_data_freshness_payload, event_year_from_key
+from app.services.scouting_rooms.scope import build_data_freshness_payload
+from app.services.seasons import season_of
 
 
 class ScoutingFreshnessTests(unittest.TestCase):
-    def test_event_year_from_key(self):
-        self.assertEqual(event_year_from_key("2026txhou"), 2026)
-        self.assertEqual(event_year_from_key("2025txabc_qm1"), 2025)
-        self.assertIsNone(event_year_from_key("txhou2026"))
-        self.assertIsNone(event_year_from_key(None))
+    def test_season_of(self):
+        self.assertEqual(season_of("2026txhou"), 2026)
+        self.assertEqual(season_of("2025txabc_qm1"), 2025)
+        self.assertIsNone(season_of("txhou2026"))
+        self.assertIsNone(season_of(None))
 
     def test_freshness_warns_when_scope_is_not_active(self):
         payload = build_data_freshness_payload(

@@ -93,8 +93,7 @@ def _clean_sample(raw: Any) -> tuple[str, str] | None:
     return field, _bucket(value, edges)
 
 
-@router.post("/vitals", status_code=204)
-async def record_vitals(request: Request) -> Response:
+async def _read_beacon(request: Request, name: str) -> list[Any]:
     body = await request.body()
     if len(body) > MAX_BODY_BYTES:
         raise HTTPException(status_code=413, detail="Too much data.")
@@ -102,43 +101,62 @@ async def record_vitals(request: Request) -> Response:
         payload = json.loads(body or b"{}")
     except ValueError:
         raise HTTPException(status_code=400, detail="Send JSON.")
-    samples = payload.get("samples") if isinstance(payload, dict) else None
-    if not isinstance(samples, list) or not samples:
-        raise HTTPException(status_code=400, detail="No samples.")
+    items = payload.get(name) if isinstance(payload, dict) else None
+    if not isinstance(items, list) or not items:
+        raise HTTPException(status_code=400, detail=f"No {name}.")
+    return items
 
+
+def _count(request: Request, fields: list[str], *, prefix: str, per_minute: int, max_fields: int, keep_days: int) -> Response:
+    # Adds one to each field of today's hash. Losing a count is fine; failing the page isn't.
     client = get_cache().redis_client
     if client is None:
         return Response(status_code=204)
     try:
-        limit_key = f"{KEY_PREFIX}rl:{_client_fingerprint(request)}"
-        count = client.incr(limit_key)
-        if count == 1:
+        limit_key = f"{prefix}rl:{_client_fingerprint(request)}"
+        beacons = client.incr(limit_key)
+        if beacons == 1:
             client.expire(limit_key, 60)
-        if count > MAX_BEACONS_PER_MINUTE:
+        if beacons > per_minute:
             return Response(status_code=204)
-        day_key = f"{KEY_PREFIX}{datetime.now(timezone.utc):%Y%m%d}"
-        fields = []
-        for raw in samples[:MAX_SAMPLES_PER_BEACON]:
-            cleaned = _clean_sample(raw)
-            if cleaned is not None:
-                fields.append(f"{cleaned[0]}|{cleaned[1]}")
-        if fields and int(client.hlen(day_key) or 0) >= MAX_FIELDS_PER_DAY:
+        day_key = f"{prefix}{datetime.now(timezone.utc):%Y%m%d}"
+        if fields and int(client.hlen(day_key) or 0) >= max_fields:
             # Full for today: keep counting cells that exist, add no new ones.
             check = client.pipeline()
             for field in fields:
                 check.hexists(day_key, field)
-            fields = [field for field, exists in zip(fields, check.execute()) if exists]
-        pipe = client.pipeline()
-        accepted = 0
-        for field in fields:
-            pipe.hincrby(day_key, field, 1)
-            accepted += 1
-        if accepted:
-            pipe.expire(day_key, RETENTION_DAYS * 86400)
+            fields = [field for field, known in zip(fields, check.execute()) if known]
+        if fields:
+            pipe = client.pipeline()
+            for field in fields:
+                pipe.hincrby(day_key, field, 1)
+            pipe.expire(day_key, keep_days * 86400)
             pipe.execute()
     except Exception as exc:
-        logger.warning("telemetry.vitals write failed: %s", exc)
+        logger.warning("telemetry %s write failed: %s", prefix, exc)
     return Response(status_code=204)
+
+
+def _counted_days(prefix: str, days: int) -> list[dict]:
+    client = get_cache().redis_client
+    if client is None:
+        return []
+    today = datetime.now(timezone.utc).date()
+    return [client.hgetall(f"{prefix}{today - timedelta(days=offset):%Y%m%d}") or {} for offset in range(days)]
+
+
+@router.post("/vitals", status_code=204)
+async def record_vitals(request: Request) -> Response:
+    samples = await _read_beacon(request, "samples")
+    cleaned = [_clean_sample(raw) for raw in samples[:MAX_SAMPLES_PER_BEACON]]
+    return _count(
+        request,
+        ["|".join(sample) for sample in cleaned if sample],
+        prefix=KEY_PREFIX,
+        per_minute=MAX_BEACONS_PER_MINUTE,
+        max_fields=MAX_FIELDS_PER_DAY,
+        keep_days=RETENTION_DAYS,
+    )
 
 
 def _percentile(histogram: dict[str, int], edges: tuple[float, ...], fraction: float) -> float | None:
@@ -190,15 +208,7 @@ def summarize_vitals(raw_days: list[dict[str, str]]) -> list[dict[str, Any]]:
 def vitals_summary(request: Request, days: int = 7) -> dict[str, Any]:
     require_admin_access(request, "Speed telemetry")
     span = max(1, min(int(days), RETENTION_DAYS))
-    client = get_cache().redis_client
-    if client is None:
-        return {"ok": True, "days": span, "rows": []}
-    today = datetime.now(timezone.utc).date()
-    raw_days = []
-    for offset in range(span):
-        day = today - timedelta(days=offset)
-        raw_days.append(client.hgetall(f"{KEY_PREFIX}{day:%Y%m%d}") or {})
-    rows = summarize_vitals(raw_days)
+    rows = summarize_vitals(_counted_days(KEY_PREFIX, span))
     # JSON has no infinity: an "inf" percentile means slower than the last edge.
     for row in rows:
         for name in ("p50", "p75", "p95"):
@@ -246,53 +256,21 @@ def _clean_csp_report(raw: Any) -> str | None:
 
 @router.post("/csp", status_code=204)
 async def record_csp_violations(request: Request) -> Response:
-    body = await request.body()
-    if len(body) > MAX_BODY_BYTES:
-        raise HTTPException(status_code=413, detail="Too much data.")
-    try:
-        payload = json.loads(body or b"{}")
-    except ValueError:
-        raise HTTPException(status_code=400, detail="Send JSON.")
-    reports = payload.get("violations") if isinstance(payload, dict) else None
-    if not isinstance(reports, list) or not reports:
-        raise HTTPException(status_code=400, detail="No violations.")
-    client = get_cache().redis_client
-    if client is None:
-        return Response(status_code=204)
-    try:
-        limit_key = f"{CSP_KEY_PREFIX}rl:{_client_fingerprint(request)}"
-        count = client.incr(limit_key)
-        if count == 1:
-            client.expire(limit_key, 60)
-        if count > MAX_CSP_BEACONS_PER_MINUTE:
-            return Response(status_code=204)
-        fields = [f for f in (_clean_csp_report(raw) for raw in reports[:MAX_CSP_REPORTS_PER_BEACON]) if f]
-        day_key = f"{CSP_KEY_PREFIX}{datetime.now(timezone.utc):%Y%m%d}"
-        if fields and int(client.hlen(day_key) or 0) >= MAX_CSP_FIELDS_PER_DAY:
-            check = client.pipeline()
-            for field in fields:
-                check.hexists(day_key, field)
-            fields = [field for field, known in zip(fields, check.execute()) if known]
-        if fields:
-            pipe = client.pipeline()
-            for field in fields:
-                pipe.hincrby(day_key, field, 1)
-            pipe.expire(day_key, CSP_RETENTION_DAYS * 86400)
-            pipe.execute()
-    except Exception as exc:
-        logger.warning("telemetry.csp write failed: %s", exc)
-    return Response(status_code=204)
+    reports = await _read_beacon(request, "violations")
+    cleaned = [_clean_csp_report(raw) for raw in reports[:MAX_CSP_REPORTS_PER_BEACON]]
+    return _count(
+        request,
+        [field for field in cleaned if field],
+        prefix=CSP_KEY_PREFIX,
+        per_minute=MAX_CSP_BEACONS_PER_MINUTE,
+        max_fields=MAX_CSP_FIELDS_PER_DAY,
+        keep_days=CSP_RETENTION_DAYS,
+    )
 
 
 def csp_violation_rows(days: int = 1) -> list[dict[str, Any]]:
-    client = get_cache().redis_client
-    if client is None:
-        return []
-    span = max(1, min(int(days), CSP_RETENTION_DAYS))
-    today = datetime.now(timezone.utc).date()
     merged: dict[str, int] = {}
-    for offset in range(span):
-        day = client.hgetall(f"{CSP_KEY_PREFIX}{today - timedelta(days=offset):%Y%m%d}") or {}
+    for day in _counted_days(CSP_KEY_PREFIX, max(1, min(int(days), CSP_RETENTION_DAYS))):
         for field, count in day.items():
             key = field.decode() if isinstance(field, bytes) else str(field)
             merged[key] = merged.get(key, 0) + int(count)

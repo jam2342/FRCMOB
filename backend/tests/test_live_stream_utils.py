@@ -2,11 +2,11 @@ import unittest
 
 from app.api.routes_matches import (
     _match_score,
-    _parse_webcast_date,
     _select_preferred_webcast_stream,
     _serialize_webcast_stream,
     _youtube_video_id,
 )
+from app.services.utils import parse_utc
 
 
 class LiveStreamHelpersTests(unittest.TestCase):
@@ -54,8 +54,8 @@ class LiveStreamHelpersTests(unittest.TestCase):
         assert newer is not None
         preferred = _select_preferred_webcast_stream(
             [
-                (older, _parse_webcast_date("2026-03-06")),
-                (newer, _parse_webcast_date("2026-03-08")),
+                (older, parse_utc("2026-03-06")),
+                (newer, parse_utc("2026-03-08")),
             ]
         )
         self.assertEqual(preferred, newer)

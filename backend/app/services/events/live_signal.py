@@ -14,7 +14,6 @@ import asyncio
 import hashlib
 import json
 import logging
-import re
 import resource
 from collections import Counter
 from contextlib import suppress
@@ -23,6 +22,7 @@ from typing import Any
 from starlette.websockets import WebSocket, WebSocketDisconnect
 
 from app.services.cache import get_cache
+from app.services.team_utils import EVENT_KEY_RE
 
 logger = logging.getLogger(__name__)
 
@@ -31,7 +31,6 @@ _VERSION_TTL_SEC = 6 * 3600
 _WATCHED_PREFIX = "live:watched:"
 # A watched event stays watched this long after its last socket checked in.
 _WATCHED_TTL_SEC = 30
-EVENT_KEY_RE = re.compile(r"^\d{4}[a-z0-9]{1,16}$")
 # Bounds on what anonymous sockets can cost: per worker, and events refreshed per tick.
 MAX_SOCKETS_PER_WORKER = 3000
 # One address can't take the whole budget; a page refused here keeps polling as usual.

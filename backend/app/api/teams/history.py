@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 
 from app.db import models
 from app.db.session import close_db_before_response, get_db
-from app.services.intel.helpers import _normalize_team_key
+from app.services.team_utils import db_team_key
 from app.services.ratings.constants import SEASON_BASELINES
 from app.services.seasons import SEASON_GAMES, current_season, is_frozen
 from app.services.simulation.forecast import finals_outcome
@@ -24,7 +24,7 @@ def get_team_rating_history(team_key: str, db: Session = Depends(get_db)) -> dic
     # routes_teams includes this router, so its helpers are imported when called.
     from app.api.routes_teams import _event_rating_rank_context
 
-    team_key = _normalize_team_key(team_key)
+    team_key = db_team_key(team_key)
     first_match = (
         db.query(models.Match.event_key, func.min(func.coalesce(models.Match.actual_time, models.Match.time)).label("start"))
         .group_by(models.Match.event_key)
@@ -57,7 +57,7 @@ def get_team_rating_history(team_key: str, db: Session = Depends(get_db)) -> dic
             "matches_here": played,
             "rank": rank.get("rank"),
             "field_size": rank.get("field_size"),
-            "won_event": bool(outcome and team_key in outcome[0]),
+            "won_event": bool(outcome and team_key.lower() in map(str.lower, outcome[0])),
         })
     current = current_season()
     seasons = [

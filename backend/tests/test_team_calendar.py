@@ -48,8 +48,8 @@ class TeamCalendarTests(DBTestCase):
         # TBA's predicted time wins over the published one, and the match lasts ten minutes.
         self.assertIn("DTSTART:20330518T034320Z", body)
         self.assertIn("DTEND:20330518T035320Z", body)
-        self.assertIn("SUMMARY:1 · Qual 2 · Red", body)
-        self.assertIn("SUMMARY:1 · Qual 1 · Blue", body)
+        self.assertIn("SUMMARY:1 · QM 2 · Red", body)
+        self.assertIn("SUMMARY:1 · QM 1 · Blue", body)
         # Commas are escaped in text values.
         self.assertIn("LOCATION:Lake Superior Regional\\, Duluth", body)
         unfolded = body.replace("\r\n ", "")

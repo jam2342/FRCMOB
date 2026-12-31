@@ -7,10 +7,11 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session, aliased
 
+from app.api.common import TEAM_PATTERN
 from app.db import models
 from app.db.session import close_db_before_response, get_db
-from app.services.intel.helpers import _normalize_team_key
-from app.services.utils import COMP_LEVEL_ORDER
+from app.services.team_utils import db_team_key
+from app.services.utils import match_sort_key
 
 router = APIRouter(tags=["teams"])
 
@@ -25,10 +26,10 @@ def _tally() -> dict[str, int]:
 @close_db_before_response
 def get_team_head_to_head(
     team_key: str,
-    other: str = Query(..., max_length=12, pattern=r"^(?i:frc)?\d{1,5}$"),
+    other: str = Query(..., max_length=12, pattern=TEAM_PATTERN),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
-    team_key, other_key = _normalize_team_key(team_key), _normalize_team_key(other)
+    team_key, other_key = db_team_key(team_key), db_team_key(other)
     if team_key == other_key:
         raise HTTPException(status_code=400, detail="Pick two different teams.")
     mine, theirs = aliased(models.MatchTeam), aliased(models.MatchTeam)
@@ -74,7 +75,7 @@ def get_team_head_to_head(
             "time": match.actual_time or match.time,
         })
     matches.sort(
-        key=lambda m: (m["time"] or 0, COMP_LEVEL_ORDER.get(str(m["comp_level"] or "qm").lower(), 9), m["match_key"]),
+        key=lambda m: (m["time"] or 0, match_sort_key(m["comp_level"], None, None), m["match_key"]),
         reverse=True,
     )
     return {

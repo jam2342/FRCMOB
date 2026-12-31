@@ -7,6 +7,7 @@ import math
 import re
 import threading
 import time
+from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import func, or_
@@ -17,6 +18,7 @@ from app.core.config import settings
 from app.core.security import require_write_access, sanitize_external_error
 from app.db import models
 from app.db.session import close_db_before_response, get_db
+from app.api.common import TEAM_PATTERN, event_or_404
 from app.api.schemas import SchedulePredictionsResponse
 from app.services.cache import get_cache
 from app.services.events.win_probability import (
@@ -28,7 +30,8 @@ from app.services.events.win_probability import (
 from app.services.ratings.win_correction import active as correction_active, corrected as corrected_win_prob
 from app.services.scoring.breakdown import _station_sort_key
 from app.services.season_config import CURRENT_SEASON_YEAR, PREVIOUS_SEASON_YEAR
-from app.services.utils import COMP_LEVEL_ORDER, _as_float
+from app.services.team_utils import EVENT_KEY_RE, region_label, typed_team_key, typed_team_keys
+from app.services.utils import _as_float, match_sort_key
 from app.tba.client import TBAClient
 
 router = APIRouter(prefix="/events", tags=["events"])
@@ -98,17 +101,9 @@ US_STATE_CODE_BY_NAME = {
 }
 
 def _region_label(state_prov: str | None, country: str | None) -> str:
-    normalized_country = (country or "").strip()
-    if normalized_country in {"USA", "Canada"}:
-        if state_prov and state_prov.strip():
-            code = state_prov.strip().upper()
-            if normalized_country == "USA" and code in US_STATE_NAME_BY_CODE:
-                return US_STATE_NAME_BY_CODE[code]
-            return state_prov.strip()
-        return normalized_country
-    if normalized_country:
-        return normalized_country
-    return "Unknown"
+    # The event search spells a US state out, so "Texas" finds what TBA files under "TX".
+    label = region_label(state_prov, country)
+    return US_STATE_NAME_BY_CODE.get(label.upper(), label) if (country or "").strip() == "USA" else label
 
 def _state_codes_for_query(query: str) -> set[str]:
     normalized = query.strip().lower()
@@ -958,9 +953,7 @@ def get_event_forecast(event_key: str, db: Session = Depends(get_db)) -> dict:
     # top 8, captaining, making an alliance and winning (simulation/forecast.py).
     from app.services.simulation.forecast import event_forecast
 
-    event_key = event_key.strip().lower()
-    if db.get(models.Event, event_key) is None:
-        raise HTTPException(status_code=404, detail=f"Event {event_key} not found")
+    event_key = event_or_404(db, event_key).event_key
     try:
         return event_forecast(db, event_key)
     except ValueError as exc:
@@ -979,11 +972,8 @@ def get_event_pick_values(
     # strong alliance at this event (ratings/pick_value.py).
     from app.services.ratings.pick_value import pick_values
 
-    event_key = event_key.strip().lower()
-    if db.get(models.Event, event_key) is None:
-        raise HTTPException(status_code=404, detail=f"Event {event_key} not found")
-    partners = [t.strip().lower() for t in teams.split(",") if t.strip()]
-    partners = [t if t.startswith("frc") else f"frc{t}" for t in partners][:2]
+    event_key = event_or_404(db, event_key).event_key
+    partners = typed_team_keys(teams)[:2]
     try:
         return pick_values(db, event_key, partners, limit=limit)
     except ValueError as exc:
@@ -994,7 +984,7 @@ def get_event_pick_values(
 @close_db_before_response
 def get_event_what_if(
     event_key: str,
-    team: str = Query(..., max_length=12, pattern=r"^(?i:frc)?\d{1,5}$"),
+    team: str = Query(..., max_length=12, pattern=TEAM_PATTERN),
     wins: str = Query(default="", max_length=600, description="Match keys this team wins, comma separated."),
     losses: str = Query(default="", max_length=600, description="Match keys this team loses, comma separated."),
     db: Session = Depends(get_db),
@@ -1002,11 +992,7 @@ def get_event_what_if(
     # Where a team would finish the quals if it won or lost the matches you choose.
     from app.services.simulation.forecast import what_if
 
-    event_key = event_key.strip().lower()
-    if db.get(models.Event, event_key) is None:
-        raise HTTPException(status_code=404, detail=f"Event {event_key} not found")
-    team_key = team.strip().lower()
-    team_key = team_key if team_key.startswith("frc") else f"frc{team_key}"
+    event_key = event_or_404(db, event_key).event_key
     forced: dict[str, str] = {}
     for raw, outcome in ((wins, "win"), (losses, "loss")):
         for key in raw.split(","):
@@ -1017,7 +1003,7 @@ def get_event_what_if(
                 raise HTTPException(status_code=400, detail=f"{key} is set as both a win and a loss.")
             forced[key] = outcome
     try:
-        return what_if(db, event_key, team_key, forced)
+        return what_if(db, event_key, typed_team_key(team), forced)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
@@ -1034,17 +1020,10 @@ def get_event_matchup(
     # A match that isn't on the schedule: any six teams here, predicted like a real one.
     from app.services.events.win_probability import custom_matchup
 
-    event_key = event_key.strip().lower()
-    if db.get(models.Event, event_key) is None:
-        raise HTTPException(status_code=404, detail=f"Event {event_key} not found")
-
-    def _keys(raw: str) -> list[str]:
-        keys = [t.strip().lower() for t in raw.split(",") if t.strip()]
-        # No trimming to three: a fourth team is an error custom_matchup reports, not one to drop.
-        return [t if t.startswith("frc") else f"frc{t}" for t in keys]
-
+    event_key = event_or_404(db, event_key).event_key
     try:
-        return custom_matchup(db, event_key, _keys(red), _keys(blue), playoff=playoff)
+        # Not trimmed to three: a fourth team is an error custom_matchup reports, not one to drop.
+        return custom_matchup(db, event_key, typed_team_keys(red), typed_team_keys(blue), playoff=playoff)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
@@ -1073,9 +1052,8 @@ def get_event_schedule_with_synergy(
     event_key: str,
     db: Session = Depends(get_db),
 ):
-    event = db.get(models.Event, event_key)
-    if event is None:
-        raise HTTPException(status_code=404, detail=f"Event {event_key} not found")
+    event = event_or_404(db, event_key)
+    event_key = event.event_key
 
     from app.services.seasons import live_model_allowed, season_info, season_of
 
@@ -1091,11 +1069,7 @@ def get_event_schedule_with_synergy(
         .all()
     )
     matches.sort(
-        key=lambda row: (
-            COMP_LEVEL_ORDER.get(row.comp_level, 99),
-            row.set_number,
-            row.match_number,
-        )
+        key=lambda row: match_sort_key(row.comp_level, row.set_number, row.match_number)
     )
 
     team_rows = (
@@ -1286,7 +1260,6 @@ def get_event_schedule_with_synergy(
         "matches": schedule_rows,
     }
 
-_TBA_EVENT_KEY_RE = re.compile(r"^\d{4}[a-z0-9]{1,16}$")
 
 
 def _tba_event_key_or_404(event_key: str) -> str:
@@ -1294,50 +1267,35 @@ def _tba_event_key_or_404(event_key: str) -> str:
     # but a well-formed key would steer that request (a "?" or "..") or just spend
     # TBA quota on a lookup that can't succeed.
     normalized = str(event_key or "").strip().lower()
-    if not _TBA_EVENT_KEY_RE.fullmatch(normalized) or not 1992 <= int(normalized[:4]) <= datetime.now().year + 1:
+    if not EVENT_KEY_RE.fullmatch(normalized) or not 1992 <= int(normalized[:4]) <= datetime.now().year + 1:
         raise HTTPException(status_code=404, detail="Unknown event.")
     return normalized
 
 
-@router.get("/{event_key}/rankings")
-def get_event_rankings(event_key: str):
+def _from_tba(event_key: str, what: str) -> tuple[str, Any]:
     event_key = _tba_event_key_or_404(event_key)
     tba = _get_tba_client_or_503()
     try:
-        payload = tba.event_rankings(event_key)
+        return event_key, getattr(tba, f"event_{what}")(event_key)
     except Exception as exc:
-        raise HTTPException(status_code=502, detail=f"Unable to fetch TBA rankings for {event_key}") from exc
-    return {
-        "ok": True,
-        "event_key": event_key,
-        "source": "tba",
-        "rankings": payload,
-    }
+        raise HTTPException(status_code=502, detail=f"Unable to fetch TBA {what} for {event_key}") from exc
+
+
+@router.get("/{event_key}/rankings")
+def get_event_rankings(event_key: str):
+    event_key, payload = _from_tba(event_key, "rankings")
+    return {"ok": True, "event_key": event_key, "source": "tba", "rankings": payload}
 
 
 @router.get("/{event_key}/predictions")
 def get_event_predictions(event_key: str):
-    event_key = _tba_event_key_or_404(event_key)
-    tba = _get_tba_client_or_503()
-    try:
-        payload = tba.event_predictions(event_key)
-    except Exception as exc:
-        raise HTTPException(status_code=502, detail=f"Unable to fetch TBA predictions for {event_key}") from exc
-    return {
-        "ok": True,
-        "event_key": event_key,
-        "source": "tba",
-        "predictions": payload,
-    }
+    event_key, payload = _from_tba(event_key, "predictions")
+    return {"ok": True, "event_key": event_key, "source": "tba", "predictions": payload}
+
 
 @router.get("/{event_key}/awards")
 def get_event_awards(event_key: str):
-    event_key = _tba_event_key_or_404(event_key)
-    tba = _get_tba_client_or_503()
-    try:
-        payload = tba.event_awards(event_key)
-    except Exception as exc:
-        raise HTTPException(status_code=502, detail=f"Unable to fetch TBA awards for {event_key}") from exc
+    event_key, payload = _from_tba(event_key, "awards")
     awards = payload if isinstance(payload, list) else []
     return {
         "ok": True,

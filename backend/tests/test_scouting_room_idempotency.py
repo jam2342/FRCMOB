@@ -4,6 +4,7 @@ import unittest
 from fastapi import HTTPException
 
 from sqlalchemy import create_engine
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
@@ -188,49 +189,9 @@ class ScoutingRoomIdempotencyTests(unittest.TestCase):
     def test_presence_never_promotes_anyone_to_owner(self):
         # Being first into an ownerless room used to make you its leader, which let
         # any teammate take over a room whose owner had left.
-        role = routes_scouting_rooms._resolve_room_role_with_presence(
+        role = routes_scouting_rooms._resolve_room_role(
             self.room,
             "ScoutB",
-            presence=[
-                {
-                    "scout_profile": "ScoutB",
-                    "connections": 1,
-                    "first_connected_at": "2026-03-05T00:40:00+00:00",
-                    "last_connected_at": "2026-03-05T01:00:00+00:00",
-                    "last_seen_at": "2026-03-05T01:03:00+00:00",
-                },
-                {
-                    "scout_profile": "ScoutC",
-                    "connections": 1,
-                    "first_connected_at": "2026-03-05T00:50:00+00:00",
-                    "last_connected_at": "2026-03-05T01:05:00+00:00",
-                    "last_seen_at": "2026-03-05T01:06:00+00:00",
-                },
-            ],
-            secondary_leader_profiles=[],
-        )
-        self.assertEqual(role, routes_scouting_rooms.ROOM_ROLE_EDITOR)
-
-    def test_resolve_room_role_with_presence_keeps_non_leader_as_editor(self):
-        role = routes_scouting_rooms._resolve_room_role_with_presence(
-            self.room,
-            "ScoutC",
-            presence=[
-                {
-                    "scout_profile": "ScoutB",
-                    "connections": 1,
-                    "first_connected_at": "2026-03-05T00:40:00+00:00",
-                    "last_connected_at": "2026-03-05T01:00:00+00:00",
-                    "last_seen_at": "2026-03-05T01:03:00+00:00",
-                },
-                {
-                    "scout_profile": "ScoutC",
-                    "connections": 1,
-                    "first_connected_at": "2026-03-05T00:50:00+00:00",
-                    "last_connected_at": "2026-03-05T01:05:00+00:00",
-                    "last_seen_at": "2026-03-05T01:06:00+00:00",
-                },
-            ],
             secondary_leader_profiles=[],
         )
         self.assertEqual(role, routes_scouting_rooms.ROOM_ROLE_EDITOR)
@@ -307,10 +268,9 @@ class ScoutingRoomIdempotencyTests(unittest.TestCase):
         # ...a workspace leader does.
         self.assertEqual(str(room.created_by or ""), "Owner Scout")
 
-        role = routes_scouting_rooms._resolve_room_role_with_presence(
+        role = routes_scouting_rooms._resolve_room_role(
             room,
             "Owner Scout",
-            presence=[],
             secondary_leader_profiles=[],
         )
         self.assertEqual(role, routes_scouting_rooms.ROOM_ROLE_OWNER)
@@ -336,55 +296,33 @@ class ScoutingRoomIdempotencyTests(unittest.TestCase):
             settings.enforce_admin_auth_for_writes = prior_enforce_admin
             settings.admin_api_key = prior_admin_key
 
-    def test_missing_room_leaders_table_error_detection(self):
-        self.assertTrue(
-            routes_scouting_rooms._is_missing_room_leaders_table_error(
-                Exception('relation "scouting_room_leaders" does not exist')
-            )
-        )
-        self.assertTrue(
-            routes_scouting_rooms._is_missing_room_leaders_table_error(
-                Exception("no such table: scouting_room_leaders")
-            )
-        )
-        self.assertFalse(
-            routes_scouting_rooms._is_missing_room_leaders_table_error(
-                Exception("relation \"some_other_table\" does not exist")
-            )
-        )
+    def test_a_table_fault_is_found_by_code_or_words_and_only_for_the_table_it_names(self):
+        tables = ("scouting_rooms", "scouting_room_leaders", "scouting_room_assignments")
+        for fault, (codes, markers) in routes_scouting_rooms._TABLE_FAULTS.items():
+            errors = [(code, f'something about "{table}"', table) for code in codes for table in tables]
+            errors += [(None, f'{marker.upper()}: "{table}"', table) for marker in markers for table in tables]
+            for code, message, broken in errors:
+                exc = Exception(message)
+                exc.sqlstate = code
+                for asked in tables:
+                    with self.subTest(fault=fault, code=code, broken=broken, asked=asked):
+                        self.assertEqual(
+                            routes_scouting_rooms._table_fault(exc, asked), fault if asked == broken else None
+                        )
 
-    def test_missing_table_error_with_sqlstate_is_scoped_to_requested_table(self):
-        class _Orig:
-            pgcode = "42P01"
+    def test_an_unusable_table_is_a_503_naming_the_migration_and_other_errors_pass_through(self):
+        def _fail(message):
+            with routes_scouting_rooms._needs_table(self.db, "scouting_room_leaders"):
+                raise OperationalError("SELECT 1", {}, Exception(message))
 
-            def __str__(self) -> str:
-                return 'relation "some_other_table" does not exist'
-
-        scoped_exc = Exception("wrapped")
-        setattr(scoped_exc, "orig", _Orig())
-        self.assertFalse(
-            routes_scouting_rooms._is_missing_table_error(scoped_exc, "scouting_room_leaders")
-        )
-        self.assertTrue(
-            routes_scouting_rooms._is_missing_table_error(scoped_exc)
-        )
-
-    def test_table_privilege_error_detection_handles_postgres_message(self):
-        self.assertTrue(
-            routes_scouting_rooms._is_table_privilege_error(
-                Exception('permission denied for table "scouting_room_assignments"'),
-                "scouting_room_assignments",
-            )
-        )
-
-    def test_missing_room_table_is_reported_not_created(self):
         with self.assertLogs("app.api.routes_scouting_rooms", level="ERROR") as logs:
-            routes_scouting_rooms._report_missing_room_table(
-                self.db,
-                "scouting_room_leaders",
-                Exception("missing table"),
-            )
+            with self.assertRaises(HTTPException) as caught:
+                _fail("no such table: scouting_room_leaders")
+        self.assertEqual(caught.exception.status_code, 503)
+        self.assertIn("20260305_0006_scouting_room_leaders", caught.exception.detail)
         self.assertIn("alembic upgrade head", logs.output[0])
+        with self.assertRaises(OperationalError):
+            _fail("database is locked")
 
     def test_room_access_token_handles_malformed_secret_bytes(self):
         prior_admin_key = str(settings.admin_api_key or "")

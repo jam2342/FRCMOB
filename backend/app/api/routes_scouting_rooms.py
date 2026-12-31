@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import asyncio
-from contextlib import suppress
+from contextlib import contextmanager, suppress
 from functools import partial
 from datetime import datetime, timezone
 import logging
@@ -13,9 +13,10 @@ import anyio
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, WebSocket, WebSocketDisconnect
 from pydantic import BaseModel, Field
 from sqlalchemy import select
-from sqlalchemy.exc import DatabaseError, IntegrityError, OperationalError, ProgrammingError
+from sqlalchemy.exc import DatabaseError, IntegrityError
 from sqlalchemy.orm import Session
 
+from app.api.common import event_or_404
 from app.core.config import settings
 from app.core.security import (
     ROOM_ACCESS_HEADER,
@@ -36,8 +37,9 @@ from app.services.scouting_rooms.team import (
 )
 from app.services.scouting_rooms.bus import scouting_room_bus
 from app.services.scouting_rooms.note_tags import SCOUT_NOTE_TAG_SET
-from app.services.scouting_rooms.realtime import _parse_iso_dt, scouting_room_hub
-from app.services.utils import pg_sqlstate_code as _pg_sqlstate_shared
+from app.services.scouting_rooms.realtime import scouting_room_hub
+from app.services.team_utils import stored_team_key
+from app.services.utils import _as_float, parse_utc, pg_sqlstate_code, transfer_quota_exceeded
 from app.services.workspace_limits import guard_room_entry_storage
 from app.services.workspaces import (
     WORKSPACE_REVOKED_DETAIL,
@@ -61,96 +63,56 @@ _ROOM_MEMBERSHIP_RECHECK_SEC = 30.0
 # stored; the tag is saved with the report. A scout taps a handful a match: this many per
 # minute per socket is generous, and stops one socket flooding the room.
 _LIVE_FLAGS_PER_MINUTE = 20
-_LIVE_FLAG_TEAM_RE = re.compile(r"^frc\d{1,5}$")
 _LIVE_FLAG_MATCH_RE = re.compile(r"^[0-9]{4}[a-z0-9]{1,32}_[a-z0-9]{1,16}$")
 
-def _pg_sqlstate(exc: Exception) -> str | None:
-    return _pg_sqlstate_shared(exc)
+# The ways a table can be unusable: Postgres says so with a code, SQLite only in words.
+_TABLE_FAULTS = {
+    "missing": ({"42P01"}, ("no such table", "does not exist")),
+    "privilege": ({"42501"}, ("permission denied", "insufficient privilege")),
+    "schema": ({"42703", "42804"}, ("undefined column", "no such column", "datatype mismatch")),
+}
+# What a scout is told, and the migration that brings the table.
+_ROOM_TABLES = {
+    "scouting_rooms": ("Scouting rooms are", "20260219_0002_scouting_rooms"),
+    "scouting_room_leaders": ("Secondary leader updates are", "20260305_0006_scouting_room_leaders"),
+}
 
-def _exc_message_lower(exc: Exception) -> str:
-    candidate = getattr(exc, "orig", None) or exc
-    return str(candidate).strip().lower()
+def _table_fault(exc: Exception, table: str) -> str | None:
+    message = str(getattr(exc, "orig", None) or exc).strip().lower()
+    if table not in message:
+        return None
+    code = pg_sqlstate_code(exc)
+    for fault, (codes, _markers) in _TABLE_FAULTS.items():
+        if code in codes:
+            return fault
+    return next((fault for fault, (_codes, markers) in _TABLE_FAULTS.items() if any(m in message for m in markers)), None)
 
-def _contains_any_table(message_lower: str, table_names: tuple[str, ...]) -> bool:
-    if not table_names:
-        return True
-    return any(str(name or "").strip().lower() in message_lower for name in table_names)
-
-def _is_missing_table_error(exc: Exception, *_table_names: str) -> bool:
-    # 42P01 = undefined_table
-    message_lower = _exc_message_lower(exc)
-    if _pg_sqlstate(exc) == "42P01":
-        if not _table_names:
-            return True
-        return _contains_any_table(message_lower, tuple(_table_names))
-    missing_markers = (
-        "no such table",
-        "does not exist",
-    )
-    if not any(marker in message_lower for marker in missing_markers):
+def _table_unusable(db: Session, exc: Exception, table: str) -> bool:
+    fault = _table_fault(exc, table)
+    if fault is None:
         return False
-    return _contains_any_table(message_lower, tuple(_table_names))
-
-def _is_table_privilege_error(exc: Exception, *_table_names: str) -> bool:
-    # 42501 = insufficient_privilege
-    message_lower = _exc_message_lower(exc)
-    if _pg_sqlstate(exc) == "42501":
-        if not _table_names:
-            return True
-        return _contains_any_table(message_lower, tuple(_table_names))
-    privilege_markers = (
-        "permission denied",
-        "insufficient privilege",
-        "insufficient privileges",
-    )
-    if not any(marker in message_lower for marker in privilege_markers):
-        return False
-    return _contains_any_table(message_lower, tuple(_table_names))
-
-def _is_table_schema_error(exc: Exception, *_table_names: str) -> bool:
-    # 42703 = undefined_column, 42804 = datatype_mismatch
-    message_lower = _exc_message_lower(exc)
-    if _pg_sqlstate(exc) in {"42703", "42804"}:
-        if not _table_names:
-            return True
-        return _contains_any_table(message_lower, tuple(_table_names))
-    schema_markers = (
-        "undefined column",
-        "no such column",
-        "datatype mismatch",
-    )
-    if not any(marker in message_lower for marker in schema_markers):
-        return False
-    return _contains_any_table(message_lower, tuple(_table_names))
-
-def _is_table_unavailable_error(exc: Exception, *table_names: str) -> bool:
-    return (
-        _is_missing_table_error(exc, *table_names)
-        or _is_table_privilege_error(exc, *table_names)
-        or _is_table_schema_error(exc, *table_names)
-    )
-
-def _is_missing_room_leaders_table_error(exc: Exception) -> bool:
-    return _is_table_unavailable_error(exc, "scouting_room_leaders")
-
-def _report_missing_room_table(db: Session, table_name: str, trigger_exc: Exception) -> None:
     # Tables are never created at runtime (that hid migration gaps); say how to
     # fix it and let the caller degrade (empty list / 503).
-    logger.error(
-        "Scouting-room table '%s' is missing. "
-        "Run `alembic upgrade head` to apply migrations. (trigger=%s)",
-        table_name,
-        trigger_exc,
-    )
+    logger.error("Scouting-room table '%s' is unusable (%s). Run `alembic upgrade head` to apply migrations. (trigger=%s)", table, fault, exc)
     with suppress(Exception):
         db.rollback()
+    return True
 
-def _is_database_transfer_quota_error(exc: Exception) -> bool:
-    # Neon surfaces the quota breach as a connection-time message, not a SQLSTATE.
-    return "data transfer quota" in str(exc).lower()
+@contextmanager
+def _needs_table(db: Session, table: str):
+    try:
+        yield
+    except DatabaseError as exc:
+        if not _table_unusable(db, exc, table):
+            raise
+        what, migration = _ROOM_TABLES[table]
+        raise HTTPException(
+            status_code=503,
+            detail=f"{what} temporarily unavailable. Apply database migration {migration} and ensure DB privileges for {table}.",
+        ) from exc
 
 def _database_unavailable_detail(default_detail: str, exc: Exception) -> str:
-    if _is_database_transfer_quota_error(exc):
+    if transfer_quota_exceeded(exc):
         return (
             "Scouting room creation is temporarily unavailable: Neon data transfer quota exceeded. "
             "Upgrade/reset Neon quota, then retry."
@@ -213,21 +175,6 @@ def _room_access_allows_actor(payload: dict[str, Any] | None, actor: WorkspaceAc
         )
     )
 
-
-def _float_or_none(value: Any) -> float | None:
-    if isinstance(value, bool):
-        return None
-    if isinstance(value, (int, float)):
-        return float(value)
-    if isinstance(value, str):
-        raw = value.strip()
-        if not raw:
-            return None
-        try:
-            return float(raw)
-        except ValueError:
-            return None
-    return None
 
 def _room_ws_path(room_key: str) -> str:
     return f"/scouting/rooms/{room_key}/ws"
@@ -383,9 +330,9 @@ def _serialize_room(
     return payload
 
 def _leader_presence_rank_key(member: dict[str, Any]) -> tuple[float, float, float, str]:
-    first_connected = _parse_iso_dt(member.get("first_connected_at"))
-    last_connected = _parse_iso_dt(member.get("last_connected_at"))
-    last_seen = _parse_iso_dt(member.get("last_seen_at"))
+    first_connected = parse_utc(member.get("first_connected_at"))
+    last_connected = parse_utc(member.get("last_connected_at"))
+    last_seen = parse_utc(member.get("last_seen_at"))
     # Prefer longest-present members first so leadership handoff after disconnect
     # goes to the next oldest active member in the room.
     first_connected_ts = first_connected.timestamp() if isinstance(first_connected, datetime) else float("inf")
@@ -525,10 +472,8 @@ def _load_room_assignments(
             .limit(max(1, min(int(limit), 3000)))
             .all()
         )
-    except (ProgrammingError, OperationalError, DatabaseError) as exc:
-        if _is_missing_table_error(exc, "scouting_room_assignments"):
-            _report_missing_room_table(db, "scouting_room_assignments", exc)
-        if _is_table_unavailable_error(exc, "scouting_room_assignments"):
+    except DatabaseError as exc:
+        if _table_unusable(db, exc, "scouting_room_assignments"):
             return []
         raise
 
@@ -562,10 +507,8 @@ def _load_room_secondary_leader_rows(
             .limit(max(1, min(int(limit), 1000)))
             .all()
         )
-    except (ProgrammingError, OperationalError, DatabaseError) as exc:
-        if _is_missing_table_error(exc, "scouting_room_leaders"):
-            _report_missing_room_table(db, "scouting_room_leaders", exc)
-        if _is_missing_room_leaders_table_error(exc):
+    except DatabaseError as exc:
+        if _table_unusable(db, exc, "scouting_room_leaders"):
             return []
         raise
 
@@ -611,7 +554,7 @@ def _upsert_room_secondary_leader(
     if not normalized_added_by:
         raise HTTPException(status_code=400, detail="Actor scout_profile is required for room leader updates.")
 
-    try:
+    with _needs_table(db, "scouting_room_leaders"):
         row = (
             db.query(models.ScoutingRoomLeader)
             .filter(
@@ -620,19 +563,6 @@ def _upsert_room_secondary_leader(
             )
             .first()
         )
-    except (ProgrammingError, OperationalError, DatabaseError) as exc:
-        if _is_missing_table_error(exc, "scouting_room_leaders"):
-            _report_missing_room_table(db, "scouting_room_leaders", exc)
-        if _is_missing_room_leaders_table_error(exc):
-            raise HTTPException(
-                status_code=503,
-                detail=(
-                    "Secondary leader updates are temporarily unavailable. "
-                    "Apply database migration 20260305_0006_scouting_room_leaders "
-                    "and ensure DB privileges for scouting_room_leaders."
-                ),
-            ) from exc
-        raise
     now = datetime.now(timezone.utc)
     created = False
     if row is None:
@@ -657,27 +587,13 @@ def _upsert_room_secondary_leader(
 
     _touch_room_activity(db, room, commit=False)
     db.add(room)
-    try:
+    with _needs_table(db, "scouting_room_leaders"):
         if commit:
             db.commit()
             db.refresh(row)
             db.refresh(room)
         else:
             db.flush()
-    except (ProgrammingError, OperationalError, DatabaseError) as exc:
-        if _is_missing_table_error(exc, "scouting_room_leaders"):
-            _report_missing_room_table(db, "scouting_room_leaders", exc)
-        if _is_missing_room_leaders_table_error(exc):
-            db.rollback()
-            raise HTTPException(
-                status_code=503,
-                detail=(
-                    "Secondary leader updates are temporarily unavailable. "
-                    "Apply database migration 20260305_0006_scouting_room_leaders "
-                    "and ensure DB privileges for scouting_room_leaders."
-                ),
-            ) from exc
-        raise
     return row, created
 
 def _remove_room_secondary_leader(
@@ -690,7 +606,7 @@ def _remove_room_secondary_leader(
     normalized_lookup = _normalize_scout_profile_lookup(scout_profile)
     if not normalized_lookup:
         return False
-    try:
+    with _needs_table(db, "scouting_room_leaders"):
         row = (
             db.query(models.ScoutingRoomLeader)
             .filter(
@@ -699,44 +615,17 @@ def _remove_room_secondary_leader(
             )
             .first()
         )
-    except (ProgrammingError, OperationalError, DatabaseError) as exc:
-        if _is_missing_table_error(exc, "scouting_room_leaders"):
-            _report_missing_room_table(db, "scouting_room_leaders", exc)
-        if _is_missing_room_leaders_table_error(exc):
-            raise HTTPException(
-                status_code=503,
-                detail=(
-                    "Secondary leader updates are temporarily unavailable. "
-                    "Apply database migration 20260305_0006_scouting_room_leaders "
-                    "and ensure DB privileges for scouting_room_leaders."
-                ),
-            ) from exc
-        raise
     if row is None:
         return False
     db.delete(row)
     _touch_room_activity(db, room, commit=False)
     db.add(room)
-    try:
+    with _needs_table(db, "scouting_room_leaders"):
         if commit:
             db.commit()
             db.refresh(room)
         else:
             db.flush()
-    except (ProgrammingError, OperationalError, DatabaseError) as exc:
-        if _is_missing_table_error(exc, "scouting_room_leaders"):
-            _report_missing_room_table(db, "scouting_room_leaders", exc)
-        if _is_missing_room_leaders_table_error(exc):
-            db.rollback()
-            raise HTTPException(
-                status_code=503,
-                detail=(
-                    "Secondary leader updates are temporarily unavailable. "
-                    "Apply database migration 20260305_0006_scouting_room_leaders "
-                    "and ensure DB privileges for scouting_room_leaders."
-                ),
-            ) from exc
-        raise
     return True
 
 def _touch_room_activity(db: Session, room: models.ScoutingRoom, *, commit: bool = True) -> None:
@@ -746,36 +635,13 @@ def _touch_room_activity(db: Session, room: models.ScoutingRoom, *, commit: bool
     db.add(room)
     if not commit:
         return
-    try:
+    with _needs_table(db, "scouting_rooms"):
         db.commit()
         db.refresh(room)
-    except (ProgrammingError, OperationalError, DatabaseError) as exc:
-        if _is_table_unavailable_error(exc, "scouting_rooms"):
-            db.rollback()
-            raise HTTPException(
-                status_code=503,
-                detail=(
-                    "Scouting rooms are temporarily unavailable. "
-                    "Apply database migration 20260219_0002_scouting_rooms "
-                    "and ensure DB privileges for scouting_rooms."
-                ),
-            ) from exc
-        raise
 
 def _load_room_or_404(db: Session, room_key: str, workspace_id: int) -> models.ScoutingRoom:
-    try:
+    with _needs_table(db, "scouting_rooms"):
         room = db.get(models.ScoutingRoom, room_key)
-    except (ProgrammingError, OperationalError, DatabaseError) as exc:
-        if _is_table_unavailable_error(exc, "scouting_rooms"):
-            raise HTTPException(
-                status_code=503,
-                detail=(
-                    "Scouting rooms are temporarily unavailable. "
-                    "Apply database migration 20260219_0002_scouting_rooms "
-                    "and ensure DB privileges for scouting_rooms."
-                ),
-            ) from exc
-        raise
     # Rooms belong to one team workspace; to everyone else they don't exist.
     if room is None or room.workspace_id != workspace_id:
         raise HTTPException(status_code=404, detail=f"Scouting room {room_key} not found")
@@ -790,8 +656,8 @@ def _load_room_entries(db: Session, room_key: str, *, limit: int) -> list[models
             .limit(max(1, min(int(limit), 500)))
             .all()
         )
-    except (ProgrammingError, OperationalError, DatabaseError) as exc:
-        if _is_table_unavailable_error(exc, "scouting_room_entries"):
+    except DatabaseError as exc:
+        if _table_unusable(db, exc, "scouting_room_entries"):
             return []
         raise
 
@@ -805,7 +671,7 @@ def _upsert_room(
     workspace_id: int,
     can_claim_owner: bool = False,
 ) -> models.ScoutingRoom:
-    try:
+    with _needs_table(db, "scouting_rooms"):
         normalized_created_by = _normalize_scout_profile(created_by)
         if event_key and db.get(models.Event, event_key) is None:
             event_key = None
@@ -853,17 +719,6 @@ def _upsert_room(
             db.commit()
             db.refresh(room)
         return room
-    except (ProgrammingError, OperationalError, DatabaseError) as exc:
-        if _is_table_unavailable_error(exc, "scouting_rooms"):
-            raise HTTPException(
-                status_code=503,
-                detail=(
-                    "Scouting rooms are temporarily unavailable. "
-                    "Apply database migration 20260219_0002_scouting_rooms "
-                    "and ensure DB privileges for scouting_rooms."
-                ),
-            ) from exc
-        raise
 
 def _sync_room_metadata_for_join(
     db: Session,
@@ -906,6 +761,9 @@ def _sync_room_metadata_for_join(
             db.flush()
     return room
 
+# Ownership is explicit: the room's creator, its secondary leaders, or a workspace leader.
+# Being present in an ownerless room grants nothing: "first one in leads" let any teammate
+# take over a room whose owner had left or been removed.
 def _resolve_room_role(
     room: models.ScoutingRoom,
     scout_profile: str,
@@ -931,26 +789,6 @@ def _resolve_room_role(
             return ROOM_ROLE_OWNER
     return ROOM_ROLE_EDITOR
 
-def _resolve_room_role_with_presence(
-    room: models.ScoutingRoom,
-    scout_profile: str,
-    *,
-    presence: list[dict[str, Any]] | None = None,
-    secondary_leader_profiles: list[str] | None = None,
-    workspace_leader: bool = False,
-) -> str:
-    resolved = _resolve_room_role(
-        room,
-        scout_profile,
-        secondary_leader_profiles=secondary_leader_profiles,
-        workspace_leader=workspace_leader,
-    )
-    # Being present in an ownerless room grants nothing: every room belongs to a
-    # workspace whose leaders own it, and "first one in leads" let any teammate
-    # take over a room whose owner had left or been removed.
-    del presence
-    return resolved
-
 def _current_actor(db: Session, actor: WorkspaceActor) -> WorkspaceActor:
     # Room actions can await presence calls after the actor was loaded; re-read the
     # member so a removal or demotion in between takes effect before rights are used.
@@ -959,23 +797,41 @@ def _current_actor(db: Session, actor: WorkspaceActor) -> WorkspaceActor:
         raise HTTPException(status_code=401, detail=WORKSPACE_REVOKED_DETAIL)
     return actor
 
-def _resolve_room_action_actor_role(
-    room: models.ScoutingRoom,
-    actor_profile: str,
-    *,
-    secondary_leader_profiles: list[str] | None = None,
-    fallback_context: str = "room action",
-    workspace_leader: bool = False,
-) -> str:
-    # Ownership is explicit: the room's creator, its secondary leaders, or a
-    # workspace leader. Presence never grants rights (see _resolve_room_role_with_presence).
-    del fallback_context
-    return _resolve_room_role(
-        room,
-        actor_profile,
-        secondary_leader_profiles=secondary_leader_profiles,
-        workspace_leader=workspace_leader,
+def _open_room(db: Session, request: Request, room_key: str) -> tuple[WorkspaceActor, str, models.ScoutingRoom]:
+    actor = require_workspace_actor(request, db)
+    normalized = _normalize_room_key(room_key)
+    if not normalized:
+        raise HTTPException(status_code=400, detail="Invalid room key")
+    return actor, normalized, _load_room_or_404(db, normalized, actor.workspace_id)
+
+def _require_room_token(request: Request, actor: WorkspaceActor, room_key: str, action: str) -> None:
+    payload = parse_room_access_token(str(request.headers.get(ROOM_ACCESS_HEADER) or "").strip())
+    if not _room_access_allows_actor(payload, actor, room_key=room_key):
+        raise HTTPException(
+            status_code=403,
+            detail=f"{action} requires a valid {ROOM_ACCESS_HEADER} token bound to your membership. Join the room again.",
+        )
+
+def _require_room_owner(
+    db: Session, room: models.ScoutingRoom, actor: WorkspaceActor, action: str, denied: str,
+) -> tuple[WorkspaceActor, str, list[str]]:
+    actor_profile = _member_scout_profile(actor)
+    if not actor_profile:
+        raise HTTPException(status_code=403, detail=f"{action} requires a bound scout profile.")
+    secondary_leaders = _load_room_secondary_leader_profiles(db, room.room_key)
+    actor = _current_actor(db, actor)
+    role = _resolve_room_role(
+        room, actor_profile, secondary_leader_profiles=secondary_leaders, workspace_leader=actor.is_leader,
     )
+    if role != ROOM_ROLE_OWNER:
+        raise HTTPException(status_code=403, detail=f"Only room leaders can {denied}.")
+    return actor, actor_profile, secondary_leaders
+
+def _required_target(raw: str | None) -> str:
+    target = _normalize_scout_profile(raw)
+    if not target:
+        raise HTTPException(status_code=400, detail="Target scout_profile is required.")
+    return target
 
 def _entry_metric(payload: dict[str, Any], *path: str) -> float | None:
     value: Any = payload
@@ -983,7 +839,7 @@ def _entry_metric(payload: dict[str, Any], *path: str) -> float | None:
         if not isinstance(value, dict):
             return None
         value = value.get(key)
-    return _float_or_none(value)
+    return _as_float(value)
 
 def _persist_room_entry(
     db: Session,
@@ -1018,8 +874,8 @@ def _persist_room_entry(
             # A retry carries the same saved_at_ms and changes nothing. The same scout
             # re-saving that report later (correcting it) replaces it, so teammates
             # see the correction instead of the first version forever.
-            previous_saved = _float_or_none((existing.payload or {}).get("saved_at_ms")) or 0.0
-            incoming_saved = _float_or_none(entry_payload.get("saved_at_ms")) or 0.0
+            previous_saved = _as_float((existing.payload or {}).get("saved_at_ms")) or 0.0
+            incoming_saved = _as_float(entry_payload.get("saved_at_ms")) or 0.0
             if incoming_saved <= previous_saved:
                 return existing, False
             payload = {**dict(entry_payload), "id": (existing.payload or {}).get("id") or normalized_client_id}
@@ -1078,23 +934,12 @@ def _persist_room_entry(
     return row, True
 
 def _generate_room_key(db: Session) -> str:
-    try:
+    with _needs_table(db, "scouting_rooms"):
         for _ in range(8):
             candidate = f"room-{secrets.token_hex(3)}"
             if db.get(models.ScoutingRoom, candidate) is None:
                 return candidate
         return f"room-{secrets.token_hex(4)}"
-    except (ProgrammingError, OperationalError, DatabaseError) as exc:
-        if _is_table_unavailable_error(exc, "scouting_rooms"):
-            raise HTTPException(
-                status_code=503,
-                detail=(
-                    "Scouting rooms are temporarily unavailable. "
-                    "Apply database migration 20260219_0002_scouting_rooms "
-                    "and ensure DB privileges for scouting_rooms."
-                ),
-            ) from exc
-        raise
 
 async def _disconnect_profile_in_room(room_key: str, profile: str) -> None:
     with suppress(Exception):
@@ -1249,9 +1094,7 @@ def create_or_join_team_room(
 ):
     require_write_access("Joining your team's scouting room")
     actor = require_workspace_writer(http_request, db)
-    event_key = _normalize_event_key(request.event_key)
-    if not event_key or db.get(models.Event, event_key) is None:
-        raise HTTPException(status_code=404, detail="Event not found.")
+    event_key = event_or_404(db, request.event_key).event_key
     created = False
     try:
         room = load_team_room(db, actor.workspace_id, event_key)
@@ -1342,19 +1185,8 @@ def create_or_join_room(
     create_if_missing = bool(request.create_if_missing)
 
     try:
-        if not requested_room_key:
-            room_key = _generate_room_key(db)
-            room = _upsert_room(
-                db,
-                room_key=room_key,
-                event_key=event_key,
-                title=request.title,
-                created_by=scout_profile,
-                workspace_id=actor.workspace_id,
-                can_claim_owner=actor.is_leader,
-            )
-        elif create_if_missing:
-            room_key = requested_room_key
+        room_key = requested_room_key or _generate_room_key(db)
+        if create_if_missing or not requested_room_key:
             room = _upsert_room(
                 db,
                 room_key=room_key,
@@ -1365,7 +1197,6 @@ def create_or_join_room(
                 can_claim_owner=actor.is_leader,
             )
         else:
-            room_key = requested_room_key
             room = _load_room_or_404(db, room_key, actor.workspace_id)
             room = _sync_room_metadata_for_join(
                 db,
@@ -1382,7 +1213,7 @@ def create_or_join_room(
         secondary_leaders = _load_room_secondary_leader_profiles(db, room_key)
     except HTTPException:
         raise
-    except (ProgrammingError, OperationalError, DatabaseError, IntegrityError) as exc:
+    except DatabaseError as exc:
         raise HTTPException(
             status_code=503,
             detail=_database_unavailable_detail(
@@ -1403,10 +1234,9 @@ def create_or_join_room(
         context="create or join room",
         fallback_presence=presence,
     )
-    room_role = _resolve_room_role_with_presence(
+    room_role = _resolve_room_role(
         room,
         scout_profile,
-        presence=presence,
         secondary_leader_profiles=secondary_leaders,
         workspace_leader=actor.is_leader,
     )
@@ -1420,11 +1250,11 @@ def create_or_join_room(
     assignments: list[models.ScoutingRoomAssignment] = []
     try:
         rows = _load_room_entries(db, room_key, limit=200)
-    except (ProgrammingError, OperationalError, DatabaseError, IntegrityError):
+    except DatabaseError:
         rows = []
     try:
         assignments = _load_room_assignments(db, room_key, event_key=room.event_key, limit=1500)
-    except (ProgrammingError, OperationalError, DatabaseError, IntegrityError):
+    except DatabaseError:
         assignments = []
 
     return {
@@ -1460,16 +1290,11 @@ def get_room_state(
     presence_heartbeat: bool = Query(default=False),
     db: Session = Depends(get_db),
 ):
-    actor = require_workspace_actor(http_request, db)
-    normalized = _normalize_room_key(room_key)
-    if not normalized:
-        raise HTTPException(status_code=400, detail="Invalid room key")
-
-    room = _load_room_or_404(db, normalized, actor.workspace_id)
+    actor, normalized, room = _open_room(db, http_request, room_key)
     presence = _on_loop(_safe_presence_snapshot, normalized, context="get room state")
     try:
         secondary_leaders = _load_room_secondary_leader_profiles(db, normalized)
-    except (ProgrammingError, OperationalError, DatabaseError, IntegrityError) as exc:
+    except DatabaseError as exc:
         logger.warning(
             "Failed to load scouting room secondary leaders for %s: %s",
             normalized,
@@ -1506,17 +1331,16 @@ def get_room_state(
             try:
                 _touch_room_activity(db, room, commit=True)
                 room = _load_room_or_404(db, normalized, actor.workspace_id)
-            except (ProgrammingError, OperationalError, DatabaseError, IntegrityError):
+            except DatabaseError:
                 # Issuing a room access token should not fail solely because activity-touch writes are unavailable.
                 room = _load_room_or_404(db, normalized, actor.workspace_id)
             try:
                 secondary_leaders = _load_room_secondary_leader_profiles(db, normalized)
-            except (ProgrammingError, OperationalError, DatabaseError, IntegrityError):
+            except DatabaseError:
                 secondary_leaders = []
-            room_role = _resolve_room_role_with_presence(
+            room_role = _resolve_room_role(
                 room,
                 normalized_profile,
-                presence=presence,
                 secondary_leader_profiles=secondary_leaders,
                 workspace_leader=actor.is_leader,
             )
@@ -1546,10 +1370,9 @@ def get_room_state(
             # Degrade gracefully: caller can still read room state and continue with
             # stored room access token if available.
             try:
-                room_role = _resolve_room_role_with_presence(
+                room_role = _resolve_room_role(
                     room,
                     normalized_profile,
-                    presence=presence,
                     secondary_leader_profiles=secondary_leaders,
                     workspace_leader=actor.is_leader,
                 )
@@ -1560,7 +1383,7 @@ def get_room_state(
     # Load history/assignments after optional activity touch so ORM row state remains valid.
     try:
         rows = _load_room_entries(db, normalized, limit=history_limit)
-    except (ProgrammingError, OperationalError, DatabaseError, IntegrityError) as exc:
+    except DatabaseError as exc:
         logger.warning(
             "Failed to load scouting room entries for %s: %s",
             normalized,
@@ -1569,7 +1392,7 @@ def get_room_state(
         rows = []
     try:
         assignments = _load_room_assignments(db, normalized, event_key=room.event_key, limit=1500)
-    except (ProgrammingError, OperationalError, DatabaseError, IntegrityError) as exc:
+    except DatabaseError as exc:
         logger.warning(
             "Failed to load scouting room assignments for %s: %s",
             normalized,
@@ -1604,18 +1427,39 @@ def get_room_entries(
     history_limit: int = Query(default=200, ge=1, le=500),
     db: Session = Depends(get_db),
 ):
-    actor = require_workspace_actor(http_request, db)
-    normalized = _normalize_room_key(room_key)
-    if not normalized:
-        raise HTTPException(status_code=400, detail="Invalid room key")
-
-    _load_room_or_404(db, normalized, actor.workspace_id)
+    _actor, normalized, _room = _open_room(db, http_request, room_key)
     rows = _load_room_entries(db, normalized, limit=history_limit)
     return {
         "ok": True,
         "room_key": normalized,
         "count": len(rows),
         "entries": [_serialize_entry(row) for row in rows],
+    }
+
+def _leaders_changed(db: Session, room_key: str, actor_profile: str, target_profile: str, action: str | None) -> dict[str, Any]:
+    # `action` is None when nothing changed: the room isn't told, only who's here is refreshed.
+    secondary_leaders = _load_room_secondary_leader_profiles(db, room_key)
+    presence = _on_loop(_safe_presence_snapshot, room_key, context="leader update broadcast")
+    if action:
+        _on_loop(
+            _broadcast_room_message,
+            room_key,
+            {
+                "type": "secondary_leaders_updated",
+                "room_key": room_key,
+                "secondary_leader_scout_profiles": secondary_leaders,
+                "action": action,
+                "target_scout_profile": target_profile,
+                "updated_by": actor_profile,
+                "server_time": datetime.now(timezone.utc).isoformat(),
+            },
+        )
+    _on_loop(_broadcast_presence_message, room_key, presence)
+    return {
+        "ok": True,
+        "room_key": room_key,
+        "target_scout_profile": target_profile,
+        "secondary_leader_scout_profiles": secondary_leaders,
     }
 
 @router.post("/{room_key}/leaders")
@@ -1627,38 +1471,11 @@ def add_room_secondary_leader(
 ):
     require_write_access("Scouting room leader promote")
 
-    actor = require_workspace_actor(http_request, db)
-    normalized = _normalize_room_key(room_key)
-    if not normalized:
-        raise HTTPException(status_code=400, detail="Invalid room key")
-    room = _load_room_or_404(db, normalized, actor.workspace_id)
+    actor, normalized, room = _open_room(db, http_request, room_key)
+    _require_room_token(http_request, actor, normalized, "Leader promote")
+    actor, actor_profile, secondary_leaders = _require_room_owner(db, room, actor, "Leader promote", "promote secondary leaders")
 
-    room_access_token = str(http_request.headers.get(ROOM_ACCESS_HEADER) or "").strip()
-    room_access_payload = parse_room_access_token(room_access_token)
-    actor_profile = _member_scout_profile(actor)
-    if not _room_access_allows_actor(room_access_payload, actor, room_key=normalized):
-        raise HTTPException(
-            status_code=403,
-            detail=f"Leader promote requires a valid {ROOM_ACCESS_HEADER} token bound to your membership. Join the room again.",
-        )
-    if not actor_profile:
-        raise HTTPException(status_code=403, detail="Leader promote requires a bound scout profile.")
-
-    secondary_leaders = _load_room_secondary_leader_profiles(db, normalized)
-    actor = _current_actor(db, actor)
-    actor_role = _resolve_room_action_actor_role(
-        room,
-        actor_profile,
-        secondary_leader_profiles=secondary_leaders,
-        fallback_context="leader promote role check",
-        workspace_leader=actor.is_leader,
-    )
-    if actor_role != ROOM_ROLE_OWNER:
-        raise HTTPException(status_code=403, detail="Only room leaders can promote secondary leaders.")
-
-    target_profile = _normalize_scout_profile(request.scout_profile)
-    if not target_profile:
-        raise HTTPException(status_code=400, detail="Target scout_profile is required.")
+    target_profile = _required_target(request.scout_profile)
     if _scout_profiles_match(target_profile, room.created_by):
         raise HTTPException(status_code=400, detail="Room creator is already a room leader.")
     # Only a current teammate: a name nobody holds yet would hand room rights to
@@ -1675,30 +1492,7 @@ def add_room_secondary_leader(
         scout_profile=target_profile,
         added_by_scout_profile=actor_profile,
     )
-    secondary_leaders = _load_room_secondary_leader_profiles(db, normalized)
-    presence = _on_loop(_safe_presence_snapshot, normalized, context="leader promote broadcast")
-
-    _on_loop(
-        _broadcast_room_message,
-        normalized,
-        {
-            "type": "secondary_leaders_updated",
-            "room_key": normalized,
-            "secondary_leader_scout_profiles": secondary_leaders,
-            "action": "promoted",
-            "target_scout_profile": target_profile,
-            "updated_by": actor_profile,
-            "server_time": datetime.now(timezone.utc).isoformat(),
-        },
-    )
-    _on_loop(_broadcast_presence_message, normalized, presence)
-    return {
-        "ok": True,
-        "room_key": normalized,
-        "created": created,
-        "target_scout_profile": target_profile,
-        "secondary_leader_scout_profiles": secondary_leaders,
-    }
+    return _leaders_changed(db, normalized, actor_profile, target_profile, "promoted") | {"created": created}
 
 @router.post("/{room_key}/leaders/remove")
 def remove_room_secondary_leader(
@@ -1709,38 +1503,11 @@ def remove_room_secondary_leader(
 ):
     require_write_access("Scouting room leader demote")
 
-    actor = require_workspace_actor(http_request, db)
-    normalized = _normalize_room_key(room_key)
-    if not normalized:
-        raise HTTPException(status_code=400, detail="Invalid room key")
-    room = _load_room_or_404(db, normalized, actor.workspace_id)
+    actor, normalized, room = _open_room(db, http_request, room_key)
+    _require_room_token(http_request, actor, normalized, "Leader demote")
+    actor, actor_profile, secondary_leaders = _require_room_owner(db, room, actor, "Leader demote", "remove secondary leaders")
 
-    room_access_token = str(http_request.headers.get(ROOM_ACCESS_HEADER) or "").strip()
-    room_access_payload = parse_room_access_token(room_access_token)
-    actor_profile = _member_scout_profile(actor)
-    if not _room_access_allows_actor(room_access_payload, actor, room_key=normalized):
-        raise HTTPException(
-            status_code=403,
-            detail=f"Leader demote requires a valid {ROOM_ACCESS_HEADER} token bound to your membership. Join the room again.",
-        )
-    if not actor_profile:
-        raise HTTPException(status_code=403, detail="Leader demote requires a bound scout profile.")
-
-    secondary_leaders = _load_room_secondary_leader_profiles(db, normalized)
-    actor = _current_actor(db, actor)
-    actor_role = _resolve_room_action_actor_role(
-        room,
-        actor_profile,
-        secondary_leader_profiles=secondary_leaders,
-        fallback_context="leader demote role check",
-        workspace_leader=actor.is_leader,
-    )
-    if actor_role != ROOM_ROLE_OWNER:
-        raise HTTPException(status_code=403, detail="Only room leaders can remove secondary leaders.")
-
-    target_profile = _normalize_scout_profile(request.scout_profile)
-    if not target_profile:
-        raise HTTPException(status_code=400, detail="Target scout_profile is required.")
+    target_profile = _required_target(request.scout_profile)
     if _scout_profiles_match(target_profile, room.created_by):
         raise HTTPException(status_code=400, detail="Cannot remove the room creator from leadership.")
 
@@ -1749,31 +1516,7 @@ def remove_room_secondary_leader(
         room=room,
         scout_profile=target_profile,
     )
-    secondary_leaders = _load_room_secondary_leader_profiles(db, normalized)
-    presence = _on_loop(_safe_presence_snapshot, normalized, context="leader demote broadcast")
-
-    if removed:
-        _on_loop(
-            _broadcast_room_message,
-            normalized,
-            {
-                "type": "secondary_leaders_updated",
-                "room_key": normalized,
-                "secondary_leader_scout_profiles": secondary_leaders,
-                "action": "demoted",
-                "target_scout_profile": target_profile,
-                "updated_by": actor_profile,
-                "server_time": datetime.now(timezone.utc).isoformat(),
-            },
-        )
-    _on_loop(_broadcast_presence_message, normalized, presence)
-    return {
-        "ok": True,
-        "room_key": normalized,
-        "removed": bool(removed),
-        "target_scout_profile": target_profile,
-        "secondary_leader_scout_profiles": secondary_leaders,
-    }
+    return _leaders_changed(db, normalized, actor_profile, target_profile, "demoted" if removed else None) | {"removed": removed}
 
 @router.post("/{room_key}/kick")
 def kick_room_member(
@@ -1784,42 +1527,13 @@ def kick_room_member(
 ):
     require_write_access("Scouting room kick member")
 
-    actor = require_workspace_actor(http_request, db)
-    normalized = _normalize_room_key(room_key)
-    if not normalized:
-        raise HTTPException(status_code=400, detail="Invalid room key")
-    room = _load_room_or_404(db, normalized, actor.workspace_id)
-
-    room_access_token = str(http_request.headers.get(ROOM_ACCESS_HEADER) or "").strip()
-    room_access_payload = parse_room_access_token(room_access_token)
-    actor_profile = _member_scout_profile(actor)
-    if not _room_access_allows_actor(room_access_payload, actor, room_key=normalized):
-        raise HTTPException(
-            status_code=403,
-            detail=f"Kick member requires a valid {ROOM_ACCESS_HEADER} token bound to your membership. Join the room again.",
-        )
-    if not actor_profile:
-        raise HTTPException(status_code=403, detail="Kick member requires a bound scout profile.")
-    secondary_leaders = _load_room_secondary_leader_profiles(db, normalized)
-    actor = _current_actor(db, actor)
-    actor_role = _resolve_room_action_actor_role(
-        room,
-        actor_profile,
-        secondary_leader_profiles=secondary_leaders,
-        fallback_context="kick member role check",
-        workspace_leader=actor.is_leader,
-    )
-    if actor_role != ROOM_ROLE_OWNER:
-        raise HTTPException(
-            status_code=403,
-            detail="Only room leaders can kick members.",
-        )
+    actor, normalized, room = _open_room(db, http_request, room_key)
+    _require_room_token(http_request, actor, normalized, "Kick member")
+    actor, actor_profile, secondary_leaders = _require_room_owner(db, room, actor, "Kick member", "kick members")
 
     presence_before = _on_loop(_safe_presence_snapshot, normalized, context="kick member target lookup")
 
-    target_profile = _normalize_scout_profile(request.scout_profile)
-    if not target_profile:
-        raise HTTPException(status_code=400, detail="Target scout_profile is required.")
+    target_profile = _required_target(request.scout_profile)
     if _scout_profiles_match(actor_profile, target_profile):
         raise HTTPException(status_code=400, detail="Room leader cannot kick themselves.")
 
@@ -1898,20 +1612,9 @@ def save_room_entry(
 ):
     require_write_access("Scouting room entry save")
 
-    actor = require_workspace_actor(http_request, db)
-    normalized = _normalize_room_key(room_key)
-    if not normalized:
-        raise HTTPException(status_code=400, detail="Invalid room key")
-
-    room = _load_room_or_404(db, normalized, actor.workspace_id)
+    actor, normalized, room = _open_room(db, http_request, room_key)
     scout_profile = _member_scout_profile(actor)
-    room_access_token = str(http_request.headers.get(ROOM_ACCESS_HEADER) or "").strip()
-    room_access_payload = parse_room_access_token(room_access_token)
-    if not _room_access_allows_actor(room_access_payload, actor, room_key=normalized):
-        raise HTTPException(
-            status_code=403,
-            detail=f"Room entry save requires a valid {ROOM_ACCESS_HEADER} token bound to your membership. Join the room again.",
-        )
+    _require_room_token(http_request, actor, normalized, "Room entry save")
     row, created = _persist_room_entry(
         db,
         room=room,
@@ -2022,10 +1725,9 @@ def _ws_snapshot(
     actor = _ws_actor(db, member_id)
     room = _load_room_or_404(db, room_key, actor.workspace_id)
     secondary_leaders = _load_room_secondary_leader_profiles(db, room_key)
-    room_role = _resolve_room_role_with_presence(
+    room_role = _resolve_room_role(
         room,
         scout_profile,
-        presence=presence,
         secondary_leader_profiles=secondary_leaders,
         workspace_leader=actor.is_leader,
     )
@@ -2071,7 +1773,7 @@ def _live_flag_message(payload: dict[str, Any], *, room_key: str, scout_profile:
     tag = str(payload.get("tag") or "").strip().lower()
     team_key = str(payload.get("team_key") or "").strip().lower()
     match_key = str(payload.get("match_key") or "").strip().lower()
-    if tag not in SCOUT_NOTE_TAG_SET or not _LIVE_FLAG_TEAM_RE.match(team_key) or not _LIVE_FLAG_MATCH_RE.match(match_key):
+    if tag not in SCOUT_NOTE_TAG_SET or stored_team_key(team_key) is None or not _LIVE_FLAG_MATCH_RE.match(match_key):
         return None
     return {
         "type": "live_flag",

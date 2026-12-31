@@ -21,6 +21,7 @@ from typing import Any, Sequence
 from app.game_config.schema import ShiftSchedule
 from app.services.analysis.runs import best_on_device_run, visible_sessions
 from app.services.game_config import load_game_config
+from app.services.utils import _clamp
 
 # On-device PWA sync identifiers (single source of truth). Tracks/runs produced by
 # the offline PWA are separately provenance-tagged and provisional, so canonical
@@ -80,10 +81,6 @@ class RobotShiftPlay:
             "heatmaps": {"attack": self.attack_heatmap, "defense": self.defense_heatmap},
             "coverage": self.coverage,
         }
-
-
-def _clamp(value: float, low: float = 0.0, high: float = 1.0) -> float:
-    return max(low, min(high, value))
 
 
 def _opponent(alliance: str) -> str:

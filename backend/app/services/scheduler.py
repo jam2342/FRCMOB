@@ -18,6 +18,7 @@ from app.services.intel.snapshots import refresh_hot_intel_snapshots
 from app.services.push.match_alerts import run_match_alert_tick
 from app.services.push.sender import push_configured
 from app.services.scouting_rooms.maintenance import cleanup_inactive_scouting_rooms
+from app.services.utils import as_utc
 from app.services.workspace_limits import delete_abandoned_empty_workspaces
 
 logger = logging.getLogger(__name__)
@@ -30,9 +31,7 @@ def _to_json_safe_value(value: Any) -> Any:
     if value is None or isinstance(value, (str, int, float, bool)):
         return value
     if isinstance(value, datetime):
-        if value.tzinfo is None:
-            value = value.replace(tzinfo=timezone.utc)
-        return value.isoformat()
+        return as_utc(value).isoformat()
     if isinstance(value, dict):
         normalized: dict[str, Any] = {}
         for key, item in value.items():
