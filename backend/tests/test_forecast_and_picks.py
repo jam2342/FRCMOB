@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import random
+from unittest.mock import patch
 from itertools import accumulate
 
 import pytest
@@ -8,6 +9,8 @@ from fastapi import HTTPException
 
 from app.api import routes_alliances, routes_events
 from app.db import models
+from app.services.ratings.pick_value import REFERENCE_PERCENTILES, TYPICAL_PERCENTILES, _reference_teams
+from app.services.ratings.team_model import SeasonTeamModel
 from tests.conftest import DBTestCase
 
 EVENT = "2026sim"
@@ -74,6 +77,31 @@ class ForecastAndPickValueTests(DBTestCase):
         self.assertEqual(chances, sorted(chances, reverse=True))
         self.assertEqual(len(result["reference"]), 3)
         self.assertIn("energized", result["candidates"][0]["bonus_rp_chances"])
+
+    def test_pick_lineups_never_count_a_team_twice(self):
+        def picks(teams):
+            return routes_events.get_event_pick_values(EVENT, teams=teams, limit=30, db=self.db)
+
+        initial = routes_events.get_event_pick_values(EVENT, teams="frc30", limit=1, db=self.db)
+        captain = initial["assumed_third"]
+        opponent = initial["reference"][0]
+        self.assertNotIn(opponent, picks(opponent)["reference"])
+        strength = SeasonTeamModel.alliance_strength
+        lineups = []
+
+        def observe(model, event, teams, *args, **kwargs):
+            lineups.append(list(teams))
+            return strength(model, event, teams, *args, **kwargs)
+
+        with patch.object(SeasonTeamModel, "alliance_strength", observe):
+            result = picks(captain)
+            repeated = picks(f"{captain},{captain}")
+            picks("")
+        self.assertTrue(lineups)
+        for lineup in lineups:
+            self.assertEqual(len(set(lineup)), 3, lineup)
+        self.assertEqual(repeated["partners"], [captain])
+        self.assertIsNone(result["assumed_third"])
 
     def test_alliance_outlook_ranks_a_strong_trio_above_a_weak_one(self):
         strong = routes_alliances.get_alliance_outlook(EVENT, teams="frc30,frc29,frc28", db=self.db)
@@ -194,3 +222,13 @@ class ForecastAndPickValueTests(DBTestCase):
         with pytest.raises(HTTPException) as caught:
             routes_events.get_event_what_if(EVENT, team="frc5", wins=key, losses=key.upper(), db=self.db)
         self.assertEqual(caught.value.status_code, 400)
+
+
+@pytest.mark.parametrize("percentiles", [REFERENCE_PERCENTILES, TYPICAL_PERCENTILES])
+def test_reference_alliances_have_three_different_robots_at_every_event_size(percentiles):
+    # Six teams is the smallest event rated; the alliance being judged takes up to three.
+    for size in range(6, 101):
+        teams = [f"frc{n}" for n in range(1, size + 1)]
+        for taken in ([], teams[:1], teams[:2], teams[:3], teams[-3:], [teams[0], teams[size // 2], teams[-1]]):
+            reference = _reference_teams(teams, taken, percentiles)
+            assert len(set(reference) - set(taken)) == len(reference) == 3, (size, taken, reference)

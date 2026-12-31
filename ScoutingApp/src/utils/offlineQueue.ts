@@ -55,6 +55,7 @@ export interface DroppedMutationInfo {
 
 const LEGACY_STORAGE_KEY = 'frcmob_offline_queue_v1';
 const IDB_NAME = 'frcmob_offline_queue';
+// Raising this locks out tabs still running the previous build, and any rollback.
 const IDB_VERSION = 1;
 const IDB_STORE = 'mutations';
 const REPLAY_TIMEOUT_MS = 12_000;
@@ -88,16 +89,22 @@ async function idbReadAll(): Promise<QueuedMutation[]> {
   try {
     const tx = db.transaction(IDB_STORE, 'readonly');
     const rows = await idbRequest(tx.objectStore(IDB_STORE).getAll());
+    // Rows saved before sequences existed stay ahead of new saves.
     const items: QueuedMutation[] = [];
-    for (const row of (Array.isArray(rows) ? rows : []) as (QueuedMutation | ProtectedMutation)[]) {
+    const ordered = rows as ((QueuedMutation | ProtectedMutation) & { sequence?: number })[];
+    ordered.sort((a, b) => (a.sequence ?? 0) - (b.sequence ?? 0));
+    const legacy: QueuedMutation[] = [];
+    for (const row of ordered) {
+      const target = row.sequence === undefined ? legacy : items;
       if ('secureVersion' in row) {
         if (!isNativeApp()) throw new Error('Protected changes require the native app.');
         const value = JSON.parse((await SecureStorage.decrypt({ value: row.ciphertext })).value) as QueuedMutation;
         if (value.id !== row.id) throw new Error('Protected change identity mismatch.');
-        items.push(value);
-      } else items.push(row);
+        target.push(value);
+      } else target.push(row);
     }
-    return items.sort((a, b) => (a.queuedAt < b.queuedAt ? -1 : 1));
+    legacy.sort((a, b) => a.queuedAt.localeCompare(b.queuedAt));
+    return legacy.concat(items);
   } finally {
     db.close();
   }
@@ -109,9 +116,18 @@ async function idbPut(item: QueuedMutation): Promise<void> {
     : item;
   const db = await openDb();
   try {
+    // One more than every row still queued, read in the same transaction as the insert, so a
+    // new edit always sorts last. Retries and re-encryption keep their place.
     const tx = db.transaction(IDB_STORE, 'readwrite');
     const done = idbDone(tx);
-    tx.objectStore(IDB_STORE).put(stored);
+    const store = tx.objectStore(IDB_STORE);
+    const queued = store.getAll();
+    queued.onsuccess = () => {
+      const rows = queued.result as { id: string; sequence?: number }[];
+      const previous = rows.find((row) => row.id === item.id);
+      const last = rows.reduce((max, row) => Math.max(max, row.sequence ?? 0), 0);
+      store.put({ ...stored, sequence: previous ? previous.sequence : last + 1 });
+    };
     await done;
   } finally {
     db.close();
@@ -202,6 +218,9 @@ async function readQueue(): Promise<QueuedMutation[]> {
 
 // ── Public API ─────────────────────────────────────────────────
 
+// Native encryption can finish out of order. Start writes in submission order.
+let pendingSave = Promise.resolve();
+
 /** Enqueue a failed mutation for later replay. */
 export async function enqueue(mutation: Omit<QueuedMutation, 'id' | 'queuedAt' | 'attempts' | 'failure'>): Promise<void> {
   const item: QueuedMutation = {
@@ -210,9 +229,13 @@ export async function enqueue(mutation: Omit<QueuedMutation, 'id' | 'queuedAt' |
     queuedAt: new Date().toISOString(),
     attempts: 0,
   };
-  await ensureInit();
-  try {
+  const save = pendingSave.then(async () => {
+    await ensureInit();
     await saveQueuedItem(item);
+  });
+  pendingSave = save.catch(() => {});
+  try {
+    await save;
   } catch {
     emitDropped({ reason: 'storage-failure', count: 1, labels: [item.label ?? 'Scouting changes'] });
     throw new Error('Not saved on this phone. Keep your form open and try again.');

@@ -38,8 +38,11 @@ export function BestNextPick({ eventKey, partners, onOpenTeam, exclude }: Props)
   }, [eventKey, key]);
 
   const who = partners.map((t) => `#${teamNumberText(t)}`).join(' + ');
+  const assumption = data?.assumed_third
+    ? ` (third robot: a typical one, #${teamNumberText(data.assumed_third)})`
+    : data?.partners.length === 1 ? ' (assuming a typical third robot)' : '';
   const subtitle = partners.length
-    ? `With ${who}: chance to beat a strong alliance here${data?.assumed_third ? ` (third robot: a typical one, #${teamNumberText(data.assumed_third)})` : ''}`
+    ? `With ${who}: chance to beat a strong alliance here${assumption}`
     : undefined;
 
   return (
