@@ -31,11 +31,12 @@ TEAMS = [(number, letter) for number in (1, 7, 100, 254, 9999, 12345) for letter
 
 
 def test_every_way_to_type_a_team_is_the_same_team():
+    assert typed_team_key("frc0254") == "frc254"
     keys = set()
     for number, letter in TEAMS:
         typed = {
             f"{space}{prefix}{number}{suffix}{space}"
-            for space, prefix, suffix in product(("", " "), ("", "frc", "FRC"), {letter, letter.lower()})
+            for space, prefix, suffix in product(("", " ", "  "), ("", "frc", "FRC"), {letter, letter.lower()})
         }
         assert all(re.fullmatch(TEAM_PATTERN, text.strip()) for text in typed)
         assert {typed_team_key(text) for text in typed} == {f"frc{number}{letter.lower()}"}
@@ -49,6 +50,7 @@ def test_every_way_to_type_a_team_is_the_same_team():
 
 
 def test_what_is_not_a_team_is_never_turned_into_one():
+    assert typed_team_key("frcabc") == "frcabc"
     for text in ("", "frc", "abc", "frcabc", "254BB", "123456", "25 4", "frc254; drop"):
         assert stored_team_key(typed_team_key(text)) is None
 

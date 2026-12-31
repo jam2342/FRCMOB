@@ -37,23 +37,18 @@ def pick_values(db: Session, event_key: str, partner_keys: list[str], limit: int
         func.min(func.coalesce(models.Match.actual_time, models.Match.time, models.Match.predicted_time))
     ).filter(models.Match.event_key == event_key).scalar()
     teams = sorted({str(t).lower() for (t,) in db.query(models.EventTeam.team_key).filter(models.EventTeam.event_key == event_key)})
-    partners = [t.lower() for t in partner_keys if t.lower() in teams][:2]
+    partners = list(dict.fromkeys(t.lower() for t in partner_keys if t.lower() in teams))[:2]
     points = {t: sum(b.mean for b in model.belief(t, event_key, event_start).values()) for t in teams}
     ranked = sorted(teams, key=lambda t: -points[t])
     if len(ranked) < 6:
         return {"ok": True, "event_key": event_key, "partners": partners, "candidates": [], "reference": []}
 
     # The reference: real teams at those percentiles, not in the alliance being built.
-    pool = [t for t in ranked if t not in partners]
-    reference = []
-    for q in REFERENCE_PERCENTILES:
-        index = min(len(pool) - 1, int((1.0 - q) * len(pool)))
-        while pool[index] in reference and index + 1 < len(pool):
-            index += 1
-        reference.append(pool[index])
+    reference = _reference_teams(ranked, partners, REFERENCE_PERCENTILES)
     ref = model.alliance_strength(event_key, reference, event_start)["total"]
-    # With only a captain, the third robot is to come: assume the event's median robot.
-    filler = ranked[len(ranked) // 2]
+    # Start at the median and skip any teams already on the proposed alliance.
+    middle = len(ranked) // 2
+    fillers = [team for team in ranked[middle:] if team not in partners]
 
     by_alliance = event_thresholds(
         season,
@@ -64,8 +59,11 @@ def pick_values(db: Session, event_key: str, partner_keys: list[str], limit: int
         if candidate in partners:
             continue
         alliance = partners + [candidate]
-        if len(alliance) < 3:
-            alliance.append(filler if filler not in alliance else ranked[len(ranked) // 2 + 1])
+        for filler in fillers:
+            if len(alliance) == 3:
+                break
+            if filler != candidate:
+                alliance.append(filler)
         strength = model.alliance_strength(event_key, alliance, event_start)
         mean, var = strength["total"]
         margin = mean - ref[0]
@@ -84,14 +82,17 @@ def pick_values(db: Session, event_key: str, partner_keys: list[str], limit: int
             "bonus_rp_chances": {rp: round(p, 3) for rp, p in chances.items()},
         })
     rows.sort(key=lambda row: (-row["win_vs_strong_alliance"], -row["points_per_match"]))
+    candidates = rows[: max(1, int(limit))]
+    # Only name a third robot when it's the same for every displayed candidate.
+    shared_third = len(partners) == 1 and all(row["team_key"] != fillers[0] for row in candidates)
     return {
         "ok": True,
         "event_key": event_key,
         "partners": partners,
-        "assumed_third": filler if len(partners) < 2 else None,
+        "assumed_third": fillers[0] if shared_third else None,
         "reference": reference,
         "reference_points": round(ref[0], 1),
-        "candidates": rows[: max(1, int(limit))],
+        "candidates": candidates,
     }
 
 
@@ -104,9 +105,8 @@ def _reference_teams(ranked: list[str], exclude: list[str], percentiles: tuple[f
     chosen: list[str] = []
     for q in percentiles:
         index = min(len(pool) - 1, int((1.0 - q) * len(pool)))
-        while pool[index] in chosen and index + 1 < len(pool):
-            index += 1
-        chosen.append(pool[index])
+        # The next unused team down the ranking, or the nearest one above it in a tiny pool.
+        chosen.append(next(t for t in pool[index:] + pool[:index][::-1] if t not in chosen))
     return chosen
 
 

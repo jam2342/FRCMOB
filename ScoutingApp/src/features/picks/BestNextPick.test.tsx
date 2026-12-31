@@ -19,6 +19,14 @@ it('ranks candidates for the captain and says what the third robot is assumed to
   expect(vi.mocked(getPickValues)).toHaveBeenCalledWith('2026arc', ['frc254'], 12);
 });
 
+it('does not name a single filler when the third robot depends on the candidate', async () => {
+  vi.mocked(getPickValues).mockResolvedValue({
+    ok: true, event_key: '2026arc', partners: ['frc254'], assumed_third: null, reference: [], candidates: [],
+  });
+  render(<BestNextPick eventKey="2026arc" partners={['frc254']} onOpenTeam={() => {}} />);
+  expect(await screen.findByText(/assuming a typical third robot/)).toBeInTheDocument();
+});
+
 it('asks for a captain first', () => {
   render(<BestNextPick eventKey="2026arc" partners={[]} onOpenTeam={() => {}} />);
   expect(screen.getByText('No captain yet')).toBeInTheDocument();

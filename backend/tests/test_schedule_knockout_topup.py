@@ -5,7 +5,7 @@ from unittest import mock
 from app.api import routes_matches
 from app.core.config import settings
 from app.db import models
-from tests.test_schedule_times_endpoint import EVENT, ScheduleTimesEndpointTests
+from tests.test_schedule_times_endpoint import EVENT, ScheduleEndpointCase
 
 
 class _FakeCache:
@@ -29,7 +29,7 @@ def _tba(key, comp, set_number, match_number):
     }
 
 
-class KnockoutTopupTests(ScheduleTimesEndpointTests):
+class KnockoutTopupTests(ScheduleEndpointCase):
     # TBA adds double-elimination matches round by round; later rounds must reach the schedule.
     def setUp(self) -> None:
         super().setUp()

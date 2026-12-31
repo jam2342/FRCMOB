@@ -6,6 +6,8 @@ import subprocess
 import sys
 import unittest
 
+from app.core.config import settings
+
 
 class RealtimeMultiInstanceE2ETests(unittest.TestCase):
     @unittest.skipUnless(
@@ -17,6 +19,12 @@ class RealtimeMultiInstanceE2ETests(unittest.TestCase):
         result = subprocess.run(
             [sys.executable, str(script)],
             cwd=str(Path(__file__).resolve().parents[1]),
+            # The child shares the worker's Redis counters but does not run its fixtures.
+            env={
+                **os.environ,
+                "STRICT_STARTUP_ENV_VALIDATION": "true",
+                "WORKSPACE_CREATE_MAX_PER_HOUR": str(settings.workspace_create_max_per_hour),
+            },
             capture_output=True,
             text=True,
             check=False,

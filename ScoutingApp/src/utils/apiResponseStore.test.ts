@@ -78,9 +78,13 @@ describe('saved API responses (offline at events)', () => {
     vi.resetModules();
     vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>(() => {}))); // connected, never answers
     const reloaded = await import('../api');
-    const started = Date.now();
-    const payload = (await reloaded.getEventRatings('2026arc')) as unknown as { ratings: string };
-    expect(payload.ratings.length).toBe(600_000);
-    expect(Date.now() - started).toBeLessThan(8000); // not the 12 s request timeout
-  }, 15_000);
+    vi.useFakeTimers();
+    const delivered = vi.fn();
+    const pending = reloaded.getEventRatings('2026arc').then(delivered);
+    await vi.advanceTimersByTimeAsync(3999);
+    expect(delivered).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    await pending;
+    expect(delivered.mock.calls[0][0].ratings).toHaveLength(600_000);
+  });
 });

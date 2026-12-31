@@ -5,7 +5,7 @@ import numpy as np
 import pytest
 
 from app.services.ratings import age_score_rehearsal as age, calibrations as layers, prospective_ceiling as ceiling, weekly_rehearsal as w
-from tests.test_age_score_rehearsal import source_run, table  # noqa: F401
+from tests.test_age_score_rehearsal import source_run, source_template, table  # noqa: F401
 
 
 def test_in_effect_switches_strictly_after_publication():
@@ -28,8 +28,9 @@ def test_weekly_layer_fit_keeps_the_active_layers_when_the_sanity_check_fails(mo
     assert kept is centre and errors == ["last-two-week Brier sanity check failed"]
 
 
+@pytest.mark.xdist_group("age-source")
 def test_layer_path_uses_only_earlier_posted_results_and_reproduces_frames(source_run):  # noqa: F811
-    root,current,_ = source_run
+    root, current = source_run
     before = age.hashes(root)
     frames,report,versions,_ = age.source_run(root)
     params = versions[report["bootstrap_id"]]["artifact"]["params"]

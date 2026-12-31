@@ -170,7 +170,7 @@ const session = JSON.parse((await native('get', {key: 'frcmob_workspace_session_
 check(session.workspace.id === 999999 && session.token === 'fake-ios-migration-token', 'workspace Keychain migration');
 check(!localStorage.getItem('frcmob_workspace_session_v1'), 'plaintext session retained');
 check(!localStorage.getItem('frcmob_offline_queue_v1'), 'plaintext queue retained');
-const db = await new Promise((resolve, reject) => {const req = indexedDB.open('frcmob_offline_queue', 1); req.onsuccess = () => resolve(req.result); req.onerror = () => reject(req.error);});
+const db = await new Promise((resolve, reject) => {const req = indexedDB.open('frcmob_offline_queue'); req.onsuccess = () => resolve(req.result); req.onerror = () => reject(req.error);});
 const stored = await new Promise((resolve, reject) => {const req = db.transaction('mutations').objectStore('mutations').get('simulator-smoke-edit'); req.onsuccess = () => resolve(req.result); req.onerror = () => reject(req.error);}); db.close();
 check(stored?.secureVersion === 1 && stored.ciphertext && !JSON.stringify(stored).includes('fake-ios-migration-token'), 'queue encryption');
 const edit = JSON.parse((await native('decrypt', {value: stored.ciphertext})).value);
@@ -225,7 +225,7 @@ check(button, 'export button missing'); button.click(); await pause(2000);
 return {passed: true, recoveryExportClicked: true};`,
   clean: `
 try { await Capacitor.nativePromise('Filesystem', 'deleteFile', {directory: 'DOCUMENTS', path: 'smoke-video.mp4'}); } catch { /* optional video fixture absent */ }
-const queueDB = await new Promise((resolve, reject) => {const req = indexedDB.open('frcmob_offline_queue', 1); req.onsuccess = () => resolve(req.result); req.onerror = () => reject(req.error);});
+const queueDB = await new Promise((resolve, reject) => {const req = indexedDB.open('frcmob_offline_queue'); req.onsuccess = () => resolve(req.result); req.onerror = () => reject(req.error);});
 const queueTx = queueDB.transaction('mutations', 'readwrite'); queueTx.objectStore('mutations').delete('simulator-smoke-edit'); await new Promise((resolve, reject) => {queueTx.oncomplete = resolve; queueTx.onerror = () => reject(queueTx.error);}); queueDB.close();
 await native('remove', {key: 'simulator-smoke-only'});
 check((await native('get', {key: 'simulator-smoke-only'})).value === null, 'Keychain removal');

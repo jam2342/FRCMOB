@@ -1,13 +1,15 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { TurnstileChallenge } from './TurnstileChallenge';
+let TurnstileChallenge: typeof import('./TurnstileChallenge').TurnstileChallenge;
 
 type Options = Parameters<NonNullable<Window['turnstile']>['render']>[1];
 let options: Options;
 const renderWidget = vi.fn((_container: HTMLElement, settings: Options) => { options = settings; return 'widget-1'; });
 const removeWidget = vi.fn();
 
-beforeEach(() => {
+beforeEach(async () => {
+  vi.resetModules();
+  ({ TurnstileChallenge } = await import('./TurnstileChallenge'));
   vi.clearAllMocks();
   window.turnstile = { render: renderWidget, remove: removeWidget };
 });

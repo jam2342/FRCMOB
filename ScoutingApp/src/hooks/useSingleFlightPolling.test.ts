@@ -33,6 +33,19 @@ describe('useSingleFlightPolling', () => {
     expect(reasons).toEqual(['initial', 'manual']);
   });
 
+  it('backs off after a failure and restores normal timing on success', async () => {
+    const run = vi.fn().mockResolvedValueOnce(false).mockResolvedValue(true);
+    const hook = renderHook(() => useSingleFlightPolling({ enabled: true, intervalMs: 3000, backoffMultiplier: 2, run }));
+    const advance = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+    await advance(5999);
+    expect(run).toHaveBeenCalledTimes(1);
+    await advance(1);
+    expect(run).toHaveBeenCalledTimes(2);
+    await advance(3000);
+    expect(run).toHaveBeenCalledTimes(3);
+    hook.unmount();
+  });
+
   it('still waits for the interval between ordinary polls', async () => {
     const run = vi.fn(() => Promise.resolve());
     renderHook(() => useSingleFlightPolling({ enabled: true, intervalMs: 60000, run }));

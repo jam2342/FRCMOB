@@ -7,6 +7,31 @@ const openSearch = (page) => page.locator('.ps-topbar button[aria-label*=earch i
 
 export default [
   {
+    name: 'Event Finder submit button fits on narrow phones',
+    async run(browser) {
+      for (const [width, height] of [[390, 844], [250, 450]]) {
+        const ctx = await phone(browser, { width, height });
+        await ctx.route('**/api/**', route => route.fulfill({ json: { events: [] } }));
+        const page = await ctx.newPage();
+        await page.goto(`${BASE}/#/events`);
+        const button = page.getByRole('button', { name: 'Find Event', exact: true });
+        await button.tap({ trial: true, timeout: 10000 });
+        const bounds = await button.evaluate(el => {
+          const rect = el.getBoundingClientRect();
+          const form = el.closest('form').getBoundingClientRect();
+          return {
+            left: rect.left, right: rect.right, height: rect.height,
+            start: Math.max(0, form.left), end: Math.min(innerWidth, form.right),
+            clipped: el.scrollWidth > el.clientWidth + 1,
+          };
+        });
+        check(bounds.left >= bounds.start - 1 && bounds.right <= bounds.end + 1 &&
+          bounds.height >= 32 && !bounds.clipped, `Event Finder at ${width}px: ${JSON.stringify(bounds)}`);
+        await ctx.close();
+      }
+    },
+  },
+  {
     name: 'searching an event name from the header opens that event',
     async run(browser) {
       const ctx = await phone(browser);

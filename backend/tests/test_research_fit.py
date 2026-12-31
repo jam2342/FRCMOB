@@ -112,8 +112,9 @@ def test_likelihood_fit_recovers_the_match_noise(tmp_path):
 
 def test_a_week_s_settings_and_forecasts_ignore_that_week_and_later(tmp_path):
     k = 1
-    base = season_inputs(_league(tmp_path / "a"), None)
-    flipped = season_inputs(_league(tmp_path / "b", flip_from=k), None)
+    # Week 0 trains the first fit, week 1 changes, week 2 must reflect it.
+    base = season_inputs(_league(tmp_path / "a", n_weeks=3, per_week=32), None)
+    flipped = season_inputs(_league(tmp_path / "b", n_weeks=3, per_week=32, flip_from=k), None)
     pull = Pull.around(ScaleFreeParams(), BASE)
 
     def run(inputs, method):
@@ -141,15 +142,16 @@ def test_a_late_event_labelled_early_never_reaches_an_earlier_fit_or_scale(tmp_p
     # the fits made before it, every forecast before it and those weeks' probabilities
     # untouched, and must reach the next fit.
     when = 1_000_000 + 500_000
-    # 100 matches a week: enough for week 1's logistic scale to be fitted, not defaulted.
-    base = season_inputs(_league(tmp_path / "a", per_week=100, late=(when, False)), None)
-    flipped = season_inputs(_league(tmp_path / "b", per_week=100, late=(when, True)), None)
+    # Two 80-match events leave room for ties above the 150-decision fit threshold.
+    base = season_inputs(_league(tmp_path / "a", n_weeks=3, per_week=80, late=(when, False)), None)
+    flipped = season_inputs(_league(tmp_path / "b", n_weeks=3, per_week=80, late=(when, True)), None)
     pull = Pull.around(ScaleFreeParams(), BASE)
     out = []
     for inputs in (base, flipped):
         plan = as_of_plan(inputs, ScaleFreeParams(), BASE, method="map", pull=pull)
         rows = collect_rows(inputs.research, ScheduledModel(inputs, [(p["from_time"], p["params"]) for p in plan]))
-        probs, _, _ = walk_forward_probs(rows)
+        probs, _, scales = walk_forward_probs(rows)
+        assert scales[1]["3+"] != "per match"
         out.append((plan, rows, probs))
     (plan_a, rows_a, probs_a), (plan_b, rows_b, probs_b) = out
     assert [p["params"] for p in plan_a if p["from_time"] <= when] == [p["params"] for p in plan_b if p["from_time"] <= when]

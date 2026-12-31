@@ -1,5 +1,6 @@
 import random
 from dataclasses import replace
+from functools import partial
 
 import sys
 from pathlib import Path
@@ -82,9 +83,11 @@ def _as_of_holds(run, k=3) -> bool:
     # Flip every result played from week k's start on: every forecast made before that
     # time (weeks up to k, and the late event labelled week 0, which is forecast from
     # week 0's fit) must not move, and something later must, or the test proves nothing.
-    base = _table()
+    # Keep a later week and enough decided matches for both calibration layers.
+    season = partial(_table, weeks=k + 2, per_week=320)
+    base = season()
     cut = _cut(base, k)
-    flipped = _table(flip_from_time=cut)
+    flipped = season(flip_from_time=cut)
     a, b = run(base), run(flipped)
     early = base["week"] <= k
     assert not np.allclose(a[~early], b[~early]), "the flip never reached a later forecast"
@@ -270,13 +273,14 @@ def test_a_season_chain_only_runs_forward():
     def run(t23, t24):
         return p3.run_seasons([2023, 2024], {2023: t23, 2024: t24}, p3.BLIND_WIN, p3.BLIND_SCORE, p3.BLIND_FIXED)
 
-    a = run(_table(seed=1), _table(seed=2))
-    b = run(_table(seed=1), _table(seed=2, flip_from_time=0))
+    season = partial(_table, weeks=3, per_week=320)
+    a = run(season(seed=1), season(seed=2))
+    b = run(season(seed=1), season(seed=2, flip_from_time=0))
     for name in p3.BLIND_WIN:
         assert np.array_equal(a["win"][2023][name], b["win"][2023][name])
     for name in p3.BLIND_SCORE:
         assert all(np.array_equal(x, y) for x, y in zip(a["score"][2023][name], b["score"][2023][name]))
-    c = run(_table(seed=3), _table(seed=2))
+    c = run(season(seed=3), season(seed=2))
     for name in p3.BLIND_WIN:
         same = np.array_equal(a["win"][2024][name], c["win"][2024][name])
         assert same == (not p3.WIN_VARIANTS[name].past), name

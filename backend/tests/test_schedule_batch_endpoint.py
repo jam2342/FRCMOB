@@ -3,12 +3,12 @@ from __future__ import annotations
 from unittest import mock
 
 from app.api import routes_matches
-from tests.test_schedule_times_endpoint import EVENT, ScheduleTimesEndpointTests
+from tests.test_schedule_times_endpoint import EVENT, ScheduleEndpointCase
 
 from app.db import models
 
 
-class ScheduleBatchEndpointTests(ScheduleTimesEndpointTests):
+class ScheduleBatchEndpointTests(ScheduleEndpointCase):
     def setUp(self) -> None:
         super().setUp()
         with self.SessionLocal() as db:

@@ -49,7 +49,10 @@ try {
   assert.equal(pitPosts, 1);
   await page.reload();
   await recovery.waitFor();
-  await page.locator('section').filter({ hasText: 'Saved on this phone' }).getByRole('button', { name: 'Sync now', exact: true }).click();
+  // Nothing can be sent, so no Sync now. Reconnecting replays the queue 1.5 s later.
+  assert.equal(await page.getByRole('button', { name: 'Sync now', exact: true }).count(), 0);
+  await page.evaluate(() => window.dispatchEvent(new Event('online')));
+  await page.waitForTimeout(2500);
   assert.equal(pitPosts, 1, 'Rejected writes must not replay automatically');
   const [download] = await Promise.all([page.waitForEvent('download'), recovery.click()]);
   const exported = await readFile(await download.path(), 'utf8');
@@ -66,13 +69,13 @@ try {
   // Warm the recorder route, then reopen it offline with a previously unseen query.
   console.log('Recovery export passed');
   await page.goto(`${base}/record.html#/scouting/record`);
-  await page.getByText('On-Device Breakdown', { exact: true }).waitFor();
+  await page.getByRole('heading', { name: 'On-Device Breakdown', exact: true }).waitFor();
   await page.evaluate(() => navigator.serviceWorker.ready);
   await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller));
   console.log('Recorder warmed', errors);
   await context.setOffline(true);
   await page.goto(`${base}/record.html?offline-cold-start=1#/scouting/record`);
-  await page.getByText('On-Device Breakdown', { exact: true }).waitFor();
+  await page.getByRole('heading', { name: 'On-Device Breakdown', exact: true }).waitFor();
   assert.equal(await page.evaluate(() => crossOriginIsolated), true, 'Offline recorder lost isolation headers');
   await page.screenshot({ path: '/tmp/frcmob-offline-recorder.png', fullPage: true });
   if (errors.length) console.log(JSON.stringify(await page.evaluate(() => window.__offlineTestErrors)));

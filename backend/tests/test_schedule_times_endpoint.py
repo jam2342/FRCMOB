@@ -18,9 +18,7 @@ from app.db.session import get_db
 EVENT = "2026txhou"
 
 
-class ScheduleTimesEndpointTests(unittest.TestCase):
-    # The response model once dropped predicted/actual times the handler had set,
-    # so this goes through the real route and its response_model.
+class ScheduleEndpointCase(unittest.TestCase):
     def setUp(self) -> None:
         engine = create_engine("sqlite+pysqlite:///:memory:", connect_args={"check_same_thread": False}, poolclass=StaticPool)
         self.SessionLocal = sessionmaker(bind=engine, autoflush=False)
@@ -44,10 +42,14 @@ class ScheduleTimesEndpointTests(unittest.TestCase):
 
         app.dependency_overrides[get_db] = _db
         self.client = TestClient(app)
-        patcher = mock.patch.object(settings, "tba_auth_key", "")
+        # Even a plain schedule read can fetch missing playoff rounds from either provider.
+        patcher = mock.patch.multiple(settings, tba_auth_key="", first_frc_api_username="", first_frc_api_auth_key="")
         patcher.start()
         self.addCleanup(patcher.stop)
 
+
+class ScheduleTimesEndpointTests(ScheduleEndpointCase):
+    # Go through the response model, which once dropped predicted and actual times.
     def test_schedule_returns_predicted_and_actual_times(self):
         resp = self.client.get(f"/matches/event/{EVENT}/schedule", params={"includeLiveResults": "false", "includeTeamNicknames": "false"})
         self.assertEqual(resp.status_code, 200, resp.text)
@@ -57,7 +59,7 @@ class ScheduleTimesEndpointTests(unittest.TestCase):
         self.assertEqual(row["actual_time"], 1_700_001_000)
 
 
-class ScheduleEventKeyTests(ScheduleTimesEndpointTests):
+class ScheduleEventKeyTests(ScheduleEndpointCase):
     def test_two_character_event_code_is_accepted(self):
         with self.SessionLocal() as db:
             db.add(models.Event(event_key="2026bc", name="BattleCry", year=2026))
@@ -78,7 +80,7 @@ class ScheduleEventKeyTests(ScheduleTimesEndpointTests):
         self.assertFalse(resp.json()["published"])
 
 
-class SchedulePaginationTests(ScheduleTimesEndpointTests):
+class SchedulePaginationTests(ScheduleEndpointCase):
     def test_a_page_has_the_right_matches_and_their_teams(self):
         with self.SessionLocal() as db:
             for number in range(2, 6):

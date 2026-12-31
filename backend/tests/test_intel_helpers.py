@@ -7,30 +7,6 @@ from app.services.intel.helpers import (
     event_intel_cache_token,
     team_intel_cache_token,
 )
-from app.services.team_utils import typed_team_key
-
-class NormalizeTeamKeyTests(unittest.TestCase):
-    def test_lowercase_frc_prefix(self):
-        self.assertEqual(typed_team_key("frc254"), "frc254")
-
-    def test_uppercase_frc_prefix(self):
-        self.assertEqual(typed_team_key("FRC254"), "frc254")
-
-    def test_number_only(self):
-        self.assertEqual(typed_team_key("254"), "frc254")
-
-    def test_leading_zeros_stripped(self):
-        self.assertEqual(typed_team_key("frc0254"), "frc254")
-
-    def test_whitespace_stripped(self):
-        self.assertEqual(typed_team_key("  frc1  "), "frc1")
-
-    def test_non_numeric_suffix(self):
-        result = typed_team_key("frcabc")
-        self.assertEqual(result, "frcabc")
-
-    def test_number_without_prefix(self):
-        self.assertEqual(typed_team_key("1"), "frc1")
 
 class CacheKeyTests(unittest.TestCase):
     def test_basic_format(self):

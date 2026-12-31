@@ -1,6 +1,6 @@
 import unittest
 from contextlib import contextmanager
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 from types import SimpleNamespace
 
 from app.services import scheduler
@@ -149,11 +149,14 @@ class SchedulerContextTests(unittest.TestCase):
         fake_scheduler = SimpleNamespace(
             running=False,
             remove_all_jobs=lambda: None,
-            add_job=lambda *_args, **_kwargs: (_ for _ in ()).throw(ValueError("boom")),
+            add_job=Mock(side_effect=ValueError("boom")),
             start=lambda: None,
         )
         with patch.object(scheduler, "get_scheduler", return_value=fake_scheduler):
-            scheduler.start_scheduler()
+            with self.assertLogs(scheduler.logger, level="WARNING") as logs:
+                scheduler.start_scheduler()
+        fake_scheduler.add_job.assert_called()
+        self.assertTrue(any("registration failures" in line and "boom" in line for line in logs.output))
 
     def test_regional_refresh_is_checked_soon_after_start_not_a_full_interval_later(self):
         # A deploy restarts the scheduler; a 12 h timer would push the refresh 12 h out each time.

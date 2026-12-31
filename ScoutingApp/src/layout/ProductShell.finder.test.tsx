@@ -100,21 +100,21 @@ function renderShell() {
   );
 }
 
-describe('ProductShell finder collapse', () => {
-  beforeEach(() => {
-    Object.defineProperty(window, 'innerWidth', {
-      configurable: true,
-      writable: true,
-      value: 1440,
-    });
-    Object.defineProperty(HTMLElement.prototype, 'scrollTo', {
-      configurable: true,
-      writable: true,
-      value: vi.fn(),
-    });
-    window.localStorage.clear();
+beforeEach(() => {
+  Object.defineProperty(window, 'innerWidth', {
+    configurable: true,
+    writable: true,
+    value: 1440,
   });
+  Object.defineProperty(HTMLElement.prototype, 'scrollTo', {
+    configurable: true,
+    writable: true,
+    value: vi.fn(),
+  });
+  window.localStorage.clear();
+});
 
+describe('ProductShell finder collapse', () => {
   it('collapses only from the explicit finder toggle', () => {
     renderShell();
 
