@@ -24,7 +24,7 @@ def _team_number_from_team_key(team_key: str) -> int:
     return int(match.group(1)) if match else 0
 
 _STORED_TEAM_KEY_RE = re.compile(r"^frc(\d{1,5})([A-Za-z]?)$")
-_TYPED_TEAM_KEY_RE = re.compile(r"(?:frc)?0*(\d{1,5})([a-z]?)")
+_TYPED_TEAM_KEY_RE = re.compile(r"(?:frc)?(\d{1,9})([a-z]?)")
 
 EVENT_KEY_RE = re.compile(r"^\d{4}[a-z0-9]{1,16}$")
 
