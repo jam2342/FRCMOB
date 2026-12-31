@@ -177,7 +177,6 @@ def _delete_truth_runs(db: Session, run_ids: list[int]) -> None:
     if not run_ids:
         return
     for model, column in (
-        (models.MatchEvent, models.MatchEvent.analysis_run_id),
         (models.RobotTrack, models.RobotTrack.analysis_run_id),
         (models.TeamMatchFinding, models.TeamMatchFinding.analysis_run_id),
         (models.AnalysisRunContext, models.AnalysisRunContext.run_id),
