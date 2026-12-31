@@ -23,8 +23,8 @@ import type {
 import {
   asRecord,
   parseNumber,
-  liveTimerLabel, matchStartTime,
-  teamNumberFromTeamKey,
+  liveTimerLabel,
+  matchStartTime,
   titleizeKey,
 } from './centerUtils';
 import { SEASON } from '../config/season';
@@ -32,6 +32,7 @@ import { MATCH_FIELDS, blankAnswer, type EndgameMode, type MatchField } from '..
 import { pointsFromForm } from './scoutRecorded';
 import { inferMatchCompleted } from './matchStatus';
 import { storageGet } from '../platform/safeStorage';
+import { normalizeKey, teamNumberFromTeamKey } from '../utils/keys';
 
 export { inferMatchCompleted, pointsFromForm };
 
@@ -49,10 +50,6 @@ export const ENDGAME_LABELS = Object.fromEntries(
   FIELDS.flatMap((field) => (field.kind === 'choice' && field.key === 'endgame_mode' ? field.options : []))
     .map((option) => [option.value, option.label]),
 ) as Record<EndgameMode, string>;
-
-export function normalizeEventKeyInput(raw: string): string {
-  return raw.trim().toLowerCase();
-}
 
 export function normalizeScoutProfile(raw: string): string {
   const cleaned = raw.trim().replace(/\s+/g, ' ');
@@ -176,10 +173,10 @@ export function buildSavedScoutingEntry(payload: {
     scout_profile: normalizeScoutProfile(payload.scout_profile),
     room_key: payload.room_key ? normalizeRoomKey(payload.room_key) || null : null,
     mode: payload.mode === 'rapid' ? 'rapid' : 'match',
-    event_key: normalizeEventKeyInput(payload.event_key),
-    match_key: normalizeEventKeyInput(payload.match_key),
+    event_key: normalizeKey(payload.event_key),
+    match_key: normalizeKey(payload.match_key),
     match_display: String(payload.match_display || payload.match_key || 'Match'),
-    team_key: String(payload.team_key || '').trim().toLowerCase(),
+    team_key: normalizeKey(payload.team_key),
     team_label: String(payload.team_label || payload.team_key || 'Team'),
     alliance: payload.alliance === 'blue' ? 'blue' : 'red',
     station: payload.station ?? null,
@@ -211,10 +208,10 @@ export function normalizeEntry(value: unknown): SavedScoutingEntry | null {
     scout_profile: normalizeScoutProfile(typeof row.scout_profile === 'string' ? row.scout_profile : ''),
     room_key: typeof row.room_key === 'string' ? normalizeRoomKey(row.room_key) || null : null,
     mode: row.mode === 'rapid' ? 'rapid' : 'match',
-    event_key: normalizeEventKeyInput(String(row.event_key || '')),
-    match_key: normalizeEventKeyInput(String(row.match_key || '')),
+    event_key: normalizeKey(String(row.event_key || '')),
+    match_key: normalizeKey(String(row.match_key || '')),
     match_display: String(row.match_display || row.match_key || 'Match'),
-    team_key: String(row.team_key || '').trim().toLowerCase(),
+    team_key: normalizeKey(row.team_key),
     team_label: String(row.team_label || row.team_key || 'Team'),
     alliance: row.alliance === 'blue' ? 'blue' : 'red',
     station: typeof row.station === 'string' ? row.station : null,
@@ -311,7 +308,7 @@ export function compLevelLabel(compLevel: string): string {
 }
 
 export function teamAllianceForMatch(match: EventScheduleItem, teamKey: string): 'red' | 'blue' | null {
-  const normalized = teamKey.trim().toLowerCase();
+  const normalized = normalizeKey(teamKey);
   if (!normalized) return null;
   if ((match.red || []).some((team) => team.team_key.toLowerCase() === normalized)) return 'red';
   if ((match.blue || []).some((team) => team.team_key.toLowerCase() === normalized)) return 'blue';

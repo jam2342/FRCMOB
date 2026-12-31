@@ -6,6 +6,7 @@
 import { type Mat3, projectPoint } from './homography';
 import { type BumperColour } from './bumperColour';
 import { classifyZone } from './fieldZones';
+import { normalizeKey } from '../../utils/keys';
 
 export type TrackPoint = {
   timeSec: number;
@@ -167,7 +168,7 @@ export function assemblePointsByTeam(
   for (const [trackId, points] of Object.entries(trackPoints)) {
     const teamKey = identities[+trackId];
     if (!teamKey) continue;
-    const key = String(teamKey).trim().toLowerCase();
+    const key = normalizeKey(teamKey);
     (byTeam[key] ??= []).push(...points);
   }
   for (const key of Object.keys(byTeam)) byTeam[key].sort((a, b) => a.timeSec - b.timeSec);

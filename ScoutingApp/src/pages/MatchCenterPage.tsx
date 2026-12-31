@@ -40,14 +40,11 @@ import {
 import {
   buildMatchCenterPath,
   copyTextToClipboard,
-  eventKeyFromMatchKey,
   fmtDateShort,
-  liveTimerLabel, matchStartTime,
+  liveTimerLabel,
+  matchStartTime,
   metric,
-  normalizeEventKey,
-  normalizeMatchKey,
   relativeFromTimestamp,
-  teamDisplayNumber,
   titleizeKey,
 } from './centerUtils';
 import { readStoredCenterContext, writeCenterContext } from '../layout/centerContext';
@@ -70,6 +67,7 @@ import { eventDisplayName } from '../utils/eventSearchIndex';
 import { storageGet, storageSet } from '../platform/safeStorage';
 import { MISSING } from '../utils/formatValue';
 import { MobileViewActions } from '../components/ui/MobileViewActions';
+import { eventKeyFromMatchKey, normalizeKey, normalizeMatchKey, teamDisplayNumber } from '../utils/keys';
 
 const MATCH_CENTER_VIEW_PREFS_STORAGE = 'scouting_match_center_view_prefs_v1';
 const MATCH_CENTER_RECENT_STORAGE = 'scouting_match_center_recent_matches_v1';
@@ -148,7 +146,7 @@ export function MatchCenterPage() {
   const liveRefreshSec = useLiveRefreshSetting();
   const storedCenterContext = readStoredCenterContext();
 
-  const defaultEventKey = normalizeEventKey(
+  const defaultEventKey = normalizeKey(
     searchParams.get('event') || storedCenterContext.eventKey,
   );
   const defaultMatchKey = normalizeMatchKey(
@@ -208,7 +206,7 @@ export function MatchCenterPage() {
   // bring the selection over to it. See useExternalSearchSync for why the
   // writer below has to sit this round out.
   const urlSync = useExternalSearchSync(searchParams, (params) => {
-    const urlEventKey = normalizeEventKey(params.get('event'));
+    const urlEventKey = normalizeKey(params.get('event'));
     const storedEventKey = readStoredCenterContext().eventKey;
     const provisionalEventKey = urlEventKey || storedEventKey;
     const urlMatchKey = normalizeMatchKey(params.get('match'), provisionalEventKey);
@@ -784,7 +782,7 @@ export function MatchCenterPage() {
             label="Event"
             value={selectedEventKey}
             onSelect={(key) => {
-              const nextEventKey = normalizeEventKey(key);
+              const nextEventKey = normalizeKey(key);
               setEventInput(nextEventKey);
               setSelectedEventKey(nextEventKey);
               // Force re-fetch even if same key
@@ -794,7 +792,7 @@ export function MatchCenterPage() {
             inputValue={eventInput}
             onInputChange={setEventInput}
             onSubmit={() => {
-              const next = normalizeEventKey(eventInput);
+              const next = normalizeKey(eventInput);
               if (!next) return;
               setSelectedEventKey(next);
               setTimeout(() => triggerNow('manual'), 0);

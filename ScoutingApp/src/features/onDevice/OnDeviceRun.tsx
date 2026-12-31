@@ -49,6 +49,7 @@ import { TrackIdentityList, type PathSuggestion } from './TrackIdentityList';
 import { getWorkspaceSession, getWorkspaceToken } from '../workspace/workspaceSession';
 import { readCenterContextFromSearch } from '../../layout/centerContext';
 import { SegmentedTabs } from '../../components/ui/SegmentedTabs';
+import { normalizeKey, teamNumberText } from '../../utils/keys';
 
 function initialContext(): { eventKey: string; matchKey: string } {
   if (typeof window === 'undefined') return { eventKey: '', matchKey: '' };
@@ -224,7 +225,7 @@ export function OnDeviceRun() {
   const candidateTeamKeys = useMemo(() => teams.map((t) => t.teamKey), [teams]);
 
   // ── setup ───────────────────────────────────────────────────────────
-  const normalizedMatchKey = matchKey.trim().toLowerCase();
+  const normalizedMatchKey = normalizeKey(matchKey);
   const normalizedEventKey = (eventKey.trim() || normalizedMatchKey.split('_')[0]).toLowerCase();
 
   const resetRunState = useCallback(() => {
@@ -314,7 +315,7 @@ export function OnDeviceRun() {
   // "2026txhou_qm1" on a phone; typing stays available for anything else.
   const [eventSchedule, setEventSchedule] = useState<{ eventKey: string; matches: EventScheduleItem[] } | null>(null);
   const [typingMatchKey, setTypingMatchKey] = useState(false);
-  const scheduleEventKey = eventKey.trim().toLowerCase();
+  const scheduleEventKey = normalizeKey(eventKey);
   useEffect(() => {
     if (!EVENT_KEY_PATTERN.test(scheduleEventKey)) return;
     let cancelled = false;
@@ -790,7 +791,7 @@ export function OnDeviceRun() {
             <div className="odr-form">
               <EventPicker
                 label="Event"
-                value={eventKey.trim().toLowerCase()}
+                value={normalizeKey(eventKey)}
                 inputValue={eventInput}
                 onInputChange={setEventInput}
                 onSelect={(key) => {
@@ -799,7 +800,7 @@ export function OnDeviceRun() {
                   setMatchKey('');
                 }}
                 onSubmit={() => {
-                  changeSetupInput('event', eventInput.trim().toLowerCase());
+                  changeSetupInput('event', normalizeKey(eventInput));
                   setMatchKey('');
                 }}
               />
@@ -875,7 +876,7 @@ export function OnDeviceRun() {
                       .filter((t) => t.alliance === alliance)
                       .map((t) => (
                         <span key={t.teamKey} className="odr-team-chip">
-                          {t.teamKey.replace(/^frc/i, '')}
+                          {teamNumberText(t.teamKey)}
                         </span>
                       ))}
                   </div>

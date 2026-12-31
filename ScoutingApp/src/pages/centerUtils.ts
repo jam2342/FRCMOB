@@ -1,5 +1,6 @@
 import { SEASON } from '../config/season';
 import { MISSING } from '../utils/formatValue';
+import { eventKeyFromMatchKey, normalizeKey, normalizeMatchKey } from '../utils/keys';
 
 export const CURRENT_SEASON_YEAR = SEASON.year;
 export const FALLBACK_SEASON_YEAR = SEASON.fallbackYear;
@@ -112,59 +113,11 @@ export function titleizeKey(raw: string): string {
     .replace(/\b\w/g, (char) => char.toUpperCase());
 }
 
-export function teamNumberFromTeamKey(teamKey: string): number | null {
-  const match = /^frc(\d+)$/i.exec(teamKey.trim());
-  if (!match) return null;
-  return Number(match[1]);
-}
-
-// The number to print for a robot in a lineup. B teams (frc4159B) come back with
-// team_number 0, which read as "#0"; their key says who they are.
-export function teamDisplayNumber(team: { team_key: string; team_number?: number | null }): string {
-  if (team.team_number && team.team_number > 0) return String(team.team_number);
-  return team.team_key.replace(/^frc/i, '').toUpperCase();
-}
-
-export function normalizeTeamKeyInput(raw: string): string | null {
-  const value = raw.trim().toLowerCase();
-  if (!value) return null;
-  if (/^frc\d+$/.test(value)) return value;
-  if (/^\d+$/.test(value)) return `frc${String(Number(value))}`;
-  return null;
-}
-
-export function normalizeEventKey(raw: string | null | undefined): string {
-  return String(raw || '').trim().toLowerCase();
-}
-
-export function normalizeMatchKey(
-  rawMatchKey: string | null | undefined,
-  rawEventKey?: string | null,
-): string {
-  const matchKey = String(rawMatchKey || '')
-    .trim()
-    .toLowerCase()
-    .replace(/\s+/g, '');
-  if (!matchKey) return '';
-  if (matchKey.includes('_')) return matchKey;
-  const eventKey = normalizeEventKey(rawEventKey);
-  if (!eventKey) return matchKey;
-  return `${eventKey}_${matchKey}`;
-}
-
-export function eventKeyFromMatchKey(matchKey: string | null | undefined): string | null {
-  const normalized = normalizeMatchKey(matchKey);
-  if (!normalized.includes('_')) return null;
-  const [eventKey] = normalized.split('_');
-  if (!/^\d{4}[a-z0-9]+$/.test(eventKey)) return null;
-  return eventKey;
-}
-
 export function buildMatchCenterPath(
   rawEventKey: string | null | undefined,
   rawMatchKey: string | null | undefined,
 ): string {
-  const providedEventKey = normalizeEventKey(rawEventKey);
+  const providedEventKey = normalizeKey(rawEventKey);
   const normalizedRawMatchKey = normalizeMatchKey(rawMatchKey, providedEventKey);
   const inferredEventKey = eventKeyFromMatchKey(normalizedRawMatchKey);
   // If the match key already encodes an event, trust it to avoid

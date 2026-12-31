@@ -1,4 +1,5 @@
-import { asRecord, parseNumber, teamNumberFromTeamKey } from './centerUtils';
+import { asRecord, parseNumber } from './centerUtils';
+import { teamNumberFromTeamKey } from '../utils/keys';
 
 export type BreakdownStage = 'qualifying' | 'knockout';
 

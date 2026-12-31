@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
+import { CENTER_EVENT_KEY_STORAGE } from '../layout/centerContext';
+import { normalizeKey } from '../utils/keys';
 
-export function useEventKeyParam(storageKey: string) {
+export function useEventKeyParam(storageKey: string = CENTER_EVENT_KEY_STORAGE) {
   const [searchParams, setSearchParams] = useSearchParams();
-  const urlEvent = (searchParams.get('event') || '').trim().toLowerCase();
+  const urlEvent = normalizeKey(searchParams.get('event'));
   const [initialEvent] = useState(() => {
-    try { return (localStorage.getItem(storageKey) || '').trim().toLowerCase(); }
+    try { return normalizeKey(localStorage.getItem(storageKey)); }
     catch { return ''; }
   });
   // The URL is authoritative during Back/Forward and direct-link navigation.
@@ -29,7 +31,7 @@ export function useEventKeyParam(storageKey: string) {
   }, [eventKey, urlEvent, setSearchParams, storageKey]);
 
   function selectEvent(key: string) {
-    const normalized = key.trim().toLowerCase();
+    const normalized = normalizeKey(key);
     if (!normalized) return;
     setEventInput(normalized);
     setSearchParams(prev => {

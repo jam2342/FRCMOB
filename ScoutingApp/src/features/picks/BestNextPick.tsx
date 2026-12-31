@@ -4,7 +4,8 @@ import { EmptyState } from '../../components/ui/EmptyState';
 import { SkeletonBlock } from '../../components/ui/SkeletonBlock';
 import { SurfaceCard } from '../../components/ui/SurfaceCard';
 import { Table } from '../../components/ui/primitives';
-import { metric, pct, teamNumberFromTeamKey } from '../../pages/centerUtils';
+import { metric, pct } from '../../pages/centerUtils';
+import { teamNumberText } from '../../utils/keys';
 
 type Props = {
   eventKey: string;
@@ -35,9 +36,9 @@ export function BestNextPick({ eventKey, partners, onOpenTeam, exclude }: Props)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [eventKey, key]);
 
-  const who = partners.map((t) => `#${teamNumberFromTeamKey(t)}`).join(' + ');
+  const who = partners.map((t) => `#${teamNumberText(t)}`).join(' + ');
   const subtitle = partners.length
-    ? `With ${who}: chance to beat a strong alliance here${data?.assumed_third ? ` (third robot: a typical one, #${teamNumberFromTeamKey(data.assumed_third)})` : ''}`
+    ? `With ${who}: chance to beat a strong alliance here${data?.assumed_third ? ` (third robot: a typical one, #${teamNumberText(data.assumed_third)})` : ''}`
     : undefined;
 
   return (
@@ -62,7 +63,7 @@ export function BestNextPick({ eventKey, partners, onOpenTeam, exclude }: Props)
               label: 'Team',
               render: (row) => (
                 <button type="button" className="center-inline-link" data-team-peek={row.team_key} data-team-peek-event={eventKey} onClick={() => onOpenTeam(row.team_key)}>
-                  #{teamNumberFromTeamKey(row.team_key)}
+                  #{teamNumberText(row.team_key)}
                 </button>
               ),
             },

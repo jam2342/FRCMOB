@@ -1,5 +1,6 @@
 import { matchLabelFromKey } from '../../utils/matchLabel';
 import { isScoutNoteTag, noteTagLabel, WARNING_NOTE_TAGS, type ScoutNoteTag } from './noteTags';
+import { isTeamKey, teamNumberText } from '../../utils/keys';
 
 // The tags a phone offers on the match board itself, mid-match. The rest wait for Review.
 export const LIVE_FLAG_TAGS: readonly ScoutNoteTag[] = ['broke_down', 'tipped', 'defense', 'great_driver'];
@@ -16,7 +17,7 @@ export function parseLiveFlag(payload: Record<string, unknown>): LiveFlag | null
   const teamKey = String(payload.team_key ?? '').toLowerCase();
   const matchKey = String(payload.match_key ?? '').toLowerCase();
   const scout = String(payload.scout_profile ?? '').trim();
-  if (!isScoutNoteTag(tag) || !/^frc\d+$/.test(teamKey) || !matchKey || !scout) return null;
+  if (!isScoutNoteTag(tag) || !isTeamKey(teamKey) || !matchKey || !scout) return null;
   return { scout, teamKey, matchKey, tag };
 }
 
@@ -25,7 +26,7 @@ export function liveFlagToast(flag: LiveFlag, me: string): { message: string; to
   if (flag.scout.toLowerCase() === me.trim().toLowerCase()) return null;
   const match = matchLabelFromKey(flag.matchKey) ?? flag.matchKey;
   return {
-    message: `${flag.scout}: ${flag.teamKey.replace(/^frc/, '')} · ${noteTagLabel(flag.tag)} · ${match}`,
+    message: `${flag.scout}: ${teamNumberText(flag.teamKey)} · ${noteTagLabel(flag.tag)} · ${match}`,
     tone: WARNING_NOTE_TAGS.has(flag.tag) ? 'warning' : 'info',
   };
 }

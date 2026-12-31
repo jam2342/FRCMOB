@@ -1,5 +1,6 @@
 import type { EventScheduleItem, TeamRoomAssignment, TeamRoomAssignmentChange } from '../../api';
 import { matchStartTime } from '../../pages/centerUtils';
+import { teamNumberText } from '../../utils/keys';
 
 export type Alliance = 'red' | 'blue';
 
@@ -19,10 +20,6 @@ const COMP_LEVEL_ORDER: Record<string, number> = { qm: 0, ef: 1, qf: 2, sf: 3, f
 
 export function slotKey(matchKey: string, teamKey: string): string {
   return `${matchKey.toLowerCase()}:${teamKey.toLowerCase()}`;
-}
-
-export function teamNumber(teamKey: string): string {
-  return teamKey.replace(/^frc/i, '');
 }
 
 export function sortSchedule(schedule: EventScheduleItem[]): EventScheduleItem[] {
@@ -65,7 +62,7 @@ export function myAssignments(
         match_key: match.match_key,
         team_key: slot.team_key,
         match_label: match.display_name || match.match_key.toUpperCase(),
-        team_number: teamNumber(slot.team_key),
+        team_number: teamNumberText(slot.team_key),
         alliance: slot.alliance,
         start_time: matchStartTime(match),
         // A played match is done whether or not this scout got to it.

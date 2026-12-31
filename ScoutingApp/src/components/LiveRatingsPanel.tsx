@@ -3,6 +3,7 @@ import { useLiveRatings } from '../hooks/useLiveRatings';
 import { useOnlineStatus } from '../hooks/useOnlineStatus';
 import { RatingSparkline } from './ui/RatingSparkline';
 import { RatingTrendBadge } from './ui/RatingTrendBadge';
+import { teamNumberText } from '../utils/keys';
 import './LiveRatingsPanel.css';
 
 type LiveRatingsPanelProps = {
@@ -127,7 +128,7 @@ export function LiveRatingsPanel({
               <span className="live-ratings-row__rank">{index + 1}</span>
               <span className="live-ratings-row__team">
                 <span className="live-ratings-row__number">
-                  {row.team_number ?? row.team_key.replace(/^frc/, '')}
+                  {row.team_number ?? teamNumberText(row.team_key)}
                 </span>
                 {row.nickname ? (
                   <span className="live-ratings-row__nick" title={row.nickname ?? undefined}>{row.nickname}</span>

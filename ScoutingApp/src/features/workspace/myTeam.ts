@@ -1,4 +1,5 @@
 import { getWorkspaceSession } from './workspaceSession';
+import { normalizeKey } from '../../utils/keys';
 
 // "My team" for pages that tailor themselves to one team (Strategy,
 // Data Viz). A team that joined a workspace already told us its number there,
@@ -17,7 +18,7 @@ export function readMyTeamKey(): string {
   if (fromWorkspace) return fromWorkspace;
   let stored: string;
   try {
-    stored = (window.localStorage.getItem(MY_TEAM_STORAGE_KEY) || '').trim().toLowerCase();
+    stored = normalizeKey(window.localStorage.getItem(MY_TEAM_STORAGE_KEY));
   } catch {
     stored = '';
   }

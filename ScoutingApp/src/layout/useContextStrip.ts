@@ -7,6 +7,7 @@ import {
 } from './centerContext';
 import { storageGet, storageSet } from '../platform/safeStorage';
 import { matchLabelFromKey } from '../utils/matchLabel';
+import { normalizeKey, normalizeMatchKey, parseTeamKey } from '../utils/keys';
 
 const CONTEXT_PINS_STORAGE = 'scouting_context_pins_v1';
 const CONTEXT_RECENTS_STORAGE = 'scouting_context_recents_v1';
@@ -29,29 +30,9 @@ type ContextQuickPickState = {
   team: string[];
 };
 
-function normalizedEventKey(raw: string | null | undefined): string {
-  return String(raw || '').trim().toLowerCase();
-}
-
-function normalizedMatchKey(raw: string | null | undefined): string {
-  return String(raw || '').trim().toLowerCase().replace(/\s+/g, '');
-}
-
-function normalizedTeamKey(raw: string): string | null {
-  const value = raw
-    .trim()
-    .toLowerCase()
-    .replace(/^team\s+/, '')
-    .replace(/^#/, '');
-  if (!value) return null;
-  if (/^frc\d+$/.test(value)) return value;
-  if (/^\d{1,5}$/.test(value)) return `frc${String(Number(value))}`;
-  return null;
-}
-
 function normalizeQuickPick(kind: ContextQuickPickKind, raw: string | null | undefined): string {
-  if (kind === 'event') return normalizedEventKey(raw);
-  return normalizedTeamKey(String(raw || '')) || '';
+  if (kind === 'event') return normalizeKey(raw);
+  return parseTeamKey(String(raw || '')) || '';
 }
 
 function normalizeQuickPickList(
@@ -165,8 +146,8 @@ export function useContextStrip(locationSearch: string) {
       const nextFromSearch = buildContextSnapshot(locationSearch);
       const next = detail
         ? {
-            eventKey: normalizedEventKey(detail.eventKey) || nextFromSearch.eventKey,
-            matchKey: normalizedMatchKey(detail.matchKey) || nextFromSearch.matchKey,
+            eventKey: normalizeKey(detail.eventKey) || nextFromSearch.eventKey,
+            matchKey: normalizeMatchKey(detail.matchKey) || nextFromSearch.matchKey,
             teamKey: normalizeQuickPick('team', detail.teamKey) || nextFromSearch.teamKey,
           }
         : nextFromSearch;
@@ -233,7 +214,7 @@ export function useContextStrip(locationSearch: string) {
   }, []);
 
   const openEventQuickPick = useCallback((eventKey: string) => {
-    const key = normalizedEventKey(eventKey);
+    const key = normalizeKey(eventKey);
     if (!key) return;
     navigate(`/events?event=${key}`);
   }, [navigate]);

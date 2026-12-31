@@ -11,6 +11,7 @@ import {
 import { useOnlineStatus } from '../../hooks/useOnlineStatus';
 import { getOrCreateScoutingRoomClientId } from '../../pages/scoutingRoomClientId';
 import { useWorkspace } from './useWorkspace';
+import { normalizeKey } from '../../utils/keys';
 
 const POLL_MS = 5_000;
 const SCHEDULE_POLL_MS = 60_000;
@@ -79,7 +80,7 @@ export function useTeamRoom(eventKey: string | null | undefined) {
   const { online } = useOnlineStatus();
   const workspaceId = session?.workspace.id ?? null;
   const memberId = session?.me.id ?? null;
-  const event = String(eventKey || '').trim().toLowerCase();
+  const event = normalizeKey(eventKey);
   const [snapshot, setSnapshot] = useState<TeamRoomSnapshot | null>(null);
   const [schedule, setSchedule] = useState<EventScheduleItem[] | null>(null);
   const [scheduleError, setScheduleError] = useState('');

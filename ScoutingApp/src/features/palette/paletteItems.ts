@@ -1,4 +1,5 @@
 import type { EventSearchItem, TeamSearchResponse } from '../../api';
+import { teamNumberText } from '../../utils/keys';
 
 type TeamSearchItem = TeamSearchResponse['teams'][number];
 
@@ -35,10 +36,6 @@ export type PaletteInput = {
 };
 
 const MAX_PER_GROUP = 5;
-
-function teamNumberOf(teamKey: string): string {
-  return teamKey.replace(/^frc/i, '');
-}
 
 function words(value: string): string[] {
   return value.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
@@ -90,7 +87,7 @@ export function buildPaletteItems(input: PaletteInput): PaletteItem[] {
       items.push({ id: `recent-event-${eventKey}`, group: 'Recent', label: input.eventName(eventKey), detail: 'Event', to: eventRoute(eventKey) });
     }
     for (const teamKey of input.recentTeams.slice(0, 3)) {
-      items.push({ id: `recent-team-${teamKey}`, group: 'Recent', label: `Team ${teamNumberOf(teamKey)}`, detail: 'Team', to: teamRoute(teamKey) });
+      items.push({ id: `recent-team-${teamKey}`, group: 'Recent', label: `Team ${teamNumberText(teamKey)}`, detail: 'Team', to: teamRoute(teamKey) });
     }
     for (const page of input.pages) {
       items.push({ id: `page-${page.to}`, group: 'Pages', label: page.label, to: page.to });

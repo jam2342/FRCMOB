@@ -2,9 +2,10 @@ import type { EventScheduleItem } from '../api';
 import { TeamAvatar } from '../components/TeamAvatar';
 import { cx } from '../components/ui/primitives/cx';
 import { MISSING } from '../utils/formatValue';
-import { liveTimerLabel, matchStartTime, teamDisplayNumber } from './centerUtils';
+import { liveTimerLabel, matchStartTime } from './centerUtils';
 import { hasResolvedMatchScores, resolveHomeMatchState } from './homeFeed';
 import styles from './HomeMatchRow.module.css';
+import { teamDisplayNumber } from '../utils/keys';
 
 function clockTime(seconds: number | null): string {
   if (!seconds) return 'Time TBD';

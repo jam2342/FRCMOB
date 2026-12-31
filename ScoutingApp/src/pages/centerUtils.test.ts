@@ -2,18 +2,16 @@ import { describe, expect, it } from 'vitest';
 import {
   buildMatchCenterPath,
   hasPointsSplit,
-  eventKeyFromMatchKey,
   isTransientAbortLikeError,
   liveTimerLabel,
-  normalizeMatchKey,
-  normalizeTeamKeyInput,
 } from './centerUtils';
+import { eventKeyFromMatchKey, normalizeMatchKey, parseTeamKey } from '../utils/keys';
 
 describe('centerUtils', () => {
   it('normalizes team input consistently', () => {
-    expect(normalizeTeamKeyInput('118')).toBe('frc118');
-    expect(normalizeTeamKeyInput('frc254')).toBe('frc254');
-    expect(normalizeTeamKeyInput('bad-key')).toBeNull();
+    expect(parseTeamKey('118')).toBe('frc118');
+    expect(parseTeamKey('frc254')).toBe('frc254');
+    expect(parseTeamKey('bad-key')).toBeNull();
   });
 
   it('classifies timer state correctly', () => {

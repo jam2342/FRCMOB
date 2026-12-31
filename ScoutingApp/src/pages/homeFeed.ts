@@ -1,12 +1,8 @@
 import type { EventScheduleItem, EventSearchItem } from '../api';
 import { liveTimerLabel, matchStartTime } from './centerUtils';
-import { isEventKeyShape } from '../utils/eventKey';
+import { isEventKey, normalizeKey } from '../utils/keys';
 
 export type HomeFilter = 'all' | 'live' | 'upcoming' | 'completed';
-
-function normalizeHomeEventKey(eventKey: string | null | undefined): string {
-  return String(eventKey || '').trim().toLowerCase();
-}
 
 export function hasResolvedMatchScores(match: Pick<EventScheduleItem, 'red_score' | 'blue_score'>): boolean {
   const red = match.red_score;
@@ -187,7 +183,7 @@ export function pickMobileHomeAutoEventKey(
 ): string {
   const ranked = events
     .map((event) => {
-      const eventKey = normalizeHomeEventKey(event.event_key);
+      const eventKey = normalizeKey(event.event_key);
       if (!eventKey) return null;
 
       // Only an event with matches today to show: one that merely runs today by its
@@ -285,7 +281,7 @@ function eventsByDistance(
   if (target === null) return [];
   const rows = [];
   for (const event of events) {
-    const key = normalizeHomeEventKey(event.event_key);
+    const key = normalizeKey(event.event_key);
     if (skipEventKeys.has(key)) continue;
     const start = String(event.start_date || '').slice(0, 10);
     const end = String(event.end_date || '').slice(0, 10) || start;
@@ -388,6 +384,6 @@ export function closerDay(
 // rarely in it; swapping it for another event made Home show your event for a moment
 // and then replace it.
 export function homeStartEvent(storedEventKey: string | null | undefined, suggestedKeys: string[]): string {
-  const stored = String(storedEventKey || '').trim().toLowerCase();
-  return isEventKeyShape(stored) ? stored : suggestedKeys[0] || '';
+  const stored = normalizeKey(storedEventKey);
+  return isEventKey(stored) ? stored : suggestedKeys[0] || '';
 }

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { teamNumberText } from '../../utils/keys';
 
 type Alliance = 'red' | 'blue';
 type MatchTeam = { teamKey: string; alliance: Alliance };
@@ -14,10 +15,6 @@ function teamsForAlliance(teams: MatchTeam[], alliance: Alliance | null): MatchT
 }
 
 export type PathSuggestion = { teamKey: string; seedId: number; trackIds: number[] };
-
-function teamLabel(teamKey: string): string {
-  return teamKey.replace(/^frc/i, '');
-}
 
 export function TrackIdentityList({ summaries, identities, photoUrls, teams, onAssign, suggestion, onApplySuggestion, onDismissSuggestion }: {
   summaries: IdentityTrack[]; identities: Record<number, string>; photoUrls: Record<number, string>;
@@ -47,7 +44,7 @@ export function TrackIdentityList({ summaries, identities, photoUrls, teams, onA
       {suggestion && suggestion.trackIds.length > 0 ? (
         <div className="odr-suggestion" role="region" aria-label="Suggested paths for the same robot">
           <p className="odr-suggestion__title">
-            {suggestion.trackIds.length === 1 ? 'This path looks like' : `These ${suggestion.trackIds.length} paths look like`} the same robot continuing. Apply {teamLabel(suggestion.teamKey)}?
+            {suggestion.trackIds.length === 1 ? 'This path looks like' : `These ${suggestion.trackIds.length} paths look like`} the same robot continuing. Apply {teamNumberText(suggestion.teamKey)}?
           </p>
           <ul className="odr-suggestion__list">
             {suggestion.trackIds.map((id) => {
@@ -62,7 +59,7 @@ export function TrackIdentityList({ summaries, identities, photoUrls, teams, onA
           </ul>
           <p className="odr-hint">Check the photos: about 1 suggestion in 10 is a different robot.</p>
           <div className="odr-actions">
-            <button type="button" className="center-btn" onClick={onApplySuggestion}>Apply {teamLabel(suggestion.teamKey)} to {suggestion.trackIds.length === 1 ? 'it' : `all ${suggestion.trackIds.length}`}</button>
+            <button type="button" className="center-btn" onClick={onApplySuggestion}>Apply {teamNumberText(suggestion.teamKey)} to {suggestion.trackIds.length === 1 ? 'it' : `all ${suggestion.trackIds.length}`}</button>
             <button type="button" className="center-btn ghost" onClick={onDismissSuggestion}>Not the same robot</button>
           </div>
         </div>
@@ -100,7 +97,7 @@ export function TrackIdentityList({ summaries, identities, photoUrls, teams, onA
                   <option value="">— leave out —</option>
                   {teamsForAlliance(teams, t.alliance).map((team) => (
                     <option key={team.teamKey} value={team.teamKey}>
-                      {team.teamKey.replace(/^frc/i, '')} ({team.alliance})
+                      {teamNumberText(team.teamKey)} ({team.alliance})
                     </option>
                   ))}
                 </select>

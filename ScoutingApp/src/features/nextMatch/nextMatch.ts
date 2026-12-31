@@ -1,5 +1,6 @@
 import type { EventScheduleItem } from '../../api';
 import { matchStartTime } from '../../pages/centerUtils';
+import { normalizeKey } from '../../utils/keys';
 
 // Your team's next match, for the pill above the tab bar. Shown from an hour out until a few
 // minutes after the start (the score takes a while to post; a match that started long ago and
@@ -27,7 +28,7 @@ function stationLabel(alliance: 'red' | 'blue', station: string | null, index: n
 }
 
 export function findNextMatch(matches: readonly EventScheduleItem[], teamKey: string, nowMs: number): NextMatchInfo | null {
-  const team = teamKey.trim().toLowerCase();
+  const team = normalizeKey(teamKey);
   if (!team) return null;
   let best: NextMatchInfo | null = null;
   for (const match of matches) {

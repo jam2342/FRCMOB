@@ -5,7 +5,7 @@ import { loadSeasonEventCatalog } from '../features/events/eventCatalog';
 import { eventTypeTags } from '../features/events/eventTags';
 import { smartSearchEvents } from '../utils/eventSearch';
 import { CURRENT_SEASON_YEAR, FALLBACK_SEASON_YEAR } from '../pages/centerUtils';
-import { isEventKeyShape } from '../utils/eventKey';
+import { isEventKey, normalizeKey } from '../utils/keys';
 
 const EVENT_PICKER_SUGGEST_LIMIT = 60;
 const EVENT_PICKER_REMOTE_TEAM_COUNT_FETCH_LIMIT = 0;
@@ -243,7 +243,7 @@ export function EventPicker({
   /* ---- Handlers ---- */
   const handleSelect = useCallback(
     (eventKey: string) => {
-      const normalized = eventKey.trim().toLowerCase();
+      const normalized = normalizeKey(eventKey);
       // Cancel any in-flight debounced search so it doesn't re-render mid-action
       searchSeqRef.current++;
       if (debounceRef.current !== null) {
@@ -262,7 +262,7 @@ export function EventPicker({
   // match" hint stays open instead.
   const submitTyped = useCallback(
     (query: string) => {
-      if (query && !isEventKeyShape(query)) {
+      if (query && !isEventKey(query)) {
         setOpen(true);
         return;
       }

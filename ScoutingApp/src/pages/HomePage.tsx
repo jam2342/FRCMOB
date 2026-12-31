@@ -68,6 +68,7 @@ import { type EventDateRange, normalizeDateRange, matchesCalendarDisplayYear, sh
 import { storageGet, storageSet } from '../platform/safeStorage';
 import { MISSING } from '../utils/formatValue';
 import { SegmentedTabs } from '../components/ui/SegmentedTabs';
+import { normalizeKey } from '../utils/keys';
 
 const HOME_EVENT_VIEW_PREFS_STORAGE = 'scouting_home_event_view_prefs_v1';
 const HOME_MOBILE_AUTO_EVENT_GUARD_STORAGE = 'scouting_home_mobile_auto_event_guard_v1';
@@ -114,10 +115,6 @@ const HOME_COMING_UP_LIMIT = 4;
 
 function stillPlaying(matches: EventScheduleItem[], nowMs: number): boolean {
   return matches.some((match) => ['live', 'upcoming'].includes(resolveHomeMatchState(match, nowMs)));
-}
-
-function normalizeEventKey(eventKey: string): string {
-  return eventKey.trim().toLowerCase();
 }
 
 
@@ -406,7 +403,7 @@ export function HomePage() {
 
         setSuggestedEvents(events);
 
-        const normalizedEventKeys = events.map((event) => normalizeEventKey(event.event_key));
+        const normalizedEventKeys = events.map((event) => normalizeKey(event.event_key));
         const preferredEventKey = homeStartEvent(readStoredCenterContext().eventKey, normalizedEventKeys);
 
         setSelectedEventKey(preferredEventKey);
@@ -414,7 +411,7 @@ export function HomePage() {
         const todayToken = localDateTokenFromMs(Date.now());
         const todayPriorityKeys = events
           .filter((event) => eventRunsOnDateToken(event, todayToken))
-          .map((event) => normalizeEventKey(event.event_key));
+          .map((event) => normalizeKey(event.event_key));
 
         // Only what the page shows: the selected event and today's events. Home
         // used to pull full schedules for 48 events on every open; other days
@@ -575,7 +572,7 @@ export function HomePage() {
   const eventByKey = useMemo(() => {
     const lookup: Record<string, EventSearchItem> = {};
     for (const event of knownEvents) {
-      lookup[normalizeEventKey(event.event_key)] = event;
+      lookup[normalizeKey(event.event_key)] = event;
     }
     return lookup;
   }, [knownEvents]);
@@ -622,14 +619,14 @@ export function HomePage() {
     const dayToken = localDateTokenFromMs(selectedDayMs);
     const missing = knownEvents
       .filter((event) => eventRunsOnDateToken(event, dayToken))
-      .map((event) => normalizeEventKey(event.event_key))
+      .map((event) => normalizeKey(event.event_key))
       .filter((key) => key && !scheduleByEvent[key] && !dayFetchRequestedRef.current.has(key))
       .slice(0, HOME_EVENT_DAY_FETCH_LIMIT);
     if (missing.length > 0) void loadSchedules(missing);
   }, [knownEvents, loadSchedules, scheduleByEvent, selectedDayMs, suggestedEvents.length]);
 
   const feedEventKeys = useMemo(
-    () => [selectedEventKey, ...knownEvents.map((event) => normalizeEventKey(event.event_key)), ...Object.keys(scheduleByEvent)]
+    () => [selectedEventKey, ...knownEvents.map((event) => normalizeKey(event.event_key)), ...Object.keys(scheduleByEvent)]
       .filter((key, idx, array) => Boolean(key) && array.indexOf(key) === idx)
       .filter((key) => selectHomeDayMatches(scheduleByEvent[key]?.matches || [], selectedDayMs).length > 0)
       .slice(0, HOME_EVENT_PRELOAD_LIMIT),
@@ -795,7 +792,7 @@ export function HomePage() {
   const todayDateToken = useMemo(() => localDateTokenFromMs(nowMs), [nowMs]);
 
   const selectHomeEventKey = useCallback((eventKey: string, options?: { manual?: boolean }) => {
-    const normalized = normalizeEventKey(eventKey || '');
+    const normalized = normalizeKey(eventKey || '');
     if (!normalized) return;
     if (options?.manual && isMobileLayout) {
       writeHomeMobileAutoEventGuard(todayDateToken);
@@ -811,7 +808,7 @@ export function HomePage() {
   const todaysEvents = useMemo(() => knownEvents.filter((event) => eventRunsOnDateToken(event, todayDateToken)), [knownEvents, todayDateToken]);
   // On today, but with no match list to show: they'd be missing from the page altogether.
   const todaysUnscheduledEvents = useMemo(
-    () => todaysEvents.filter((event) => scheduleByEvent[normalizeEventKey(event.event_key)]?.matches.length === 0),
+    () => todaysEvents.filter((event) => scheduleByEvent[normalizeKey(event.event_key)]?.matches.length === 0),
     [scheduleByEvent, todaysEvents],
   );
   const comingUp = useMemo(
@@ -875,7 +872,7 @@ export function HomePage() {
       const endMs = endDate
         ? Date.UTC(endDate.getUTCFullYear(), endDate.getUTCMonth(), endDate.getUTCDate())
         : startMs;
-      next[normalizeEventKey(eventKey)] = normalizeDateRange({ startMs, endMs });
+      next[normalizeKey(eventKey)] = normalizeDateRange({ startMs, endMs });
     }
     return next;
   }, [scheduleByEvent]);
@@ -883,7 +880,7 @@ export function HomePage() {
   const calendarSourceEvents = useMemo(
     () =>
       knownEvents.filter((event) => {
-        const key = normalizeEventKey(event.event_key);
+        const key = normalizeKey(event.event_key);
         return matchesCalendarDisplayYear(event, HOME_CALENDAR_DISPLAY_YEAR, scheduleDateRangeByEvent[key]);
       }),
     [knownEvents, scheduleDateRangeByEvent],
@@ -908,7 +905,7 @@ export function HomePage() {
     const dayToken = localDateTokenFromMs(selectedDayMs);
     return knownEvents
       .filter((event) => eventRunsOnDateToken(event, dayToken))
-      .map((event) => normalizeEventKey(event.event_key))
+      .map((event) => normalizeKey(event.event_key))
       .filter((key) => failedScheduleKeys.includes(key));
   }, [failedScheduleKeys, knownEvents, selectedDayMs]);
 
@@ -950,7 +947,7 @@ export function HomePage() {
     return knownEvents
       .filter((event) => eventRunsOnDateToken(event, dayToken))
       .slice(0, HOME_EVENT_DAY_FETCH_LIMIT)
-      .some((event) => !scheduleByEvent[normalizeEventKey(event.event_key)]);
+      .some((event) => !scheduleByEvent[normalizeKey(event.event_key)]);
   }, [knownEvents, loadingHome, scheduleByEvent, selectedDayMs]);
 
   const loadedEventKeys = useMemo(() => new Set(Object.keys(scheduleByEvent)), [scheduleByEvent]);
@@ -1535,11 +1532,11 @@ export function HomePage() {
                 expandedCalendarDays={expandedCalendarDays}
                 toggleCalendarDayExpanded={toggleCalendarDayExpanded}
                 selectedEventKey={selectedEventKey}
-                eventKey={(event) => normalizeEventKey(event.event_key)}
+                eventKey={(event) => normalizeKey(event.event_key)}
                 onSelect={(event, token) => {
                   const dayMs = fromDateTokenToLocalDayMs(token);
                   if (dayMs !== null) setSelectedDayMs(dayMs);
-                  selectHomeEventKey(normalizeEventKey(event.event_key), { manual: true });
+                  selectHomeEventKey(normalizeKey(event.event_key), { manual: true });
                   setMobileCalendarOpen(false);
                 }}
               />
@@ -1551,7 +1548,7 @@ export function HomePage() {
                   </div>
                   <div className="home-board-event-list home-calendar-event-list">
                     {dateTbaCalendarEvents.map((event) => {
-                      const key = normalizeEventKey(event.event_key);
+                      const key = normalizeKey(event.event_key);
                       return (
                         <button
                           key={`mobile-home-calendar-tba-${event.event_key}`}
@@ -1601,11 +1598,11 @@ export function HomePage() {
           expandedCalendarDays={expandedCalendarDays}
           toggleCalendarDayExpanded={toggleCalendarDayExpanded}
           selectedEventKey={selectedEventKey}
-          eventKey={(event) => normalizeEventKey(event.event_key)}
+          eventKey={(event) => normalizeKey(event.event_key)}
           onSelect={(event, token) => {
             const dayMs = fromDateTokenToLocalDayMs(token);
             if (dayMs !== null) setSelectedDayMs(dayMs);
-            selectHomeEventKey(normalizeEventKey(event.event_key), { manual: true });
+            selectHomeEventKey(normalizeKey(event.event_key), { manual: true });
             setCalendarModalOpen(false);
           }}
         />

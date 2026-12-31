@@ -58,13 +58,10 @@ import {
   meanNumber,
   hasPointsSplit,
   metric,
-  normalizeMatchKey,
-  normalizeTeamKeyInput,
   isTransientAbortLikeError,
   parseNumber,
   pct,
   relativeFromTimestamp,
-  teamNumberFromTeamKey,
   titleizeKey,
 } from './centerUtils';
 import {
@@ -94,6 +91,7 @@ import { ScoutNotesCard } from '../features/scoutNotes/ScoutNotesCard';
 import { WhatWeNeedCard } from '../features/forecast/WhatWeNeedCard';
 import { SeasonStoryCard } from '../features/seasonStory/SeasonStoryCard';
 import { MISSING } from '../utils/formatValue';
+import { eventKeyFromMatchKey, normalizeKey, normalizeMatchKey, parseTeamKey, teamNumberFromTeamKey, teamNumberText } from '../utils/keys';
 
 const BASE_TEAM_TABS = ['overview', 'performance', 'events', 'media'] as const;
 /* titleizeKey turns 'events' into "Events", which is also the name of a
@@ -159,14 +157,6 @@ const CLIMB_LEVEL_LABELS: Record<ClimbCapabilityLevel, string> = {
 const TEAM_SCHEDULE_INITIAL_VISIBLE_COUNT = 30;
 const TEAM_SCHEDULE_AUTO_CHUNK_SIZE = 30;
 const TEAM_SCHEDULE_AUTO_VISIBLE_TARGET = 120;
-
-function eventKeyFromMatchKey(matchKey: string): string | null {
-  const normalized = matchKey.trim().toLowerCase();
-  if (!normalized.includes('_')) return null;
-  const [eventKey] = normalized.split('_');
-  if (!/^\d{4}[a-z0-9]+$/.test(eventKey)) return null;
-  return eventKey;
-}
 
 function stripHtmlTags(value: string): string {
   return value.replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim();
@@ -354,11 +344,6 @@ function profileFieldToRow(key: string, field: AutoScoutProfileField): ProfileRo
   };
 }
 
-// The finder shows the number people type, not the frc-prefixed key.
-function teamInputLabel(teamKey: string): string {
-  return teamKey.replace(/^frc/i, '');
-}
-
 // Recordings your team made that nobody has reviewed yet: counted here for you,
 // hidden from everyone else until an operator accepts them.
 function OwnRecordingsNote({ matches }: { matches?: number }) {
@@ -380,14 +365,14 @@ export function TeamCenterPage() {
   const adminModeEnabled = isClientAdminModeEnabled();
   const teamTabs: readonly TeamTab[] = adminModeEnabled ? ALL_TEAM_TABS : BASE_TEAM_TABS;
 
-  const defaultEventKey = (searchParams.get('event') || '').trim().toLowerCase();
+  const defaultEventKey = normalizeKey(searchParams.get('event'));
   const defaultTeamKey =
-    (searchParams.get('team') || storedCenterContext.teamKey || '').trim().toLowerCase();
+    normalizeKey(searchParams.get('team') || storedCenterContext.teamKey);
   const tabParam = searchParams.get('tab');
   const defaultTab = resolveTab(tabParam, teamTabs, 'overview');
 
   const [eventInput, setEventInput] = useState(defaultEventKey);
-  const [teamInput, setTeamInput] = useState(() => teamInputLabel(defaultTeamKey));
+  const [teamInput, setTeamInput] = useState(() => teamNumberText(defaultTeamKey));
   const [selectedEventKey, setSelectedEventKey] = useState(defaultEventKey);
   const [selectedTeamKey, setSelectedTeamKey] = useState(defaultTeamKey);
   const [activeTab, setActiveTab] = useState<TeamTab>(defaultTab);
@@ -457,9 +442,9 @@ export function TeamCenterPage() {
   });
 
   const urlSync = useExternalSearchSync(searchParams, (params) => {
-    const urlEventKey = (params.get('event') || '').trim().toLowerCase();
+    const urlEventKey = normalizeKey(params.get('event'));
     const urlTeamKey =
-      (params.get('team') || readStoredCenterContext().teamKey || '').trim().toLowerCase();
+      normalizeKey(params.get('team') || readStoredCenterContext().teamKey);
     const urlTabParam = params.get('tab');
     const urlTab = resolveTab(urlTabParam, teamTabs, 'overview');
 
@@ -467,7 +452,7 @@ export function TeamCenterPage() {
     setSelectedTeamKey(urlTeamKey);
     setActiveTab(urlTab);
     setEventInput(urlEventKey);
-    setTeamInput(teamInputLabel(urlTeamKey));
+    setTeamInput(teamNumberText(urlTeamKey));
   });
 
   useEffect(() => {
@@ -582,7 +567,7 @@ export function TeamCenterPage() {
     setErrorMessages([]);
     setStatusText(
       contextChanged || reason === 'initial'
-        ? `Loading team ${teamInputLabel(selectedTeamKey)}…`
+        ? `Loading team ${teamNumberText(selectedTeamKey)}…`
         : 'Refreshing…',
     );
     try {
@@ -1280,8 +1265,8 @@ export function TeamCenterPage() {
 
   function submitTeamAndEvent(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const normalizedTeam = normalizeTeamKeyInput(teamInput);
-    const normalizedEvent = eventInput.trim().toLowerCase();
+    const normalizedTeam = parseTeamKey(teamInput);
+    const normalizedEvent = normalizeKey(eventInput);
     const currentSelectionKey = `${selectedTeamKey}|${selectedEventKey || ''}`;
 
     if (!normalizedTeam) {
@@ -1292,7 +1277,7 @@ export function TeamCenterPage() {
 
     setSelectedTeamKey(normalizedTeam);
     setSelectedEventKey(normalizedEvent);
-    setTeamInput(teamInputLabel(normalizedTeam));
+    setTeamInput(teamNumberText(normalizedTeam));
     setEventInput(normalizedEvent);
     setActiveTab('overview');
     const nextSelectionKey = `${normalizedTeam}|${normalizedEvent || ''}`;
@@ -1344,7 +1329,7 @@ export function TeamCenterPage() {
           actions={
             mobileFinderOpen
               ? selectedTeamKey
-                ? [{ label: `Back to Team ${teamNumberFromTeamKey(selectedTeamKey) ?? selectedTeamKey}`, onClick: () => setMobileFinderOpen(false), back: true }]
+                ? [{ label: `Back to Team ${teamNumberText(selectedTeamKey)}`, onClick: () => setMobileFinderOpen(false), back: true }]
                 : []
               : [{ label: 'Change team', onClick: () => setMobileFinderOpen(true) }]
           }

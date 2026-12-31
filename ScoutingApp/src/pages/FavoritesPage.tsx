@@ -36,13 +36,12 @@ import {
   buildMatchCenterPath,
   CURRENT_SEASON_YEAR,
   fmtDateShort,
-  liveTimerLabel, matchStartTime,
+  liveTimerLabel,
+  matchStartTime,
   metric,
-  normalizeTeamKeyInput,
   parseNumber,
   pct,
   relativeFromTimestamp,
-  teamNumberFromTeamKey,
   titleizeKey,
 } from './centerUtils';
 import {
@@ -55,7 +54,7 @@ import { readStoredCenterContext } from '../layout/centerContext';
 import { showToast } from '../components/ui/toast';
 import { MISSING } from '../utils/formatValue';
 import { EmptyState } from '../components/ui/EmptyState';
-import { isEventKeyShape } from '../utils/eventKey';
+import { isEventKey, normalizeKey, parseTeamKey, teamNumberFromTeamKey, teamNumberText } from '../utils/keys';
 
 type FavoritesTab = 'overview' | 'events' | 'teams';
 
@@ -103,14 +102,6 @@ type LiveFavoriteMatch = {
   event_name: string;
   match: EventScheduleItem;
 };
-
-function isEventKey(value: string): boolean {
-  return isEventKeyShape(value);
-}
-
-function normalizeEventKey(value: string): string {
-  return value.trim().toLowerCase();
-}
 
 const FAVORITES_TABS = ['overview', 'events', 'teams'] as const;
 
@@ -190,7 +181,7 @@ export function FavoritesPage() {
     setVisibleTeamCardCount(20);
   }, [favoriteTeams.length]);
 
-  const eventContextKey = useMemo(() => normalizeEventKey(eventContextInput), [eventContextInput]);
+  const eventContextKey = useMemo(() => normalizeKey(eventContextInput), [eventContextInput]);
 
   function persistFavoriteEvents(next: string[]) {
     const normalized = saveFavoriteEvents(next);
@@ -557,7 +548,7 @@ export function FavoritesPage() {
     const byKey = new Map<string, { event_key: string; name: string; start_date: string | null }>();
     for (const card of orderedTeamCards) {
       for (const event of card.registered_events || []) {
-        const eventKey = normalizeEventKey(event.event_key || '');
+        const eventKey = normalizeKey(event.event_key || '');
         if (!eventKey) continue;
         if (!byKey.has(eventKey)) {
           byKey.set(eventKey, {
@@ -568,7 +559,7 @@ export function FavoritesPage() {
         }
       }
     }
-    const activeEvent = normalizeEventKey(eventContextInput);
+    const activeEvent = normalizeKey(eventContextInput);
     if (activeEvent && !byKey.has(activeEvent)) byKey.set(activeEvent, {event_key: activeEvent, name: eventDisplayName(activeEvent), start_date: null});
     return [...byKey.values()].sort((a, b) => {
       const aDate = a.start_date || '';
@@ -596,7 +587,7 @@ export function FavoritesPage() {
   }, [eventCards, favoriteEvents]);
 
   function addFavoriteEvent(rawKey: string) {
-    const eventKey = normalizeEventKey(rawKey);
+    const eventKey = normalizeKey(rawKey);
     if (!eventKey) return;
     if (!isEventKey(eventKey)) {
       setErrorText('Pick an event from the list.');
@@ -617,13 +608,13 @@ export function FavoritesPage() {
 
   function addFavoriteTeam(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const teamKey = normalizeTeamKeyInput(teamInput || '');
+    const teamKey = parseTeamKey(teamInput || '');
     if (!teamKey) {
       setErrorText('Enter a valid team number, such as 118.');
       return;
     }
     if (favoriteTeams.includes(teamKey)) {
-      setStatusText(`Team ${teamNumberFromTeamKey(teamKey)} is already saved.`);
+      setStatusText(`Team ${teamNumberText(teamKey)} is already saved.`);
       setTeamInput('');
       return;
     }
@@ -631,7 +622,7 @@ export function FavoritesPage() {
     persistFavoriteTeams([teamKey, ...favoriteTeams]);
     if (activeTab === 'events') setActiveTab('teams');
     setTeamInput('');
-    setStatusText(`Added Team ${teamNumberFromTeamKey(teamKey)}.`);
+    setStatusText(`Added Team ${teamNumberText(teamKey)}.`);
     setErrorText('');
   }
 
@@ -657,7 +648,7 @@ export function FavoritesPage() {
     persistFavoriteTeams(favoriteTeams.filter((value) => value !== teamKey));
     setStatusText('');
     showToast({
-      message: `Removed Team ${teamNumberFromTeamKey(teamKey)} from favorites`,
+      message: `Removed Team ${teamNumberText(teamKey)} from favorites`,
       actionLabel: 'Undo',
       onAction: () => {
         const current = readFavoriteTeams().filter((value) => value !== teamKey);
@@ -668,7 +659,7 @@ export function FavoritesPage() {
   }
 
   function openMatchCenter(eventKey: string, matchKey: string) {
-    const normalizedEventKey = normalizeEventKey(eventKey);
+    const normalizedEventKey = normalizeKey(eventKey);
     navigate(buildMatchCenterPath(normalizedEventKey, matchKey));
   }
 
@@ -757,7 +748,7 @@ export function FavoritesPage() {
 
   const renderTeamCards = (
     <div className="favorites-card-grid">
-      {favoriteTeams.filter(key => !teamCards[key]).map(key => <p key={key} role="status">Loading team {key.replace(/^frc/, '')}…</p>)}
+      {favoriteTeams.filter(key => !teamCards[key]).map(key => <p key={key} role="status">Loading team {teamNumberText(key)}…</p>)}
       {favoriteTeams.length === 0 ? (
         <EmptyState compact title="No favorite teams yet" description={isMobileLayout ? 'Tap "Add or edit" to pin one.' : 'Add one in Favorite Manager.'} />
       ) : null}
@@ -766,7 +757,7 @@ export function FavoritesPage() {
           <header>
             <strong>
               <Link className="entity-link" to={teamCenterPath(card.team_key)}>
-                {card.team_number !== null ? `#${card.team_number}` : `Team ${card.team_key.replace(/^frc/, '')}`} {card.nickname}
+                {card.team_number !== null ? `#${card.team_number}` : `Team ${teamNumberText(card.team_key)}`} {card.nickname}
               </Link>
             </strong>
           </header>
@@ -867,7 +858,7 @@ export function FavoritesPage() {
               <FieldSelect
                 label="Event for team ratings"
                 value={eventContextInput}
-                onChange={(event) => setEventContextInput(normalizeEventKey(event.target.value))}
+                onChange={(event) => setEventContextInput(normalizeKey(event.target.value))}
               >
                 <option value="">Auto-select from team events</option>
                 {contextEventOptions.map((event) => (

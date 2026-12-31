@@ -28,7 +28,7 @@ const RANKING_COLUMNS: TableColumn<RankingRow>[] = [
     label: 'Team',
     render: (row) => (
       <>
-        <strong>#{row.team_number ?? row.team_key.replace(/^frc/, '')}</strong>
+        <strong>#{row.team_number ?? teamNumberText(row.team_key)}</strong>
         {row.nickname ? <span className="dviz-nick"> {row.nickname}</span> : null}
       </>
     ),
@@ -45,8 +45,9 @@ const RANKING_COLUMNS: TableColumn<RankingRow>[] = [
   { key: 'auto', label: 'Auto', numeric: true, render: (row) => row.subscores.auto_contribution == null ? '—' : metric(row.subscores.auto_contribution, 0) },
   { key: 'consistency', label: 'Consistency', numeric: true, render: (row) => metric(row.subscores.consistency, 0) },
 ];
-import { metric, pct, normalizeTeamKeyInput, TEAM_NUMBER_PLACEHOLDER } from './centerUtils';
+import { metric, pct, TEAM_NUMBER_PLACEHOLDER } from './centerUtils';
 import { readMyTeamKey } from '../features/workspace/myTeam';
+import { parseTeamKey, teamNumberText } from '../utils/keys';
 
 /* ------------------------------------------------------------------ */
 /*  Constants                                                          */
@@ -54,7 +55,6 @@ import { readMyTeamKey } from '../features/workspace/myTeam';
 
 // The shared center key, like every other page: a private one meant the event
 // picked everywhere else didn't carry over here.
-const STORAGE_KEY = 'scouting_center_event_key';
 
 /* radar chart subscore keys & labels: the parts of the rating official results measure */
 const SUBSCORE_KEYS = [
@@ -330,7 +330,7 @@ export function DataVizPage() {
 }
 
 function DataVizPageContent() {
-  const { eventKey, fetchTrigger, eventInput, setEventInput, commitInput, selectEvent } = useEventKeyParam(STORAGE_KEY);
+  const { eventKey, fetchTrigger, eventInput, setEventInput, commitInput, selectEvent } = useEventKeyParam();
   const [teamInput, setTeamInput] = useState(() => readMyTeamKey().replace(/^frc/, ''));
 
   /* ── data state ─────────────────────────────── */
@@ -343,7 +343,7 @@ function DataVizPageContent() {
   const [activePanel, setActivePanel] = useState<'overview' | 'team'>('overview');
 
   /* resolved team key */
-  const teamKey = useMemo(() => normalizeTeamKeyInput(teamInput), [teamInput]);
+  const teamKey = useMemo(() => parseTeamKey(teamInput), [teamInput]);
 
   const ratingsGeneration = useRef(0);
   const breakdownGeneration = useRef(0);
@@ -542,7 +542,7 @@ function DataVizPageContent() {
                     size="display"
                     label="Top rating"
                     value={ratings[0].rating_0_100.toFixed(1)}
-                    sub={`${ratings[0].nickname || `Team ${ratings[0].team_number ?? ratings[0].team_key.replace(/^frc/, '')}`} · field average ${fieldAverageRating.toFixed(1)}`}
+                    sub={`${ratings[0].nickname || `Team ${ratings[0].team_number ?? teamNumberText(ratings[0].team_key)}`} · field average ${fieldAverageRating.toFixed(1)}`}
                     confidence={
                       ratings.reduce((sum, row) => sum + row.confidence_0_1, 0) / ratings.length
                     }
@@ -585,7 +585,7 @@ function DataVizPageContent() {
             {teamRating && (
               <SurfaceCard
                 expandable
-                title={`Team ${teamRating.team_number ?? teamKey.replace(/^frc/, '')} - Subscore Profile`}
+                title={`Team ${teamRating.team_number ?? teamNumberText(teamKey)} - Subscore Profile`}
                 subtitle={`Overall: ${teamRating.rating_0_100.toFixed(1)} / 100`}
               >
                 <div className="dviz-radar-container">

@@ -24,7 +24,7 @@ import { useEventKeyParam } from '../hooks/useEventKeyParam';
 import { usePageVisibility } from '../hooks/usePageVisibility';
 import { useSingleFlightPolling } from '../hooks/useSingleFlightPolling';
 import { eventHasMatchesInPlay } from './matchStatus';
-import { buildMatchCenterPath, metric, pct, teamNumberFromTeamKey } from './centerUtils';
+import { buildMatchCenterPath, metric, pct } from './centerUtils';
 import { MOBILE_LAYOUT_BREAKPOINT, useMobileLayout } from '../hooks/useMobileLayout';
 import { Stat, Table, type TableColumn } from '../components/ui/primitives';
 import styles from './MatchPredictionPage.module.css';
@@ -33,12 +33,12 @@ import { SegmentedTabs } from '../components/ui/SegmentedTabs';
 const PHONE_PAGE_SIZE = 20;
 import { matchWinProbability, type WinProbabilitySource } from '../features/predictions/winProbability';
 import { CustomMatchup } from '../features/predictions/CustomMatchup';
+import { teamNumberText } from '../utils/keys';
 
 /* ------------------------------------------------------------------ */
 /*  Constants & helpers                                                */
 /* ------------------------------------------------------------------ */
 
-const STORAGE_KEY = 'scouting_center_event_key';
 const PREDICTIONS_REFRESH_MS = 60_000;
 
 const COMP_LEVEL_ORDER: Record<string, number> = { qm: 0, ef: 1, qf: 2, sf: 3, f: 4 };
@@ -50,11 +50,6 @@ function matchSortKey(m: { comp_level: string; set_number: number; match_number:
 
 function matchDisplayName(m: { comp_level: string; set_number: number; match_number: number }): string {
   return matchLabel(m.comp_level, m.set_number, m.match_number);
-}
-
-function teamNum(teamKey: string): string {
-  const n = teamNumberFromTeamKey(teamKey);
-  return n ? String(n) : teamKey;
 }
 
 /* The favoured alliance and its probability. Both the table row and the phone
@@ -112,11 +107,11 @@ function renderPredictionCards(rows: MatchPrediction[], onOpenMatch: (matchKey: 
               <span className={`prediction-label ${favoured.red ? 'text-red' : 'text-blue'}`}>{favoured.label}</span>
             </span>
             <span className={styles.cardLine}>
-              <span className="text-red">{pred.red_teams.map((team) => teamNum(team)).join(' · ')}</span>
+              <span className="text-red">{pred.red_teams.map((team) => teamNumberText(team)).join(' · ')}</span>
               <strong className="text-red">{pred.is_completed ? pred.red_score : ''}</strong>
             </span>
             <span className={styles.cardLine}>
-              <span className="text-blue">{pred.blue_teams.map((team) => teamNum(team)).join(' · ')}</span>
+              <span className="text-blue">{pred.blue_teams.map((team) => teamNumberText(team)).join(' · ')}</span>
               <strong className="text-blue">{pred.is_completed ? pred.blue_score : ''}</strong>
             </span>
             <span className={styles.cardFoot}>
@@ -156,12 +151,12 @@ function predictionColumns(onOpenMatch: (matchKey: string) => void): TableColumn
   {
     key: 'red',
     label: 'Red Alliance',
-    render: (pred) => pred.red_teams.map((team) => teamNum(team)).join(', '),
+    render: (pred) => pred.red_teams.map((team) => teamNumberText(team)).join(', '),
   },
   {
     key: 'blue',
     label: 'Blue Alliance',
-    render: (pred) => pred.blue_teams.map((team) => teamNum(team)).join(', '),
+    render: (pred) => pred.blue_teams.map((team) => teamNumberText(team)).join(', '),
   },
   {
     key: 'prediction',
@@ -249,7 +244,7 @@ type FilterMode = 'all' | 'upcoming' | 'completed';
 export function MatchPredictionPage() {
   const navigate = useNavigate();
 
-  const { eventKey, eventInput, setEventInput, commitInput, selectEvent, fetchTrigger } = useEventKeyParam(STORAGE_KEY);
+  const { eventKey, eventInput, setEventInput, commitInput, selectEvent, fetchTrigger } = useEventKeyParam();
   const [predictionData, setPredictionData] = useState<EventPredictionScheduleResponse | null>(null);
   const [scheduleData, setScheduleData] = useState<EventScheduleItem[] | null>(null);
   const [tbaPredictions, setTbaPredictions] = useState<Record<string, unknown> | null>(null);

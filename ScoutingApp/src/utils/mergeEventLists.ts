@@ -1,12 +1,11 @@
 import type { EventSearchItem } from '../api';
+import { normalizeKey } from './keys';
 
 export function mergeEventLists(...lists: EventSearchItem[][]): EventSearchItem[] {
   const byKey = new Map<string, EventSearchItem>();
   for (const list of lists) {
     for (const event of list) {
-      const key = String(event.event_key || '')
-        .trim()
-        .toLowerCase();
+      const key = normalizeKey(event.event_key);
       if (!key) continue;
       const previous = byKey.get(key);
       if (!previous) {

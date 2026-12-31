@@ -13,6 +13,7 @@ import {
 } from './qrUtils';
 import styles from './QrShareModals.module.css';
 import { MISSING } from '../utils/formatValue';
+import { normalizeKey } from '../utils/keys';
 
 // These three modals are conditionally mounted by ScoutingPage, so `open` is
 // always true here and every prop signature is unchanged — nothing at the call
@@ -153,7 +154,7 @@ export function RoomQrModal({
   const [payloadText, setPayloadText] = useState('');
   const [copied, flagCopied] = useCopyFlag();
   const [copyFailed, setCopyFailed] = useState(false);
-  const normalizedRoomKey = String(roomKey || '').trim().toLowerCase();
+  const normalizedRoomKey = normalizeKey(roomKey);
 
   useEffect(() => {
     let cancelled = false;

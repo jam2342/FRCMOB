@@ -1,5 +1,6 @@
 // Event date and calendar helpers shared by Home and Events (they were two copies).
 import type { EventSearchItem } from '../api';
+import { normalizeKey } from '../utils/keys';
 
 export type EventDateRange = {
   startMs: number | null;
@@ -23,7 +24,7 @@ function parseEventYearValue(value: unknown): number | null {
 }
 
 function yearFromEventKey(eventKey: string): number | null {
-  const match = /^(\d{4})/.exec((eventKey || '').trim().toLowerCase());
+  const match = /^(\d{4})/.exec(normalizeKey(eventKey));
   if (!match) return null;
   return parseEventYearValue(match[1]);
 }

@@ -35,17 +35,17 @@ import {
   CURRENT_SEASON_YEAR,
   hasPointsSplit,
   metric,
-  normalizeTeamKeyInput,
   parseNumber,
   pct,
   relativeFromTimestamp,
-  teamNumberFromTeamKey,
   titleizeKey,
 } from './centerUtils';
 import { readStoredCenterContext, writeCenterContext } from '../layout/centerContext';
 import { resolveTab } from './tabUtils';
 import { storageGet, storageSet, storageRemove } from '../platform/safeStorage';
 import { MISSING } from '../utils/formatValue';
+import { isTeamKey, normalizeKey, parseTeamKey, teamNumberFromTeamKey, teamNumberText } from '../utils/keys';
+import { readStoredKeys } from '../utils/storedKeys';
 const COMPARE_STORAGE_KEYS = {
   event: 'scouting_compare_event_key',
   teams: 'scouting_compare_team_keys',
@@ -86,23 +86,8 @@ type CompareMetricHighlight = {
   spread: string;
 };
 
-function normalizeEventKeyInput(raw: string): string {
-  return raw.trim().toLowerCase();
-}
-
 function readStoredCompareTeamKeys(): string[] {
-  const raw = storageGet(COMPARE_STORAGE_KEYS.teams);
-  if (!raw) return [];
-  try {
-    const parsed = JSON.parse(raw) as unknown;
-    if (!Array.isArray(parsed)) return [];
-    return parsed
-      .map((value) => String(value || '').trim().toLowerCase())
-      .filter((value, idx, array) => /^frc\d+$/.test(value) && array.indexOf(value) === idx)
-      .slice(0, 4);
-  } catch {
-    return [];
-  }
+  return readStoredKeys(COMPARE_STORAGE_KEYS.teams, isTeamKey).slice(0, 4);
 }
 
 // Accepts "frc254,1678"; null when the link carries no usable team.
@@ -110,7 +95,7 @@ function teamKeysFromParam(raw: string | null): string[] | null {
   if (!raw) return null;
   const keys = raw
     .split(',')
-    .map((value) => normalizeTeamKeyInput(value))
+    .map((value) => parseTeamKey(value))
     .filter((value, idx, array): value is string => Boolean(value) && array.indexOf(value) === idx)
     .slice(0, 4);
   return keys.length > 0 ? keys : null;
@@ -118,8 +103,7 @@ function teamKeysFromParam(raw: string | null): string[] | null {
 
 function compareTeamLabel(teamKey: string, breakdown: TeamIntelBreakdown | null): string {
   if (breakdown?.team.team_number) return `#${breakdown.team.team_number}`;
-  const teamNumber = teamNumberFromTeamKey(teamKey);
-  return teamNumber !== null ? `#${teamNumber}` : teamKey.toUpperCase();
+  return `#${teamNumberText(teamKey)}`;
 }
 
 function emptyBundle(teamKey: string, eventKey: string): CompareTeamBundle {
@@ -239,7 +223,7 @@ export function ComparePage() {
   const pageVisible = usePageVisibility();
   const liveRefreshSec = useLiveRefreshSetting();
 
-  const defaultEventKey = normalizeEventKeyInput(
+  const defaultEventKey = normalizeKey(
     searchParams.get('event') ||
       storageGet(COMPARE_STORAGE_KEYS.event) ||
       readStoredCenterContext().eventKey ||
@@ -291,7 +275,7 @@ export function ComparePage() {
   }, [allianceAdvisorPath, navigate, searchParams]);
 
   const urlSync = useExternalSearchSync(searchParams, (params) => {
-    const urlEvent = normalizeEventKeyInput(params.get('event') || '');
+    const urlEvent = normalizeKey(params.get('event') || '');
     const urlTab = params.get('tab');
     if (urlEvent && urlEvent !== selectedEventKey) {
       setSelectedEventKey(urlEvent);
@@ -304,7 +288,7 @@ export function ComparePage() {
 
   useEffect(() => {
     if (!urlSync.shouldWrite()) return;
-    const normalizedEvent = normalizeEventKeyInput(selectedEventKey);
+    const normalizedEvent = normalizeKey(selectedEventKey);
     const next = new URLSearchParams();
     if (normalizedEvent) next.set('event', normalizedEvent);
     if (activeTab !== 'summary') next.set('tab', activeTab);
@@ -402,7 +386,7 @@ export function ComparePage() {
 
   const loadCompareBundle = useCallback(
     async (teamKeyInput: string, force = false, forceNetwork = false) => {
-      const teamKey = teamKeyInput.trim().toLowerCase();
+      const teamKey = normalizeKey(teamKeyInput);
       if (!teamKey) return;
       const contextEventKey = selectedEventKey || '';
 
@@ -544,7 +528,7 @@ export function ComparePage() {
 
   const compareEventOptions = useMemo(() => {
     const byKey = new Map<string, { event_key: string; name: string; start_date: string | null }>();
-    const currentEvent = normalizeEventKeyInput(selectedEventKey);
+    const currentEvent = normalizeKey(selectedEventKey);
     if (currentEvent) {
       byKey.set(currentEvent, {
         event_key: currentEvent,
@@ -556,7 +540,7 @@ export function ComparePage() {
     for (const bundle of Object.values(teamBundles)) {
       const events = bundle.competitions?.registered_events || [];
       for (const event of events) {
-        const eventKey = normalizeEventKeyInput(String(event.event_key || ''));
+        const eventKey = normalizeKey(String(event.event_key || ''));
         if (!eventKey) continue;
         if (!byKey.has(eventKey)) {
           byKey.set(eventKey, {
@@ -578,7 +562,7 @@ export function ComparePage() {
 
   useEffect(() => {
     if (compareEventOptions.length === 0) return;
-    const normalized = normalizeEventKeyInput(selectedEventKey);
+    const normalized = normalizeKey(selectedEventKey);
     const valid = compareEventOptions.some((item) => item.event_key === normalized);
     if (!valid) {
       const fallback = compareEventOptions[0]?.event_key || '';
@@ -675,7 +659,7 @@ export function ComparePage() {
       key: `side-head-${row.team_key}`,
       head: (
         <button type="button" className="center-inline-link" onClick={() => openTeamCenter(row.team_key)} title={row.breakdown?.team.nickname || undefined}>
-          #{teamNumberFromTeamKey(row.team_key) ?? row.team_key}
+          #{teamNumberText(row.team_key)}
         </button>
       ),
     }));
@@ -703,7 +687,7 @@ export function ComparePage() {
       key: `pit-head-${row.team_key}`,
       head: (
         <button type="button" className="center-inline-link" onClick={() => openTeamCenter(row.team_key)} title={row.breakdown?.team.nickname || undefined}>
-          #{teamNumberFromTeamKey(row.team_key) ?? row.team_key}
+          #{teamNumberText(row.team_key)}
         </button>
       ),
     }));
@@ -782,7 +766,7 @@ export function ComparePage() {
   );
 
   function openEventContext() {
-    const normalized = normalizeEventKeyInput(eventInput);
+    const normalized = normalizeKey(eventInput);
     setSelectedEventKey(normalized);
     setEventInput(normalized);
     setErrorText('');
@@ -803,13 +787,13 @@ export function ComparePage() {
   }
 
   function addCompareTeam(teamKeyInput: string): boolean {
-    const normalized = normalizeTeamKeyInput(teamKeyInput || '');
+    const normalized = parseTeamKey(teamKeyInput || '');
     if (!normalized) {
       setErrorText('Enter a team number, like 118.');
       return false;
     }
 
-    const label = `#${normalized.replace(/^frc/, '')}`;
+    const label = `#${teamNumberText(normalized)}`;
     if (compareTeamKeys.includes(normalized)) {
       setStatusText(`${label} is already in the comparison.`);
       return false;
@@ -933,7 +917,7 @@ export function ComparePage() {
             <select
               id="compare-event-input"
               value={eventInput}
-              onChange={(event) => setEventInput(normalizeEventKeyInput(event.target.value))}
+              onChange={(event) => setEventInput(normalizeKey(event.target.value))}
               className="center-input"
             >
               <option value="">Auto-select from compared team events</option>

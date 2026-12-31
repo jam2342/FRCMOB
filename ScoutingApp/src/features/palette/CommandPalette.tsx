@@ -14,6 +14,7 @@ import { readStoredCenterContext } from '../../layout/centerContext';
 import { readMyTeamKey } from '../workspace/myTeam';
 import { buildPaletteItems, type PaletteActionId, type PaletteItem, type PalettePage } from './paletteItems';
 import styles from './CommandPalette.module.css';
+import { teamNumberText } from '../../utils/keys';
 
 // ⌘K / Ctrl+K anywhere: jump to a team, event, match or page, or run a quick action, without the
 // mouse. Opened by the shell, which owns the keyboard shortcut.
@@ -102,7 +103,7 @@ export function CommandPalette({ open, onClose, recentEvents, recentTeams, onSta
       list.push({ id: 'action-tour', group: 'Actions', label: 'Take the tour of this page', action: 'tour', keywords: 'help tutorial guide' });
     }
     if (myTeamKey) {
-      list.unshift({ id: 'action-my-team', group: 'Actions', label: `Open my team (${myTeamKey.replace(/^frc/, '')})`, action: 'my-team', keywords: 'my team mine' });
+      list.unshift({ id: 'action-my-team', group: 'Actions', label: `Open my team (${teamNumberText(myTeamKey)})`, action: 'my-team', keywords: 'my team mine' });
     }
     return list;
   }, [myTeamKey, onStartTour, themeIsLight]);

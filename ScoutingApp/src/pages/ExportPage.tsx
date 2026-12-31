@@ -58,7 +58,6 @@ import { normalizeNoteTags } from '../features/scoutNotes/noteTags';
 /*  Constants                                                          */
 /* ------------------------------------------------------------------ */
 
-const STORAGE_KEY = 'scouting_center_event_key';
 
 /* ------------------------------------------------------------------ */
 /*  Component                                                          */
@@ -77,7 +76,7 @@ export function ExportPage() {
 function ExportPageContent() {
   const workspace = useWorkspace();
 
-  const { eventKey, eventInput, setEventInput, commitInput, selectEvent, fetchTrigger } = useEventKeyParam(STORAGE_KEY);
+  const { eventKey, eventInput, setEventInput, commitInput, selectEvent, fetchTrigger } = useEventKeyParam();
 
   /* Data state */
   const [ratings, setRatings] = useState<EventTeamRatingItem[] | null>(null);

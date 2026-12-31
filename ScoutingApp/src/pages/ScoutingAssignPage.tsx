@@ -30,15 +30,14 @@ import {
   planAutoAssign,
   slotKey,
   sortSchedule,
-  teamNumber,
   workloadByMember,
   type AutoAssignMode,
 } from '../features/workspace/teamAssignments';
 import { useTeamRoom } from '../features/workspace/useTeamRoom';
 import { WorkspaceGate } from '../features/workspace/WorkspaceGate';
 import styles from './ScoutingAssignPage.module.css';
+import { teamNumberText } from '../utils/keys';
 
-const STORAGE_KEY_EVENT = 'scouting_center_event_key';
 const SCOUT_COLOR_COUNT = 10;
 
 type CellState = { saving: boolean; target: number | null; error?: string };
@@ -80,7 +79,7 @@ function SlotSelect({
   const serverValue = row && row.member_active && row.assigned_member_id !== null ? row.assigned_member_id : null;
   const shown = state?.saving ? state.target : serverValue;
   const value = shown !== null ? String(shown) : removed ? 'removed' : '';
-  const label = `Scout for team ${teamNumber(teamKey)} in ${match.display_name || match.match_key}`;
+  const label = `Scout for team ${teamNumberText(teamKey)} in ${match.display_name || match.match_key}`;
   return (
     <select
       className={[
@@ -142,7 +141,7 @@ function CellStatus({ state, onRetry }: { state: CellState | undefined; onRetry:
 
 function ScoutingAssignWorkspacePage() {
   const isMobile = useMobileLayout();
-  const { eventKey, eventInput, setEventInput, commitInput, selectEvent } = useEventKeyParam(STORAGE_KEY_EVENT);
+  const { eventKey, eventInput, setEventInput, commitInput, selectEvent } = useEventKeyParam();
   const room = useTeamRoom(eventKey);
   const [filterChoice, setFilterChoice] = useState<AssignFilter | null>(null);
   const [skipped, setSkipped] = useState<Set<number>>(() => new Set());
@@ -405,7 +404,7 @@ function ScoutingAssignWorkspacePage() {
                       <th scope="row" className={styles.matchCell}>{match.display_name || match.match_key}</th>
                       {matchSlots(match).map((slot, idx) => (
                         <td key={slot.team_key} className={idx === 3 ? `${styles.cell} ${styles.allianceSplit}` : styles.cell}>
-                          <div className="assign-cell-team-num">{teamNumber(slot.team_key)}</div>
+                          <div className="assign-cell-team-num">{teamNumberText(slot.team_key)}</div>
                           {renderSlot(match, slot.team_key, busy)}
                         </td>
                       ))}
@@ -438,7 +437,7 @@ function ScoutingAssignWorkspacePage() {
                         return (
                           <div className={styles.slotRow} key={slot.team_key}>
                             <span className={styles.slotTeam}>
-                              {teamNumber(slot.team_key)}
+                              {teamNumberText(slot.team_key)}
                             </span>
                             <div className={styles.mobileSlot}>{renderSlot(match, slot.team_key, busy)}</div>
                           </div>

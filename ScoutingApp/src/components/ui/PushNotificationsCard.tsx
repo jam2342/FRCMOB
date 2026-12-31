@@ -9,6 +9,7 @@ import {
 import { CENTER_CONTEXT_UPDATED_EVENT, readStoredCenterContext } from '../../layout/centerContext';
 import { SCOUTING_SETTINGS_UPDATED_EVENT, readFavoriteTeams } from '../../layout/userSettings';
 import { SurfaceCard } from './SurfaceCard';
+import { normalizeKey } from '../../utils/keys';
 import './PushNotificationsCard.css';
 
 const SCOUT_PROFILE_STORAGE = 'scouting_manual_profile_v1';
@@ -152,7 +153,7 @@ export function PushNotificationsCard() {
             match_lead_minutes: currentPrefs.match_lead_minutes,
             shift_alerts: currentPrefs.shift_alerts,
             scout_profile: readScoutProfile(),
-            room_key: currentPrefs.room_key.trim().toLowerCase(),
+            room_key: normalizeKey(currentPrefs.room_key),
           },
         });
         setScope({ eventKey: context.eventKey, teams });

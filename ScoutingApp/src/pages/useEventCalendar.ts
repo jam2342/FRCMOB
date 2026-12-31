@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type Dispatch, type SetStateAction } from 'react';
 import type { EventSearchItem } from '../api';
 import { resolveEventDateRange, type EventDateRange } from './eventCalendar';
+import { normalizeKey } from '../utils/keys';
 
 const EMPTY_RANGES: Record<string, EventDateRange> = {};
 
@@ -33,9 +34,7 @@ export function useEventCalendar(
   const calendarEventRows = useMemo(() => {
     return calendarSourceEvents
       .map((event) => {
-        const key = String(event.event_key || '')
-          .trim()
-          .toLowerCase();
+        const key = normalizeKey(event.event_key);
         const resolved = resolveEventDateRange(event, scheduleDateRangeByEvent[key]);
         if (!resolved.startMs && !resolved.endMs) return null;
         return {
@@ -116,9 +115,7 @@ export function useEventCalendar(
     () =>
       calendarSourceEvents
         .filter((event) => {
-          const key = String(event.event_key || '')
-            .trim()
-            .toLowerCase();
+          const key = normalizeKey(event.event_key);
           const resolved = resolveEventDateRange(event, scheduleDateRangeByEvent[key]);
           return !resolved.startMs && !resolved.endMs;
         })

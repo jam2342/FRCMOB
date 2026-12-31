@@ -47,13 +47,12 @@ import {
   CURRENT_SEASON_YEAR,
   FALLBACK_SEASON_YEAR,
   fmtDateShort,
-  liveTimerLabel, matchStartTime,
+  liveTimerLabel,
+  matchStartTime,
   metric,
   parseNumber,
   relativeFromTimestamp,
-  teamNumberFromTeamKey,
   titleizeKey,
-  teamDisplayNumber,
 } from './centerUtils';
 import {
   parseAllianceSlotTeam,
@@ -104,6 +103,7 @@ import { MISSING } from '../utils/formatValue';
 import { useEventNames } from '../hooks/useEventNames';
 import { KnockoutBracket } from '../features/knockoutBracket/KnockoutBracket';
 import { buildDoubleElimBracket, isEightAllianceDoubleElim } from '../features/knockoutBracket/bracketModel';
+import { normalizeKey, teamDisplayNumber, teamNumberFromTeamKey, teamNumberText } from '../utils/keys';
 
 const EVENT_TABS = ['overview', 'schedule', 'breakdown', 'rankings', 'forecast', 'teams'] as const;
 type EventTab = (typeof EVENT_TABS)[number];
@@ -224,7 +224,7 @@ function normalizeCompLevel(compLevel: string | null | undefined): string {
 }
 
 function inferCompLevelFromMatchKey(matchKey: string | null | undefined): string {
-  const normalized = String(matchKey || '').trim().toLowerCase();
+  const normalized = normalizeKey(matchKey);
   if (!normalized) return '';
   const compact = normalized.includes(':') ? normalized.split(':').pop() || normalized : normalized;
   const levelMatch =
@@ -399,7 +399,7 @@ function formatAwardRecipient(
 ): string | null {
   const recipient = asRecord(recipientValue);
   if (!recipient) return null;
-  const teamKey = typeof recipient.team_key === 'string' ? recipient.team_key.trim().toLowerCase() : '';
+  const teamKey = typeof recipient.team_key === 'string' ? normalizeKey(recipient.team_key) : '';
   const awardee = typeof recipient.awardee === 'string' ? recipient.awardee.trim() : '';
   let teamLabel = '';
   if (teamKey) {
@@ -423,7 +423,7 @@ function buildFallbackTeamsFromSchedule(matches: EventScheduleItem[]): EventTeam
   for (const match of matches) {
     const participants = [...(match.red || []), ...(match.blue || [])];
     for (const team of participants) {
-      const rawTeamKey = typeof team.team_key === 'string' ? team.team_key.trim().toLowerCase() : '';
+      const rawTeamKey = typeof team.team_key === 'string' ? normalizeKey(team.team_key) : '';
       const explicitNumber =
         typeof team.team_number === 'number' && Number.isFinite(team.team_number) && team.team_number > 0
           ? Math.trunc(team.team_number)
@@ -991,7 +991,7 @@ export function EventsPage() {
           team_key: teamKey,
           team_number: teamInfo?.number ?? teamNumberFromTeamKey(teamKey) ?? 0,
           // Until the team list arrives (it's the slow request), "Team 254", never "frc254".
-          nickname: teamInfo?.nickname || `Team ${teamInfo?.number ?? teamNumberFromTeamKey(teamKey) ?? teamKey}`,
+          nickname: teamInfo?.nickname || `Team ${teamInfo?.number ?? teamNumberText(teamKey)}`,
           rank: parseNumber(row.rank),
           matches_played: parseNumber(row.matches_played),
           record:
@@ -1574,7 +1574,7 @@ export function EventsPage() {
   }, [calendarAvailableMonths, calendarMonth]);
 
   const openEvent = useCallback((eventKey: string) => {
-    const normalized = eventKey.trim().toLowerCase();
+    const normalized = normalizeKey(eventKey);
     if (!normalized) return;
     setSelectedEventKey(normalized);
     setActiveTab('overview');
@@ -1728,7 +1728,7 @@ export function EventsPage() {
   // search) changes only the query string. Without this the writer below put
   // the previous event straight back and the tap did nothing.
   const urlSync = useExternalSearchSync(searchParams, (params) => {
-    const urlEventKey = (params.get('event') || '').trim().toLowerCase();
+    const urlEventKey = normalizeKey(params.get('event'));
     const urlTab = params.get('tab');
     if (urlEventKey && urlEventKey !== selectedEventKey) openEvent(urlEventKey);
     setActiveTab(resolveTab(urlTab, EVENT_TABS, 'overview'));
@@ -1793,7 +1793,7 @@ export function EventsPage() {
 
   function openMatchCenter(matchKey: string) {
     if (!selectedEventKey) return;
-    const normalizedEventKey = selectedEventKey.trim().toLowerCase();
+    const normalizedEventKey = normalizeKey(selectedEventKey);
     navigate(buildMatchCenterPath(normalizedEventKey, matchKey));
   }
 

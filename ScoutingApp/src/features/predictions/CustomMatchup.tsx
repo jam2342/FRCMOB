@@ -2,8 +2,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { getEventMatchup, type EventMatchupResponse } from '../../api';
 import { SurfaceCard } from '../../components/ui/SurfaceCard';
 import { Button, FieldSelect, FieldToggle } from '../../components/ui/primitives';
-import { teamNumberFromTeamKey } from '../../pages/centerUtils';
 import styles from './CustomMatchup.module.css';
+import { compareTeamKeys, teamNumberText } from '../../utils/keys';
 
 type Side = 'red' | 'blue';
 type Lineup = Record<Side, [string, string, string]>;
@@ -19,7 +19,7 @@ const UNAVAILABLE: Record<NonNullable<EventMatchupResponse['unavailable']>, stri
 type Props = { eventKey: string; teamKeys: readonly string[] };
 
 function label(teamKey: string): string {
-  return `#${teamNumberFromTeamKey(teamKey) ?? teamKey}`;
+  return `#${teamNumberText(teamKey)}`;
 }
 
 // A match that isn't on the schedule: pick any six teams here and see how it would go now.
@@ -33,7 +33,7 @@ export function CustomMatchup({ eventKey, teamKeys }: Props) {
   useEffect(() => { setLineup(EMPTY); setResult(null); setFailed(''); }, [eventKey]);
 
   const sorted = useMemo(
-    () => [...teamKeys].sort((a, b) => (teamNumberFromTeamKey(a) ?? 0) - (teamNumberFromTeamKey(b) ?? 0)),
+    () => [...teamKeys].sort(compareTeamKeys),
     [teamKeys],
   );
   const chosen = [...lineup.red, ...lineup.blue];
