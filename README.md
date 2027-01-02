@@ -59,4 +59,4 @@ Read [CONTRIBUTING.md](CONTRIBUTING.md) before sending changes. Report vulnerabi
 
 ## License
 
-Copyright © 2026 Jamal Mammadzada and contributors. FRCMOB is licensed under the [GNU Affero General Public License v3.0](LICENSE). Network users must be offered the corresponding source as required by the license.
+Copyright © 2027 Jamal Mammadzada and contributors. FRCMOB is licensed under the [GNU Affero General Public License v3.0](LICENSE). Network users must be offered the corresponding source as required by the license.
