@@ -2,7 +2,7 @@
 // Terms and the per-page credits can't drift apart. Contact is the repo's
 // public issue tracker.
 export const LEGAL_EFFECTIVE_DATE = 'November 10, 2026';
-export const COPYRIGHT_YEAR = 2026;
+export const COPYRIGHT_YEAR = new Date().getFullYear();
 export const SOURCE_CODE_URL = 'https://github.com/jam2342/FRCMOB';
 export const LEGAL_CONTACT_URL = `${SOURCE_CODE_URL}/issues`;
 export const LEGAL_CONTACT_LABEL = 'open an issue on GitHub';

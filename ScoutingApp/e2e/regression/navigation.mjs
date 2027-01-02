@@ -44,7 +44,7 @@ export default [
       await openSearch(page);
       const box = page.getByPlaceholder(/Search teams/i);
       await box.waitFor({ timeout: 5000 });
-      await box.fill('archimedes');
+      await box.fill('archimedes 2026');
       await box.press('Enter');
       await until(async () => (await hash(page)).includes('event=2026arc'), { timeout: 20000, what: 'Archimedes (2026arc) to open' });
     },
